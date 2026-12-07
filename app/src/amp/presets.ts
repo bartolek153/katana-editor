@@ -26,20 +26,65 @@ export function newId(now = Date.now()): string {
   return now.toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
+/**
+ * Lê o JSON salvo. O que estiver estragado é descartado sem derrubar o resto; `corrupt` (JSON ilegível)
+ * e `dropped` (presets descartados) avisam quem grava o arquivo para guardar uma cópia antes de
+ * sobrescrever, senão o próximo salvamento apagaria de vez o que ainda dava para recuperar.
+ */
+export function parseLibraryReport(text: string | null): { lib: Library; corrupt: boolean; dropped: number } {
+  if (!text || !text.trim()) return { lib: EMPTY, corrupt: false, dropped: 0 };
+  let d: unknown;
+  try {
+    d = JSON.parse(text);
+  } catch {
+    return { lib: EMPTY, corrupt: true, dropped: 0 };
+  }
+  const obj = (d && typeof d === 'object' ? d : {}) as { presets?: unknown; view?: unknown };
+  if (!Array.isArray(obj.presets)) return { lib: EMPTY, corrupt: true, dropped: 0 };
+  const seen = new Set<string>();
+  const presets: Preset[] = [];
+  for (const p of obj.presets as Partial<Preset>[]) {
+    if (!p || typeof p.id !== 'string' || !p.id || seen.has(p.id) || typeof p.name !== 'string' || !isCompleteDump(p.dump)) continue;
+    seen.add(p.id);
+    presets.push({
+      id: p.id,
+      name: cleanName(p.name) || 'Sem nome',
+      tag: typeof p.tag === 'string' && p.tag ? p.tag : TAGS[0],
+      created: typeof p.created === 'number' && Number.isFinite(p.created) ? p.created : 0,
+      ...(typeof p.from === 'string' ? { from: p.from } : {}),
+      dump: p.dump,
+    });
+  }
+  return {
+    lib: { v: 1, view: obj.view === 'list' ? 'list' : 'grid', presets },
+    corrupt: false,
+    dropped: obj.presets.length - presets.length,
+  };
+}
+
 /** Lê o JSON salvo; o que estiver estragado é descartado (sem derrubar o resto). */
 export function parseLibrary(text: string | null): Library {
-  if (!text) return EMPTY;
-  try {
-    const d = JSON.parse(text);
-    const presets = Array.isArray(d?.presets)
-      ? d.presets.filter(
-          (p: Preset) => p && typeof p.id === 'string' && typeof p.name === 'string' && isCompleteDump(p.dump),
-        )
-      : [];
-    return { v: 1, view: d?.view === 'list' ? 'list' : 'grid', presets };
-  } catch {
-    return EMPTY;
-  }
+  return parseLibraryReport(text).lib;
+}
+
+/**
+ * Tira um preset da lista e devolve como desfazer: `restore(listaAtual)` põe o preset de volta na
+ * posição em que estava, sem desfazer o que mudou depois (outro preset guardado, renomeado...).
+ */
+export function removePreset(list: Preset[], id: string): { list: Preset[]; restore: (current: Preset[]) => Preset[] } {
+  const i = list.findIndex((p) => p.id === id);
+  if (i < 0) return { list, restore: (current) => current };
+  const removed = list[i];
+  const after = list[i + 1]?.id;
+  return {
+    list: list.filter((p) => p.id !== id),
+    restore(current) {
+      if (current.some((p) => p.id === id)) return current;
+      const j = after ? current.findIndex((p) => p.id === after) : -1;
+      const at = j >= 0 ? j : Math.min(i, current.length);
+      return [...current.slice(0, at), removed, ...current.slice(at)];
+    },
+  };
 }
 
 /** Busca por nome (sem acento, sem maiúscula) e filtro de estilo; mais recentes primeiro. */
