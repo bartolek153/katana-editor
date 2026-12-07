@@ -44,6 +44,8 @@ export class AmpClient {
   private nextAt = 0;
   /** Quando chegou a última mensagem do amp (resposta ou notificação). */
   lastRx = Date.now();
+  /** Resposta ao identity request da conexão (modelo, revisão), para a tela Sobre. */
+  identityReply: number[] | null = null;
 
   constructor(private t: Transport) {
     this.off = t.onMessage((m) => this.onMsg(m));
@@ -113,6 +115,7 @@ export class AmpClient {
       };
       this.send(IDENTITY_REQUEST).catch(reject);
     });
+    this.identityReply = reply;
     await this.write(ADDR.editorMode, [0x01]);
     return reply;
   }

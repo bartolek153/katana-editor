@@ -4,7 +4,8 @@
  */
 import { ADDR, AMP, AMP_TYPES, patchNameAddr } from '../protocol/katana';
 import { Control, UI, controlAddr, encode, section } from '../protocol/params';
-import { Addr, CMD_DT1, CMD_RQ1, IDENTITY_REQUEST, decode, dt1, nibble, u32 } from '../protocol/sysex';
+import { Addr, CMD_DT1, CMD_RQ1, IDENTITY_REQUEST, decode, dt1, nibble, parseAddr, u32 } from '../protocol/sysex';
+import { SYS } from '../amp/systemModel';
 import { Transport } from './types';
 
 const TEMP_START = nibble([0x20, 0x00, 0x00, 0x00]);
@@ -74,6 +75,8 @@ export class MockTransport implements Transport {
   constructor(latencyMs = 8) {
     this.latencyMs = latencyMs;
     PATCH_NAMES.forEach((n, i) => put(this.mem, patchNameAddr(i), nameBytes(n)));
+    // região SYSTEM (10 00 ..) com os valores iniciais do mapa do BTS (configurações de fábrica)
+    for (const [a, raw] of SYS.init) put(this.mem, parseAddr(a), [raw]);
     this.loadPatch(this.patch);
   }
 
