@@ -37,6 +37,7 @@ class KatanaPlayerModule : Module() {
 
   private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "KatanaPlayerIO") }
   private val decoderExec = Executors.newSingleThreadExecutor { r -> Thread(r, "KatanaPlayerDecode") }
+  private val mixExec = Executors.newSingleThreadExecutor { r -> Thread(r, "KatanaPlayerMix") }
   @Volatile private var cancelFlag = AtomicBoolean(false)
   private var engine: PlayerEngine? = null
   private val pendingShares = ArrayList<Map<String, Any?>>()
@@ -71,6 +72,7 @@ class KatanaPlayerModule : Module() {
       cancelFlag.set(true)
       io.shutdown()
       decoderExec.shutdown()
+      mixExec.shutdown()
     }
 
     // ---------------- receber de outro app ("Compartilhar" / "Abrir com") ----------------
@@ -183,6 +185,33 @@ class KatanaPlayerModule : Module() {
     }
 
     Function("getOutputInfo") { eng().outputInfo() }
+
+    // ---------------- tomada + música ----------------
+
+    /**
+     * Mistura uma tomada (WAV float 32, 48 kHz) com a música `songFile` (precisa estar decodificada) em
+     * `outPath` (WAV 16 bits estéreo), seguindo `map` (ver Mix.kt / src/player/takeSync.ts).
+     */
+    AsyncFunction("mixTake") { takePath: String, songFile: String, map: List<Double>, outPath: String, takeGain: Double, musicGain: Double, promise: Promise ->
+      mixExec.execute {
+        try {
+          val song = cacheFor(songFile)
+          if (!song.exists()) throw CodedException("NOT_DECODED", "A música não está decodificada (toque-a uma vez)", null)
+          val take = File(takePath)
+          if (!take.exists()) throw CodedException("NOT_FOUND", "Tomada não existe", null)
+          val t0 = System.nanoTime()
+          val r = Mix.run(take, song, map.toDoubleArray(), File(outPath), takeGain.toFloat(), musicGain.toFloat()) { false }
+          val ms = (System.nanoTime() - t0) / 1e6
+          Log.i(TAG, "mix ${take.name}: ${r.frames} quadros (${r.musicFrames} com música), ${r.clipped} cortadas, ${ms.toInt()} ms")
+          promise.resolve(mapOf("path" to outPath, "frames" to r.frames.toDouble(), "musicFrames" to r.musicFrames.toDouble(), "clipped" to r.clipped.toDouble(), "ms" to ms))
+        } catch (e: CodedException) {
+          promise.reject(e)
+        } catch (e: Throwable) {
+          Log.e(TAG, "mixTake", e)
+          promise.reject(CodedException("MIX_FAILED", "Não consegui misturar: ${e.message}", e))
+        }
+      }
+    }
   }
 
   // ---------------- implementação ----------------

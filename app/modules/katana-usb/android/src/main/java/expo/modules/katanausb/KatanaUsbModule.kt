@@ -241,6 +241,11 @@ class KatanaUsbModule : Module() {
     AsyncFunction("deleteRecording") { path: String ->
       audio.delete(path)
     }
+
+    /** Envoltória de um canal de uma gravação: pico absoluto por bloco de `hop` quadros (calibração). */
+    AsyncFunction("recordingEnvelope") { path: String, channel: Int, hop: Int ->
+      audio.envelope(path, channel, hop)
+    }
   }
 
   /** Tenta destravar sem tirar o cabo: limpa o halt dos endpoints e reinicia a interface (alt 1 → alt 0). */

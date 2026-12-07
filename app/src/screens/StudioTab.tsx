@@ -1,11 +1,15 @@
 /**
  * Aba Studio (provisória, até a do protótipo): Gravar | Afinador | Música.
  * A captura do áudio USB fica ligada enquanto a aba está aberta (useRecorder aqui em cima), então o
- * afinador e o medidor usam a mesma captura e trocar de sub-tela não reinicia o USB.
+ * afinador e o medidor usam a mesma captura e trocar de sub-tela não reinicia o USB. O player da música
+ * também fica aqui: a música continua tocando ao ir para Gravar (tocar junto, usePlayAlong).
  */
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRecorder } from '../audio/useRecorder';
+import { useMusicLibrary } from '../player/musicStore';
+import { usePlayAlong } from '../player/usePlayAlong';
+import { usePlayer } from '../player/usePlayer';
 import { C } from '../ui/theme';
 import { PlayerTestScreen } from './PlayerTestScreen';
 import { StudioTestTab } from './StudioTestTab';
@@ -20,6 +24,9 @@ const MODES: { id: Mode; label: string }[] = [
 
 export function StudioTab({ insetLeft, insetRight }: { insetLeft: number; insetRight: number }) {
   const r = useRecorder();
+  const p = usePlayer();
+  const music = useMusicLibrary();
+  const pa = usePlayAlong(r, p);
   const [mode, setMode] = useState<Mode>('gravar');
 
   return (
@@ -40,11 +47,11 @@ export function StudioTab({ insetLeft, insetRight }: { insetLeft: number; insetR
       </View>
       <View style={styles.body}>
         {mode === 'gravar' ? (
-          <StudioTestTab r={r} insetLeft={insetLeft} insetRight={insetRight} />
+          <StudioTestTab r={r} p={p} pa={pa} insetLeft={insetLeft} insetRight={insetRight} />
         ) : mode === 'afinador' ? (
           <TunerTab capturing={r.capturing} insetLeft={insetLeft} insetRight={insetRight} />
         ) : (
-          <PlayerTestScreen insetLeft={insetLeft} insetRight={insetRight} />
+          <PlayerTestScreen p={p} music={music} insetLeft={insetLeft} insetRight={insetRight} />
         )}
       </View>
     </View>

@@ -39,6 +39,8 @@ class AudioCapture(
     const val LEVEL_MS = 50L
     const val DIR = "gravacoes"
     const val DRY_SUFFIX = "_seco.wav"
+    const val MIX_SUFFIX = "_mix.wav" // tomada misturada com a música (katana-player mixTake)
+    const val SYNC_SUFFIX = ".sync.json" // alinhamento com a música (escrito pelo JS)
   }
 
   private val lock = Any()
@@ -167,16 +169,21 @@ class AudioCapture(
 
   fun list(): List<Map<String, Any?>> {
     val busy = if (capturing && recordingNow) recPaths else emptySet()
-    val files = dir().listFiles { f -> f.isFile && f.name.endsWith(".wav") && !f.name.endsWith(DRY_SUFFIX) } ?: return emptyList()
+    val files = dir().listFiles { f -> f.isFile && f.name.endsWith(".wav") && !f.name.endsWith(DRY_SUFFIX) && !f.name.endsWith(MIX_SUFFIX) } ?: return emptyList()
     return files.sortedByDescending { it.lastModified() }.map { f ->
       val live = f.absolutePath in busy
       val info = JSONObject(KatanaAudio.nativeWavInfo(f.absolutePath, !live))
-      val dry = File(f.parentFile, f.name.removeSuffix(".wav") + DRY_SUFFIX).takeIf { it.exists() }
+      val base = f.name.removeSuffix(".wav")
+      val dry = File(f.parentFile, base + DRY_SUFFIX).takeIf { it.exists() }
+      val mix = File(f.parentFile, base + MIX_SUFFIX).takeIf { it.exists() }
+      val sync = File(f.parentFile, base + SYNC_SUFFIX).takeIf { it.exists() }
       if (dry != null && !live) KatanaAudio.nativeWavInfo(dry.absolutePath, true)
       mapOf(
         "path" to f.absolutePath,
         "name" to f.name,
         "dryPath" to dry?.absolutePath,
+        "mixPath" to mix?.absolutePath,
+        "syncPath" to sync?.absolutePath,
         "bytes" to (f.length() + (dry?.length() ?: 0L)).toDouble(),
         "modified" to f.lastModified().toDouble(),
         "ok" to info.optBoolean("ok"),
@@ -198,7 +205,20 @@ class AudioCapture(
       throw CodedException("BUSY", "Esta gravação ainda está em andamento", null)
     }
     f.delete()
-    if (!f.name.endsWith(DRY_SUFFIX)) File(d, f.name.removeSuffix(".wav") + DRY_SUFFIX).delete()
+    if (!f.name.endsWith(DRY_SUFFIX) && !f.name.endsWith(MIX_SUFFIX)) {
+      val base = f.name.removeSuffix(".wav")
+      for (suf in listOf(DRY_SUFFIX, MIX_SUFFIX, SYNC_SUFFIX)) File(d, base + suf).delete()
+    }
+  }
+
+  /** Envoltória (pico por bloco de `hop` quadros) do canal `channel` de um WAV da pasta de gravações. */
+  fun envelope(path: String, channel: Int, hop: Int): Map<String, Any?> {
+    val d = dir().canonicalFile
+    val f = File(path).canonicalFile
+    if (f.parentFile != d) throw CodedException("BAD_PATH", "Fora da pasta de gravações", null)
+    val w = WavFloat(f)
+    if (channel !in 0 until w.channels) throw CodedException("BAD_CHANNEL", "Canal $channel não existe (${w.channels})", null)
+    return mapOf("rate" to w.rate, "frames" to w.frames.toDouble(), "hop" to hop, "peak" to w.envelope(channel, hop.coerceIn(1, 48000)).toList())
   }
 
   private fun resultMap(r: JSONObject): Map<String, Any?> = mapOf(
@@ -211,6 +231,9 @@ class AudioCapture(
     "error" to r.optString("error").ifEmpty { null },
     "lostFrames" to r.optInt("lostFrames"),
     "pktErrors" to r.optInt("pktErrors"),
+    "startIndex" to r.optDouble("startIndex", 0.0),
+    "startNs" to (if (r.isNull("startNs")) null else r.optDouble("startNs")),
+    "endNs" to (if (r.isNull("endNs")) null else r.optDouble("endNs")),
   )
 
   /** Uma gravação terminou (pelo usuário, amp desconectado, erro...)? Avisa o JS uma vez por gravação. */

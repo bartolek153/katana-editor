@@ -3,13 +3,35 @@
 /** system = segue a opção do Android ("remover animações"); reduce/full = escolha do usuário. */
 export type MotionPref = 'system' | 'reduce' | 'full';
 
+/** Atraso calibrado (tocar junto) de uma saída de áudio. */
+export type SyncDelay = { delayMs: number; spreadMs: number; at: number; label: string };
+
 export type Prefs = {
   reduceMotion: MotionPref;
   /** Seletor de pedais mostra o pedal real de referência em vez do nome do Katana. */
   realNames: boolean;
+  /** Atraso calibrado por saída de áudio (chave `outputKey` de src/player/usePlayAlong.ts). */
+  syncDelays: Record<string, SyncDelay>;
 };
 
-export const DEFAULT_PREFS: Prefs = { reduceMotion: 'system', realNames: false };
+export const DEFAULT_PREFS: Prefs = { reduceMotion: 'system', realNames: false, syncDelays: {} };
+
+function parseSyncDelays(v: unknown): Record<string, SyncDelay> {
+  const out: Record<string, SyncDelay> = {};
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  for (const [k, d] of Object.entries(v as Record<string, unknown>)) {
+    const o = d as Partial<SyncDelay> | null;
+    if (o && typeof o.delayMs === 'number' && Number.isFinite(o.delayMs) && o.delayMs > -200 && o.delayMs < 1000) {
+      out[k] = {
+        delayMs: o.delayMs,
+        spreadMs: typeof o.spreadMs === 'number' ? o.spreadMs : 0,
+        at: typeof o.at === 'number' ? o.at : 0,
+        label: typeof o.label === 'string' ? o.label : k,
+      };
+    }
+  }
+  return out;
+}
 
 /** Texto do arquivo -> preferências (campos inválidos ou faltando voltam ao padrão). */
 export function parsePrefs(text: string | null | undefined): Prefs {
@@ -24,5 +46,6 @@ export function parsePrefs(text: string | null | undefined): Prefs {
   return {
     reduceMotion: rm === 'reduce' || rm === 'full' || rm === 'system' ? rm : DEFAULT_PREFS.reduceMotion,
     realNames: typeof raw.realNames === 'boolean' ? raw.realNames : DEFAULT_PREFS.realNames,
+    syncDelays: parseSyncDelays(raw.syncDelays),
   };
 }

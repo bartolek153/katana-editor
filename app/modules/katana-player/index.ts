@@ -69,6 +69,8 @@ export type DecodeInfo = {
   loaded?: boolean;
 };
 
+export type MixResult = { path: string; frames: number; musicFrames: number; clipped: number; ms: number };
+
 export type SharedItem = { uri: string; mime: string | null };
 
 export type PositionEvent = {
@@ -156,6 +158,12 @@ declare class KatanaPlayerModule extends NativeModule<Events> {
   getClock(): Clock;
   getClockLog(sinceNs: number): ClockLog;
   getOutputInfo(): OutputInfo;
+  /**
+   * Mistura a tomada `takePath` (WAV float 32 da gravação USB) com a música `songFile` (decodificada) em
+   * `outPath` (WAV 16 bits estéreo). `map` = [quadroTomada, quadroMúsica, …] de `takeSync.ts` (quadro da
+   * música < 0 = parada). Só para velocidade 100 % e tom 0.
+   */
+  mixTake(takePath: string, songFile: string, map: number[], outPath: string, takeGain: number, musicGain: number): Promise<MixResult>;
 }
 
 export const KatanaPlayer = requireOptionalNativeModule<KatanaPlayerModule>('KatanaPlayer');

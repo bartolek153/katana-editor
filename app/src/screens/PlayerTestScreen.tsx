@@ -11,8 +11,8 @@ import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from '
 import { KatanaPlayer, OutputInfo, PLAYER_RATE } from '../../modules/katana-player';
 import { framesToMs } from '../player/clock';
 import { Song, formatBytes, formatTime, searchSongs } from '../player/library';
-import { useMusicLibrary } from '../player/musicStore';
-import { usePlayer } from '../player/usePlayer';
+import { MusicStore } from '../player/musicStore';
+import { Player } from '../player/usePlayer';
 import { HSlider } from '../ui/HSlider';
 import { C } from '../ui/theme';
 
@@ -20,9 +20,10 @@ const OUTPUT_NAME: Record<OutputInfo['type'], string> = {
   bluetooth: 'Fone Bluetooth', speaker: 'Alto-falante do celular', wired: 'Fone com fio', usb: 'USB', other: 'Outra saída',
 };
 
-export function PlayerTestScreen({ insetLeft = 0, insetRight = 0 }: { insetLeft?: number; insetRight?: number }) {
-  const music = useMusicLibrary();
-  const p = usePlayer();
+/** `p` e `music` vêm da aba Studio (o player continua tocando ao trocar de sub-tela, para gravar junto). */
+export function PlayerTestScreen({
+  p, music, insetLeft = 0, insetRight = 0,
+}: { p: Player; music: MusicStore; insetLeft?: number; insetRight?: number }) {
   const [dragMs, setDragMs] = useState<number | null>(null);
   const songs = useMemo(() => searchSongs(music.lib, ''), [music.lib]);
 

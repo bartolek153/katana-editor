@@ -38,6 +38,11 @@ size_t ac_ring_peek(ac_ring *r, const unsigned char **p, size_t want);
 void ac_ring_consume(ac_ring *r, size_t n);
 
 /* ---------- WAV float 32 bits (WAVE_FORMAT_IEEE_FLOAT, com chunk fact) ---------- */
+/* Relógio: janelas de 1 s (por índice de quadro) com o menor (instante − índice/taxa) visto; 8192 janelas
+ * ≈ 2,3 h. Serve para dar a cada quadro capturado um instante em CLOCK_MONOTONIC (o mesmo do player). */
+#define AC_TIME_WIN AC_RATE
+#define AC_TIME_SLOTS 8192
+
 #define AC_WAV_HEADER 58 /* RIFF(12) + fmt(8+18) + fact(12) + data(8) */
 void ac_wav_header(unsigned char h[AC_WAV_HEADER], int channels, int rate, uint32_t frames);
 /* Maior número de quadros que cabe num WAV (campos de 32 bits) com `channels` canais float. */
@@ -92,6 +97,8 @@ typedef struct {
   char error[160];
   uint32_t lostFrames;  /* quadros descartados por anel cheio durante a gravação */
   uint32_t pktErrors;   /* pacotes isócronos com erro durante a gravação */
+  uint64_t startIndex;  /* índice (quadros desde o início da captura) do 1º quadro do WAV */
+  double startNs, endNs; /* CLOCK_MONOTONIC (ns) do 1º quadro e do fim do último; NAN = sem relógio */
 } ac_result;
 
 typedef struct ac_rec ac_rec;
@@ -134,9 +141,20 @@ typedef struct {
    * saneados (float × AC_CH intercalados). Definir depois de ac_engine_init e antes de as threads começarem. */
   void (*tap)(void *ctx, const float *frames, size_t n);
   void *tapCtx;
+
+  /* relógio (produtor escreve com ac_engine_mark_time; o consumidor lê ao fechar a gravação) */
+  pthread_mutex_t tmu;
+  double timeOff[AC_TIME_SLOTS]; /* menor (instante − índice/taxa) da janela, em ns */
+  uint32_t timeWin[AC_TIME_SLOTS]; /* janela guardada no slot + 1 (0 = vazio) */
+  uint64_t consumed;             /* só o consumidor: quadros já tirados do anel */
 } ac_engine;
 
 int ac_engine_init(ac_engine *e, size_t ringBytes);
+/* Produtor, depois de cada transferência: `nowNs` = CLOCK_MONOTONIC agora. O quadro de índice i (contando
+ * desde o início da captura) chegou em ≈ i/taxa + menor deslocamento visto na janela de i. */
+void ac_engine_mark_time(ac_engine *e, double nowNs);
+/* Instante (ns) estimado do quadro de índice `idx`; NAN se não há marcas por perto. */
+double ac_engine_index_ns(ac_engine *e, uint64_t idx);
 void ac_engine_free(ac_engine *e);
 
 /* Produtor (callback da libusb): um pacote isócrono recebido. Só copia e conta; nunca bloqueia. */

@@ -3,11 +3,14 @@
  * construção item 1). Gravar/Parar, medidor dos 4 canais, tempo, contadores da captura, CPU/bateria e a
  * lista dos WAV gravados (puxar com adb). A aba Studio do protótipo vem depois.
  */
-import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AudioInfo, AudioLevel, KatanaUsb, RecordingLayout, RecordingResult } from '../../modules/katana-usb';
 import { Hold, bytesPerSecond, captureWarnings, formatBytes, formatClock, formatDb, meterFraction, reasonText } from '../audio/meter';
 import { Recorder } from '../audio/useRecorder';
+import { formatTime } from '../player/library';
+import { CAL_BEATS, CAL_COUNT_IN, PlayAlong } from '../player/usePlayAlong';
+import { Player } from '../player/usePlayer';
 import { C } from '../ui/theme';
 
 const hex = (n: number) => '0x' + n.toString(16).toUpperCase().padStart(2, '0');
@@ -20,8 +23,13 @@ const LAYOUTS: { id: RecordingLayout; label: string; hint: string }[] = [
 const CH_LABELS = ['1 E', '2 D', '3 seco', '4 seco'];
 const RED = '#F85149';
 
-/** `r` vem da aba Studio (StudioTab), que mantém a captura ligada enquanto a aba está aberta. */
-export function StudioTestTab({ r, insetLeft, insetRight }: { r: Recorder; insetLeft: number; insetRight: number }) {
+/**
+ * `r`, `p` e `pa` vêm da aba Studio (StudioTab), que mantém a captura ligada e o player vivo enquanto a aba
+ * está aberta. Com uma música carregada (sub-tela Música), Gravar solta a música junto (tocar junto).
+ */
+export function StudioTestTab({
+  r, p, pa, insetLeft, insetRight,
+}: { r: Recorder; p: Player; pa: PlayAlong; insetLeft: number; insetRight: number }) {
   const [layout, setLayout] = useState<RecordingLayout>('stereo+dry');
   const [info, setInfo] = useState<AudioInfo | null>(null);
   const [diagErr, setDiagErr] = useState('');
@@ -52,7 +60,7 @@ export function StudioTestTab({ r, insetLeft, insetRight }: { r: Recorder; inset
         <View style={{ flex: 1.15, gap: 10 }}>
           <View style={styles.row}>
             <Pressable
-              onPress={rec ? r.stop : () => r.record(layout)}
+              onPress={rec ? r.stop : () => pa.record(layout)}
               disabled={r.busy || (!rec && !r.capturing)}
               accessibilityRole="button"
               accessibilityLabel={rec ? 'Parar gravação' : 'Gravar'}
@@ -82,6 +90,7 @@ export function StudioTestTab({ r, insetLeft, insetRight }: { r: Recorder; inset
             {LAYOUTS.find((o) => o.id === layout)!.hint} · WAV float 32 bits 48 kHz ·{' '}
             {formatBytes(bytesPerSecond(layout) * 60)}/min
           </Text>
+          <PlayAlongCard p={p} pa={pa} rec={rec} />
           <Meters level={l} hold={r.hold} />
           {l && <Stats l={l} />}
           {!!r.error && <Text style={styles.err}>{r.error}</Text>}
@@ -109,7 +118,16 @@ export function StudioTestTab({ r, insetLeft, insetRight }: { r: Recorder; inset
                   {f.repaired ? ' · cabeçalho reparado' : ''}
                   {!f.ok ? ` · ilegível: ${f.error ?? ''}` : ''}
                 </Text>
+                {(f.syncPath || f.mixPath) && (
+                  <Text style={styles.sync}>
+                    {f.syncPath ? '♪ alinhada com a música' : ''}
+                    {f.mixPath ? ` · mix: ${f.mixPath.split('/').pop()}` : ''}
+                  </Text>
+                )}
               </View>
+              {!f.recording && f.syncPath && (
+                <Btn label={pa.mixing === f.path ? 'Mixando…' : f.mixPath ? 'Refazer mix' : 'Mixar'} onPress={() => pa.mix(f)} disabled={!!pa.mixing} />
+              )}
               {!f.recording && (
                 <Btn
                   label="Apagar"
@@ -129,6 +147,116 @@ export function StudioTestTab({ r, insetLeft, insetRight }: { r: Recorder; inset
         </View>
       </View>
     </ScrollView>
+  );
+}
+
+/** Música para tocar junto (carregada na sub-tela Música) e o atraso calibrado da saída atual. */
+function PlayAlongCard({ p, pa, rec }: { p: Player; pa: PlayAlong; rec: boolean }) {
+  const st = p.state;
+  const posMs = p.pos?.positionMs ?? 0;
+  return (
+    <View style={styles.card}>
+      <View style={styles.row}>
+        <Text style={[styles.h, { flex: 1 }]} numberOfLines={1}>
+          {p.song ? `♪ ${p.song.title}` : '♪ Sem música (escolha em Música para tocar junto)'}
+        </Text>
+        {pa.loaded && (
+          <>
+            <Text style={styles.small}>{formatTime(posMs)}</Text>
+            <Btn label={st?.playing ? 'Pausar' : 'Tocar'} onPress={p.toggle} />
+          </>
+        )}
+      </View>
+      {pa.loaded && (
+        <>
+          <View style={styles.row}>
+            <Pressable
+              onPress={() => pa.setWithMusic(!pa.withMusic)}
+              disabled={rec}
+              style={[styles.chip, pa.withMusic && styles.chipOn, rec && { opacity: 0.5 }]}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: pa.withMusic }}
+            >
+              <Text style={styles.chipText}>Tocar a música ao gravar</Text>
+            </Pressable>
+            <Btn label="Calibrar atraso" onPress={pa.calibrate} disabled={!pa.canCalibrate} />
+          </View>
+          <Text style={[styles.small, !pa.delay && { color: C.warn }]}>
+            {pa.outputLabel}:{' '}
+            {pa.delay
+              ? `atraso ${Math.round(pa.delay.delayMs)} ms (±${Math.round(pa.delay.spreadMs)} ms, calibrado)`
+              : 'sem calibração — calibre com o fone que vai usar'}
+            {st && (st.speed !== 1 || st.pitch !== 0) ? ' · velocidade/tom mudados: grava alinhado, mas o mix só com 100 % e tom 0' : ''}
+          </Text>
+        </>
+      )}
+      {!!pa.note && (
+        <Text style={styles.line} onPress={() => pa.setNote(null)}>
+          {pa.note}
+        </Text>
+      )}
+      <CalibrationModal pa={pa} />
+    </View>
+  );
+}
+
+function CalibrationModal({ pa }: { pa: PlayAlong }) {
+  const c = pa.calib;
+  const [, tick] = useState(0);
+  const running = c.phase === 'running';
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => tick((x) => x + 1), 50);
+    return () => clearInterval(id);
+  }, [running]);
+  if (c.phase === 'idle') return null;
+  let title = '';
+  let body = '';
+  let beat: number | null = null;
+  if (c.phase === 'running') {
+    beat = Math.floor((Date.now() - c.startedAt - 500) / c.beatMs);
+    title = beat < 0 ? 'Prepare-se…' : beat < CAL_COUNT_IN ? `Contagem: ${beat + 1}` : beat < CAL_COUNT_IN + CAL_BEATS ? `Toque! ${beat - CAL_COUNT_IN + 1} de ${CAL_BEATS}` : 'Pronto…';
+    body = `Ouça o clique no fone. Depois de ${CAL_COUNT_IN} de contagem, toque uma nota curta e abafada (palm mute) junto com cada clique, ${CAL_BEATS} vezes.`;
+  } else if (c.phase === 'analyzing') {
+    title = 'Analisando…';
+  } else if (c.phase === 'done') {
+    const r = c.result;
+    title = r.ok ? `Atraso: ${Math.round(r.delayMs!)} ms` : 'Não deu para medir';
+    body = r.ok
+      ? `${c.output}: ${r.used.length} de ${r.clicks} notas usadas, variação ±${Math.round(r.spreadMs ?? 0)} ms. Guardado para esta saída.` +
+        ((r.spreadMs ?? 0) > 15 ? ' Variação alta: vale repetir.' : '')
+      : `${r.notes} notas encontradas, ${r.used.length} perto dos cliques (precisa de metade). Toque mais forte e curto, junto com o clique.`;
+  } else {
+    title = 'Erro na calibração';
+    body = c.message;
+  }
+  const busy = c.phase === 'running' || c.phase === 'analyzing';
+  return (
+    <Modal transparent animationType="fade" visible onRequestClose={busy ? pa.cancelCalibration : pa.closeCalibration}>
+      <View style={styles.modalBg}>
+        <View style={styles.modal}>
+          <Text style={styles.modalTitle}>{title}</Text>
+          {beat != null && (
+            <View style={[styles.row, { justifyContent: 'center' }]}>
+              {Array.from({ length: CAL_COUNT_IN + CAL_BEATS }, (_, i) => (
+                <View
+                  key={i}
+                  style={[
+                    styles.dot,
+                    i < CAL_COUNT_IN && styles.dotCount,
+                    i === beat && styles.dotOn,
+                  ]}
+                />
+              ))}
+            </View>
+          )}
+          {!!body && <Text style={styles.line}>{body}</Text>}
+          <View style={[styles.row, { justifyContent: 'flex-end' }]}>
+            {busy ? <Btn label="Cancelar" onPress={pa.cancelCalibration} /> : <Btn label="Fechar" onPress={pa.closeCalibration} />}
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -266,6 +394,13 @@ const styles = StyleSheet.create({
   h: { color: C.text, fontSize: 14, fontWeight: '700', marginBottom: 2 },
   line: { color: C.muted, fontSize: 13 },
   small: { color: C.faint, fontSize: 12 },
+  sync: { color: C.accent, fontSize: 12 },
+  modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
+  modal: { width: 460, maxWidth: '90%', backgroundColor: C.panel, borderRadius: 14, padding: 18, gap: 12, borderWidth: 1, borderColor: C.line },
+  modalTitle: { color: C.text, fontSize: 22, fontWeight: '700', textAlign: 'center' },
+  dot: { width: 16, height: 16, borderRadius: 8, backgroundColor: C.control },
+  dotCount: { backgroundColor: C.border2 },
+  dotOn: { backgroundColor: C.accent, transform: [{ scale: 1.25 }] },
   mono: { color: C.faint, fontSize: 11, fontFamily: 'monospace' },
   file: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderTopWidth: 1, borderTopColor: C.line },
   fileName: { color: C.text, fontSize: 13, fontWeight: '600' },

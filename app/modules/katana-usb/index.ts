@@ -44,6 +44,8 @@ declare class KatanaUsbModule extends NativeModule<Events> {
   audioState(): AudioState;
   /** Gravações na pasta do app (as com cabeçalho velho, de quando o app morreu gravando, são reparadas). */
   listRecordings(): Promise<RecordingFile[]>;
+  /** Pico absoluto por bloco de `hop` quadros do canal `channel` (0 = 1º) de uma gravação. */
+  recordingEnvelope(path: string, channel: number, hop: number): Promise<Envelope>;
   /** Apaga a gravação (e o arquivo _seco.wav junto). */
   deleteRecording(path: string): Promise<void>;
   /**
@@ -91,7 +93,17 @@ export type RecordingResult = {
   lostFrames: number;
   /** Pacotes isócronos com erro durante a gravação. */
   pktErrors: number;
+  /** Índice (quadros desde que a captura ligou) do 1º quadro do WAV. */
+  startIndex: number;
+  /**
+   * Instante (System.nanoTime / CLOCK_MONOTONIC, ns — o mesmo relógio do katana-player) em que o 1º quadro
+   * do WAV chegou pelo USB, e em que terminou o último. null se a captura não marcou tempo.
+   */
+  startNs: number | null;
+  endNs: number | null;
 };
+
+export type Envelope = { rate: number; frames: number; hop: number; peak: number[] };
 
 export type AudioLevel = {
   /** dBFS por canal (1/2 processado, 3/4 seco) na janela de ~50 ms; −150 = silêncio. */
@@ -146,6 +158,10 @@ export type RecordingFile = {
   path: string;
   name: string;
   dryPath: string | null;
+  /** Tomada misturada com a música (`<nome>_mix.wav`), se já foi feita. */
+  mixPath: string | null;
+  /** Alinhamento com a música (`<nome>.sync.json`, escrito pelo JS), se foi gravada tocando junto. */
+  syncPath: string | null;
   bytes: number;
   modified: number;
   ok: boolean;

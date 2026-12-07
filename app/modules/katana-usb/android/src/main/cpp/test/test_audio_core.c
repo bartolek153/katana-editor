@@ -177,6 +177,9 @@ static void test_record(int layout, int fadeMs) {
   ac_result res;
   CHECK(ac_engine_stop_recording(&e, 100, &res) == 1, "já parou: devolve a última");
   CHECK(res.reason == AC_END_USER && !res.error[0], "motivo %d erro %s", res.reason, res.error);
+  CHECK(res.startIndex == first - 12345, "startIndex %llu esperado %llu", (unsigned long long)res.startIndex,
+        (unsigned long long)(first - 12345));
+  CHECK(isnan(res.startNs) && isnan(res.endNs), "sem marcas de tempo: startNs/endNs NAN");
   uint64_t fade = (uint64_t)fadeMs * 48;
   uint64_t expected = 0;
   for (int k = 0; k < 100; k++) expected += 1000 + k;
@@ -395,6 +398,37 @@ static void test_real(const char *raw) {
   ac_engine_free(&e);
 }
 
+/* Relógio: transferências de 8 pacotes de 48 quadros (8 ms) com atraso de agendamento aleatório; o instante
+ * de cada quadro deve sair pelo menor deslocamento, independente do atraso. */
+static void test_time(void) {
+  ac_engine e;
+  ac_engine_init(&e, 1 << 22);
+  CHECK(isnan(ac_engine_index_ns(&e, 0)), "sem marcas: NAN");
+  const double t0 = 5e12; /* instante em que chegou o quadro 0 (ns) */
+  const double ppm = 20e-6; /* relógio do amp um pouco mais rápido que o do sistema */
+  unsigned seed = 7;
+  double maxJitter = 0;
+  for (int k = 0; k < 48000 * 30 / 384; k++) { /* 30 s */
+    push_frames(&e, 384);
+    ac_engine_consume(&e, 0);
+    uint64_t n = (uint64_t)(k + 1) * 384;
+    seed = seed * 1103515245u + 12345u;
+    double jitter = (seed >> 16) % 3000 * 1e3; /* 0–3 ms de atraso até a callback rodar */
+    if (k % 50 == 0) jitter += 20e6; /* às vezes 20 ms */
+    if (jitter > maxJitter) maxJitter = jitter;
+    ac_engine_mark_time(&e, t0 + (double)n * 1e9 / 48000 * (1 - ppm) + jitter);
+  }
+  double worst = 0;
+  for (uint64_t i = 48000; i < 48000 * 29; i += 4801) {
+    double want = t0 + (double)i * 1e9 / 48000 * (1 - ppm);
+    double err = fabs(ac_engine_index_ns(&e, i) - want);
+    if (err > worst) worst = err;
+  }
+  CHECK(worst < 0.2e6, "erro do instante %.3f ms (jitter até %.1f ms)", worst / 1e6, maxJitter / 1e6);
+  CHECK(isnan(ac_engine_index_ns(&e, 48000ull * 40)), "longe das marcas: NAN");
+  ac_engine_free(&e);
+}
+
 int main(void) {
   snprintf(dir, sizeof dir, "%s/katana_audio_test_XXXXXX", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp");
   if (!mkdtemp(dir)) { perror("mkdtemp"); return 2; }
@@ -409,6 +443,7 @@ int main(void) {
   test_repair();
   test_overrun();
   test_threads();
+  test_time();
   if (getenv("KATANA_RAW")) test_real(getenv("KATANA_RAW"));
   printf("%d verificações, %d falhas (arquivos em %s)\n", checks, fails, dir);
   return fails ? 1 : 0;

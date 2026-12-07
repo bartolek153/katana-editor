@@ -87,30 +87,34 @@ export function useRecorder() {
   }, [refresh, startCapture]);
 
   const record = useCallback(async (layout: RecordingLayout) => {
-    if (!KatanaUsb) return;
+    if (!KatanaUsb) return null;
     setBusy(true);
     setError('');
     try {
       const r = await KatanaUsb.startRecording({ layout, fadeMs: 3 });
       setRecording(r);
       refresh();
+      return r;
     } catch (e) {
       setError(msg(e));
+      return null;
     } finally {
       setBusy(false);
     }
   }, [refresh]);
 
   const stop = useCallback(async () => {
-    if (!KatanaUsb) return;
+    if (!KatanaUsb) return null;
     setBusy(true);
     try {
       const r = await KatanaUsb.stopRecording();
       setRecording(null);
       setLast(r);
       refresh();
+      return r;
     } catch (e) {
       setError(msg(e));
+      return null;
     } finally {
       setBusy(false);
     }

@@ -124,6 +124,7 @@ static void LIBUSB_CALL on_xfer(struct libusb_transfer *t) {
       }
       ac_engine_push(&g_e, libusb_get_iso_packet_buffer_simple(t, i), (int)p->actual_length);
     }
+    ac_engine_mark_time(&g_e, now_s() * 1e9); /* relógio comum com o player (CLOCK_MONOTONIC) */
   } else if (t->status != LIBUSB_TRANSFER_CANCELLED) {
     atomic_fetch_add_explicit(&g_e.xferErrors, 1, memory_order_relaxed);
     g_lastXferStatus = t->status;

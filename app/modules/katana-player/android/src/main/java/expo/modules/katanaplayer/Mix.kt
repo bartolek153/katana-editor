@@ -1,0 +1,123 @@
+package expo.modules.katanaplayer
+
+import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.nio.channels.FileChannel
+import kotlin.math.floor
+
+/**
+ * Mistura uma tomada (WAV float 32 da gravação USB, 48 kHz) com a música decodificada (cache 16 bits
+ * 48 kHz estéreo), seguindo o mapa tomada → música calculado no JS (`src/player/takeSync.ts`):
+ * `map` = [quadroDaTomada0, quadroDaMúsica0, quadroDaTomada1, quadroDaMúsica1, …], quadros da tomada
+ * crescentes; quadro da música < 0 = a música estava parada ali. Entre dois pontos com a música andando
+ * junto (Δmúsica ≈ Δtomada, folga de 0,1 % para a deriva; igual a `mapContinuous`) interpola; senão (salto: loop, seek) segue a velocidade 1 a partir do ponto
+ * da esquerda. Só faz sentido com velocidade 100 % e tom 0 (o JS confere).
+ * Saída: WAV 16 bits estéreo 48 kHz (com dither).
+ */
+object Mix {
+  class Result(val frames: Long, val clipped: Long, val musicFrames: Long)
+
+  private class TakeWav(file: File) {
+    val channels: Int
+    val frames: Long
+    val samples: FloatBuffer
+
+    init {
+      RandomAccessFile(file, "r").use { raf ->
+        val ch = raf.channel
+        val size = ch.size()
+        var off = 12L
+        var tag = 0; var nch = 0; var rate = 0; var bits = 0
+        var dataOff = -1L; var dataLen = 0L
+        val hdr = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
+        while (off + 8 <= size) {
+          hdr.clear(); ch.read(hdr, off); hdr.flip()
+          val id = ByteArray(4).also { hdr.get(it) }.toString(Charsets.US_ASCII)
+          val len = hdr.int.toLong() and 0xFFFFFFFFL
+          if (id == "fmt ") {
+            val f = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN)
+            ch.read(f, off + 8); f.flip()
+            tag = f.short.toInt() and 0xFFFF; nch = f.short.toInt(); rate = f.int; f.int; f.short; bits = f.short.toInt()
+          } else if (id == "data") {
+            dataOff = off + 8
+            dataLen = if (len == 0L || dataOff + len > size) size - dataOff else len
+            break
+          }
+          off += 8 + len + (len and 1)
+        }
+        if ((tag != 3 && tag != 0xFFFE) || bits != 32 || nch <= 0 || dataOff < 0) throw IOException("tomada não é WAV float 32 bits")
+        if (rate != PlayerEngine.RATE) throw IOException("tomada a $rate Hz (esperado ${PlayerEngine.RATE})")
+        channels = nch
+        frames = dataLen / (4L * nch)
+        samples = ch.map(FileChannel.MapMode.READ_ONLY, dataOff, frames * 4 * nch).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+      }
+    }
+  }
+
+  fun run(take: File, song: File, map: DoubleArray, out: File, takeGain: Float, musicGain: Float, cancelled: () -> Boolean): Result {
+    require(map.size >= 2 && map.size % 2 == 0) { "mapa vazio" }
+    val t = TakeWav(take)
+    val m = Wav16(song)
+    val tmp = File(out.parentFile, out.name + ".tmp")
+    val w = Wav16Writer(tmp, PlayerEngine.RATE, 2)
+    val pts = map.size / 2
+    val block = 4096
+    val buf = FloatArray(block * 2)
+    val mch = m.channels
+    val mFrames = m.frames
+    var k = 0 // ponto atual (map[2k] ≤ i)
+    var musicFrames = 0L
+    try {
+      var i = 0L
+      while (i < t.frames) {
+        if (cancelled()) throw InterruptedException()
+        val n = minOf(block.toLong(), t.frames - i).toInt()
+        for (j in 0 until n) {
+          val fi = (i + j).toDouble()
+          while (k + 1 < pts && map[2 * (k + 1)] <= fi) k++
+          // amostra da tomada (mono vira os dois lados)
+          val base = ((i + j) * t.channels).toInt()
+          val l = t.samples.get(base)
+          val r = if (t.channels > 1) t.samples.get(base + 1) else l
+          var ml = 0f; var mr = 0f
+          val t0 = map[2 * k]; val m0 = map[2 * k + 1]
+          if (m0 >= 0 && fi >= t0) {
+            var pos = m0 + (fi - t0)
+            if (k + 1 < pts) {
+              val t1 = map[2 * k + 2]; val m1 = map[2 * k + 3]
+              if (m1 >= 0 && t1 > t0 && Math.abs((m1 - m0) - (t1 - t0)) < 2.0 + 0.001 * (t1 - t0)) pos = m0 + (fi - t0) * (m1 - m0) / (t1 - t0)
+            }
+            val p0 = floor(pos).toLong()
+            if (p0 >= 0 && p0 + 1 < mFrames) {
+              val a = (pos - p0).toFloat()
+              val s0 = (p0 * mch).toInt(); val s1 = ((p0 + 1) * mch).toInt()
+              val l0 = m.samples.get(s0) / 32768f; val l1 = m.samples.get(s1) / 32768f
+              val r0 = if (mch > 1) m.samples.get(s0 + 1) / 32768f else l0
+              val r1 = if (mch > 1) m.samples.get(s1 + 1) / 32768f else l1
+              ml = l0 + (l1 - l0) * a
+              mr = r0 + (r1 - r0) * a
+              musicFrames++
+            }
+          }
+          buf[2 * j] = l * takeGain + ml * musicGain
+          buf[2 * j + 1] = r * takeGain + mr * musicGain
+        }
+        w.write(buf, n)
+        i += n
+      }
+      w.close()
+    } catch (e: Throwable) {
+      w.abort()
+      throw e
+    }
+    if (!tmp.renameTo(out)) {
+      tmp.delete()
+      throw IOException("não consegui renomear ${tmp.name}")
+    }
+    return Result(t.frames, w.clipped, musicFrames)
+  }
+}

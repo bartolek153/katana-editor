@@ -217,6 +217,7 @@ struct ac_rec {
   uint64_t stopAt;
   double stopReqTime;
   uint32_t overrunAtStart, pktErrAtStart;
+  uint64_t startIndex; /* índice de captura do 1º quadro gravado */
   float out0[CHUNK_FRAMES * AC_CH];
   float out1[CHUNK_FRAMES];
 };
@@ -229,11 +230,46 @@ int ac_engine_init(ac_engine *e, size_t ringBytes) {
   if (ac_ring_init(&e->ring, ringBytes) != 0) return -1;
   pthread_mutex_init(&e->mu, NULL);
   pthread_cond_init(&e->cv, NULL);
+  pthread_mutex_init(&e->tmu, NULL);
   return 0;
+}
+
+void ac_engine_mark_time(ac_engine *e, double nowNs) {
+  uint32_t idx = atomic_load_explicit(&e->framesIn, memory_order_relaxed);
+  if (!idx) return;
+  /* o último quadro desta transferência (índice idx − 1) terminou de chegar até nowNs: o deslocamento é
+   * instante − índice/taxa; atrasos de agendamento só aumentam esse valor, então o menor da janela vale */
+  double off = nowNs - (double)idx * 1e9 / AC_RATE;
+  uint32_t w = (idx - 1) / AC_TIME_WIN;
+  uint32_t slot = w % AC_TIME_SLOTS;
+  pthread_mutex_lock(&e->tmu);
+  if (e->timeWin[slot] != w + 1) {
+    e->timeWin[slot] = w + 1;
+    e->timeOff[slot] = off;
+  } else if (off < e->timeOff[slot]) {
+    e->timeOff[slot] = off;
+  }
+  pthread_mutex_unlock(&e->tmu);
+}
+
+double ac_engine_index_ns(ac_engine *e, uint64_t idx) {
+  /* menor deslocamento da janela do quadro e das vizinhas (a deriva entre os relógios é ~10 ppm: 10 µs/s) */
+  int64_t w = (int64_t)(idx / AC_TIME_WIN);
+  double best = NAN;
+  pthread_mutex_lock(&e->tmu);
+  for (int64_t k = w - 1; k <= w + 1; k++) {
+    if (k < 0) continue;
+    uint32_t slot = (uint32_t)(k % AC_TIME_SLOTS);
+    if (e->timeWin[slot] != (uint32_t)k + 1) continue;
+    if (isnan(best) || e->timeOff[slot] < best) best = e->timeOff[slot];
+  }
+  pthread_mutex_unlock(&e->tmu);
+  return isnan(best) ? NAN : best + (double)idx * 1e9 / AC_RATE;
 }
 
 void ac_engine_free(ac_engine *e) {
   ac_ring_free(&e->ring);
+  pthread_mutex_destroy(&e->tmu);
   if (e->pending) { /* nunca adotada: fecha sem escrever */
     for (int i = 0; i < e->pending->nfiles; i++) close(e->pending->fd[i]);
     free(e->pending);
@@ -389,6 +425,9 @@ static void finalize(ac_engine *e, int reason, const char *error) {
   snprintf(res.error, sizeof res.error, "%s", err);
   res.lostFrames = atomic_load(&e->overrunFrames) - r->overrunAtStart;
   res.pktErrors = atomic_load(&e->pktErrors) - r->pktErrAtStart;
+  res.startIndex = r->startIndex;
+  res.startNs = ac_engine_index_ns(e, r->startIndex);
+  res.endNs = ac_engine_index_ns(e, r->startIndex + r->frames);
   e->rec = NULL;
   pthread_mutex_lock(&e->mu);
   e->armed = 0;
@@ -450,6 +489,7 @@ size_t ac_engine_consume(ac_engine *e, double now) {
     e->pending = NULL;
     e->rec->overrunAtStart = atomic_load(&e->overrunFrames);
     e->rec->pktErrAtStart = atomic_load(&e->pktErrors);
+    e->rec->startIndex = e->consumed; /* o 1º quadro gravado é o próximo a sair do anel */
   }
   if (e->rec && e->stopReq) {
     ac_rec *r = e->rec;
@@ -486,6 +526,7 @@ size_t ac_engine_consume(ac_engine *e, double now) {
     if (e->tap) e->tap(e->tapCtx, x, frames);
     if (e->rec) rec_write(e, x, frames);
     ac_ring_consume(&e->ring, n);
+    e->consumed += frames;
     total += frames;
   }
 
@@ -585,11 +626,15 @@ void ac_result_json(const ac_result *r, char *buf, size_t len) {
   json_str(p0, sizeof p0, r->path[0]);
   json_str(p1, sizeof p1, r->path[1]);
   json_str(er, sizeof er, r->error);
+  char sn[32] = "null", en[32] = "null";
+  if (!isnan(r->startNs)) snprintf(sn, sizeof sn, "%.0f", r->startNs);
+  if (!isnan(r->endNs)) snprintf(en, sizeof en, "%.0f", r->endNs);
   snprintf(buf, len,
            "{\"path\":%s,\"dryPath\":%s,\"channels\":%d,\"layout\":%d,\"frames\":%llu,\"seconds\":%.3f,"
-           "\"reason\":\"%s\",\"error\":%s,\"lostFrames\":%u,\"pktErrors\":%u}",
+           "\"reason\":\"%s\",\"error\":%s,\"lostFrames\":%u,\"pktErrors\":%u,\"startIndex\":%llu,"
+           "\"startNs\":%s,\"endNs\":%s}",
            p0, p1, r->channels[0], r->layout, (unsigned long long)r->frames, r->frames / (double)AC_RATE,
-           reason_name(r->reason), er, r->lostFrames, r->pktErrors);
+           reason_name(r->reason), er, r->lostFrames, r->pktErrors, (unsigned long long)r->startIndex, sn, en);
 }
 
 void ac_wav_info_json(const ac_wav_info *w, char *buf, size_t len) {
