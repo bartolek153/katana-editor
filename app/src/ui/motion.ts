@@ -1,8 +1,13 @@
 /**
  * Transições combinadas no protótipo: curtas (~0,2 s), entradas em cascata, seletor sobe de baixo,
- * menu cai de cima. O Reanimated desliga tudo quando o Android está com "remover animações".
+ * menu cai de cima. O Reanimated desliga tudo quando o Android está com "remover animações";
+ * em Configurações o usuário pode forçar (Reduzir sempre / Nunca reduzir), ver MotionPrefs.
  */
-import { Easing, FadeIn, FadeInDown, FadeInRight, FadeInUp, FadeOut, LinearTransition } from 'react-native-reanimated';
+import { createElement } from 'react';
+import {
+  Easing, FadeIn, FadeInDown, FadeInRight, FadeInUp, FadeOut, LinearTransition, ReduceMotion, ReducedMotionConfig,
+} from 'react-native-reanimated';
+import { usePref } from '../prefs/store';
 
 export const EASE = Easing.bezier(0.2, 0.7, 0.2, 1);
 
@@ -33,3 +38,13 @@ export const tabIn = (dir: number) =>
   FadeInRight.withInitialValues({ opacity: 0, transform: [{ translateX: 28 * dir }] })
     .duration(240)
     .easing(EASE);
+
+/**
+ * Preferência "Reduzir movimento" do app por cima do ajuste do sistema. Montado uma vez no App:
+ * muda o padrão global do Reanimated (entradas, knobs, transições usam ReduceMotion.System).
+ */
+export function MotionPrefs() {
+  const [mode] = usePref('reduceMotion');
+  if (mode === 'system') return null;
+  return createElement(ReducedMotionConfig, { mode: mode === 'reduce' ? ReduceMotion.Always : ReduceMotion.Never });
+}

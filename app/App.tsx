@@ -8,6 +8,7 @@ import { PedalsScreen } from './src/screens/PedalsScreen';
 import { MockTransport } from './src/transport/mock';
 import { UsbTransport, usbAttached } from './src/transport/usb';
 import { C } from './src/ui/theme';
+import { MotionPrefs } from './src/ui/motion';
 
 type Mode = 'usb' | 'mock';
 
@@ -67,6 +68,7 @@ export default function App() {
           <PedalsScreen k={k} />
         )}
         <StatusBar hidden />
+        <MotionPrefs />
       </View>
     </SafeAreaProvider>
   );
