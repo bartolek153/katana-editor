@@ -146,6 +146,14 @@ Gravar 10 minutos com o editor em uso (mexer em knobs, trocar canal durante a gr
    **07/12: player (`katana-player`, Studio → Música) testado no celular:** importar MP3 da pasta Download
    (83,4 s decodificados para 48 kHz em 4,2 s, 0 amostras cortadas), tocar no alto-falante (AudioTrack informa
    240 ms) e no **fone Bluetooth OK** (HAL do A2DP informa atraso de 150 ms). Falta: gravar junto e compensar.
+   **07/12 (tarde): tocar junto implementado** (commits 7a5a0d1, ad80acc): captura marca o instante de cada quadro
+   (startNs/endNs da tomada), `takeSync.ts` (mapa tomada → música, ataques, calibração), `usePlayAlong` (Gravar solta a
+   música, `.sync.json` gravado pelo nativo, botão Mixar → `_mix.wav`), calibração "fone no captador" (só aparelhos) e
+   "tocando". Teste 1: calibração tocando variou 56–157 ms entre rodadas (reação humana) → criado o modo captador
+   (**ainda não testado**). O `.sync.json` falhou no 1º teste (permissão do expo-file-system; corrigido, falta testar).
+   Tomada `audio_teste/android/tocar_junto/take_20261207_142148*` + mixes feitos no PC com a música entrando em
+   250–650 ms (usuário: 250 ms "quase perfeito, porém com atraso"; falta dizer qual soa no tempo).
+   Próximo: testar calibração no captador, gravar tomada, Mixar no app e comparar.
 3. Importar backing track (ver "Backing track do YouTube" abaixo); decodificar e converter para
    48 kHz com `MediaExtractor` + `MediaCodec`.
 4. Câmera: `react-native-vision-camera` grava vídeo + microfone do celular (só como referência).
