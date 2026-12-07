@@ -12,7 +12,7 @@ import { KatanaPlayer, OutputInfo, PLAYER_RATE } from '../../modules/katana-play
 import { framesToMs } from '../player/clock';
 import { Song, formatBytes, formatTime, searchSongs } from '../player/library';
 import { MusicStore } from '../player/musicStore';
-import { Player } from '../player/usePlayer';
+import { Player, usePlayerPosition } from '../player/usePlayer';
 import { HSlider } from '../ui/HSlider';
 import { C } from '../ui/theme';
 
@@ -25,6 +25,7 @@ export function PlayerTestScreen({
   p, music, insetLeft = 0, insetRight = 0,
 }: { p: Player; music: MusicStore; insetLeft?: number; insetRight?: number }) {
   const [dragMs, setDragMs] = useState<number | null>(null);
+  const pos = usePlayerPosition();
   const songs = useMemo(() => searchSongs(music.lib, ''), [music.lib]);
 
   // música recebida pelo Compartilhar: já carrega
@@ -38,12 +39,12 @@ export function PlayerTestScreen({
 
   const st = p.state;
   const durMs = st ? framesToMs(st.durationFrames) : 0;
-  const posMs = dragMs ?? p.pos?.positionMs ?? 0;
+  const posMs = dragMs ?? pos?.positionMs ?? 0;
   const loop = st?.loop;
   const loaded = !!st?.loaded;
   const speedPct = Math.round((st?.speed ?? 1) * 100);
   const pitch = st?.pitch ?? 0;
-  const curFrame = p.pos?.frame ?? 0;
+  const curFrame = pos?.frame ?? 0;
 
   const setA = () => {
     const b = loop && loop.b > curFrame ? loop.b : Math.min(st?.durationFrames ?? 0, curFrame + 8 * PLAYER_RATE);
@@ -236,8 +237,8 @@ export function PlayerTestScreen({
             <Text style={styles.warn}>Bluetooth com atraso medido baixo: o aparelho talvez não informe o atraso do fone — a calibração vai corrigir.</Text>
           )}
           <Text style={styles.small}>
-            Relógio: quadro {Math.round(curFrame)} em {p.pos ? (p.pos.ns / 1e9).toFixed(3) : '—'} s (CLOCK_MONOTONIC)
-            {p.pos ? (p.pos.precise ? ' · timestamp' : ' · estimado') : ''}
+            Relógio: quadro {Math.round(curFrame)} em {pos ? (pos.ns / 1e9).toFixed(3) : '—'} s (CLOCK_MONOTONIC)
+            {pos ? (pos.precise ? ' · timestamp' : ' · estimado') : ''}
           </Text>
         </View>
       </ScrollView>

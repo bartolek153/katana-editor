@@ -243,6 +243,10 @@ class KatanaUsbModule : Module() {
     }
 
     /** Envoltória de um canal de uma gravação: pico absoluto por bloco de `hop` quadros (calibração). */
+    /** `<gravação>.sync.json` (alinhamento com a música): o expo-file-system não pode escrever nesta pasta. */
+    AsyncFunction("writeSyncFile") { path: String, text: String -> audio.writeSidecar(path, text) }
+    AsyncFunction("readSyncFile") { path: String -> audio.readSidecar(path) }
+
     AsyncFunction("recordingEnvelope") { path: String, channel: Int, hop: Int ->
       audio.envelope(path, channel, hop)
     }

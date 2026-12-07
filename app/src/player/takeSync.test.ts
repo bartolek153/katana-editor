@@ -135,3 +135,24 @@ test('calibração: atraso das notas em relação aos cliques', () => {
   assert.ok(Math.abs(r.delayMs! - delay) < 4, `atraso ${r.delayMs}`);
   assert.ok(r.spreadMs! < 6);
 });
+
+test('calibração no captador: cliques fracos (−65 dBFS), sem contagem, atraso negativo', () => {
+  const t0 = 4000 * S;
+  const log = playingLog(t0, 0, t0 + 20 * S);
+  const beatFrame = 0.6 * RATE;
+  const start = t0 + 0.2 * S;
+  const end = start + 9 * S;
+  const clicks = clickTimesNs(log, beatFrame, 90, start, end);
+  const delay = -35; // o Android supõe 150 ms de Bluetooth e o fone é mais rápido
+  const env = new Array(9000).fill(0).map((_, k) => 2e-5 * (0.6 + 0.4 * Math.sin(k * 1.7) ** 2));
+  for (const c of clicks) {
+    const o = Math.round((c - start) / 1e6 + delay);
+    for (let k = o; k < o + 25 && k < env.length; k++) env[k] = Math.max(env[k], 5.6e-4 * Math.exp(-(k - o) / 6));
+  }
+  const r = calibrateFromTake(env, 48, start, end, 9 * RATE, clicks, {
+    skipClicks: 0, onset: { minLevel: 1e-5, aboveFloor: 6, rise: 2 }, delay: { minMs: -200, maxMs: 500 },
+  });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.ok(Math.abs(r.delayMs! - delay) <= 2, `atraso ${r.delayMs}`);
+  assert.ok(r.peakDb > -70 && r.floorDb < -90, `${r.peakDb} ${r.floorDb}`);
+});

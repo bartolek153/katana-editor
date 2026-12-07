@@ -10,7 +10,7 @@ import { Hold, bytesPerSecond, captureWarnings, formatBytes, formatClock, format
 import { Recorder } from '../audio/useRecorder';
 import { formatTime } from '../player/library';
 import { CAL_BEATS, CAL_COUNT_IN, PlayAlong } from '../player/usePlayAlong';
-import { Player } from '../player/usePlayer';
+import { Player, usePlayerPosition } from '../player/usePlayer';
 import { C } from '../ui/theme';
 
 const hex = (n: number) => '0x' + n.toString(16).toUpperCase().padStart(2, '0');
@@ -153,7 +153,6 @@ export function StudioTestTab({
 /** Música para tocar junto (carregada na sub-tela Música) e o atraso calibrado da saída atual. */
 function PlayAlongCard({ p, pa, rec }: { p: Player; pa: PlayAlong; rec: boolean }) {
   const st = p.state;
-  const posMs = p.pos?.positionMs ?? 0;
   return (
     <View style={styles.card}>
       <View style={styles.row}>
@@ -162,7 +161,7 @@ function PlayAlongCard({ p, pa, rec }: { p: Player; pa: PlayAlong; rec: boolean 
         </Text>
         {pa.loaded && (
           <>
-            <Text style={styles.small}>{formatTime(posMs)}</Text>
+            <PosText />
             <Btn label={st?.playing ? 'Pausar' : 'Tocar'} onPress={p.toggle} />
           </>
         )}
@@ -179,12 +178,13 @@ function PlayAlongCard({ p, pa, rec }: { p: Player; pa: PlayAlong; rec: boolean 
             >
               <Text style={styles.chipText}>Tocar a música ao gravar</Text>
             </Pressable>
-            <Btn label="Calibrar atraso" onPress={pa.calibrate} disabled={!pa.canCalibrate} />
+            <Btn label="Calibrar: fone no captador" onPress={() => pa.calibrate('captador')} disabled={!pa.canCalibrate} />
+            <Btn label="Calibrar tocando" onPress={() => pa.calibrate('tocar')} disabled={!pa.canCalibrate} />
           </View>
           <Text style={[styles.small, !pa.delay && { color: C.warn }]}>
             {pa.outputLabel}:{' '}
             {pa.delay
-              ? `atraso ${Math.round(pa.delay.delayMs)} ms (±${Math.round(pa.delay.spreadMs)} ms, calibrado)`
+              ? `atraso ${Math.round(pa.delay.delayMs)} ms (±${Math.round(pa.delay.spreadMs)} ms, calibrado ${pa.delay.mode === 'tocar' ? 'tocando' : pa.delay.mode === 'captador' ? 'no captador' : ''})`
               : 'sem calibração — calibre com o fone que vai usar'}
             {st && (st.speed !== 1 || st.pitch !== 0) ? ' · velocidade/tom mudados: grava alinhado, mas o mix só com 100 % e tom 0' : ''}
           </Text>
@@ -198,6 +198,11 @@ function PlayAlongCard({ p, pa, rec }: { p: Player; pa: PlayAlong; rec: boolean 
       <CalibrationModal pa={pa} />
     </View>
   );
+}
+
+function PosText() {
+  const pos = usePlayerPosition();
+  return <Text style={styles.small}>{formatTime(pos?.positionMs ?? 0)}</Text>;
 }
 
 function CalibrationModal({ pa }: { pa: PlayAlong }) {
@@ -215,8 +220,15 @@ function CalibrationModal({ pa }: { pa: PlayAlong }) {
   let beat: number | null = null;
   if (c.phase === 'running') {
     beat = Math.floor((Date.now() - c.startedAt - 500) / c.beatMs);
-    title = beat < 0 ? 'Prepare-se…' : beat < CAL_COUNT_IN ? `Contagem: ${beat + 1}` : beat < CAL_COUNT_IN + CAL_BEATS ? `Toque! ${beat - CAL_COUNT_IN + 1} de ${CAL_BEATS}` : 'Pronto…';
-    body = `Ouça o clique no fone. Depois de ${CAL_COUNT_IN} de contagem, toque uma nota curta e abafada (palm mute) junto com cada clique, ${CAL_BEATS} vezes.`;
+    if (c.mode === 'captador') {
+      title = beat < 0 ? 'Prepare-se…' : beat < CAL_COUNT_IN + CAL_BEATS ? `Clique ${beat + 1} de ${CAL_COUNT_IN + CAL_BEATS}` : 'Pronto…';
+      body =
+        'Encoste o lado do fone que toca no captador da guitarra (o do braço ou o do meio), volume do celular alto, ' +
+        'e abafe as cordas com a mão. Não toque: o captador ouve o clique pelo ímã do fone.';
+    } else {
+      title = beat < 0 ? 'Prepare-se…' : beat < CAL_COUNT_IN ? `Contagem: ${beat + 1}` : beat < CAL_COUNT_IN + CAL_BEATS ? `Toque! ${beat - CAL_COUNT_IN + 1} de ${CAL_BEATS}` : 'Pronto…';
+      body = `Ouça o clique no fone. Depois de ${CAL_COUNT_IN} de contagem, toque uma nota curta e abafada (palm mute) junto com cada clique, ${CAL_BEATS} vezes.`;
+    }
   } else if (c.phase === 'analyzing') {
     title = 'Analisando…';
   } else if (c.phase === 'done') {
@@ -225,7 +237,9 @@ function CalibrationModal({ pa }: { pa: PlayAlong }) {
     body = r.ok
       ? `${c.output}: ${r.used.length} de ${r.clicks} notas usadas, variação ±${Math.round(r.spreadMs ?? 0)} ms. Guardado para esta saída.` +
         ((r.spreadMs ?? 0) > 15 ? ' Variação alta: vale repetir.' : '')
-      : `${r.notes} notas encontradas, ${r.used.length} perto dos cliques (precisa de metade). Toque mais forte e curto, junto com o clique.`;
+      : c.mode === 'captador'
+        ? `${r.notes} cliques captados de ${r.clicks} (sinal ${Math.round(r.peakDb)} dBFS, ruído ${Math.round(r.floorDb)}). Aumente o volume do celular e encoste o fone bem no captador.`
+        : `${r.notes} notas encontradas, ${r.used.length} perto dos cliques (precisa de metade). Toque mais forte e curto, junto com o clique.`;
   } else {
     title = 'Erro na calibração';
     body = c.message;

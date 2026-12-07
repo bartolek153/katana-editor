@@ -9,7 +9,7 @@
  * para o `mixTake` nativo, e `detectOnsets` + `calibrateFromTake` medem o atraso tocando junto com o clique.
  * Funções puras (testadas com node:test).
  */
-import { estimateDelay, CalibrationResult } from './calibration';
+import { estimateDelay, CalibrationOptions, CalibrationResult } from './calibration';
 import { ClockLog, RATE, anchorIndex, musicFrameAt } from './clock';
 
 /** Instante (ns) do quadro i da tomada: reta entre o 1º e o fim do último (absorve a deriva do amp). */
@@ -162,7 +162,22 @@ export function detectOnsets(env: ArrayLike<number>, hopMs: number, opts: OnsetO
   return out;
 }
 
-export type TakeCalibration = CalibrationResult & { notes: number; clicks: number };
+export type TakeCalibration = CalibrationResult & {
+  notes: number;
+  clicks: number;
+  /** Ruído de fundo (percentil 5) e maior pico da envoltória, em dBFS (diagnóstico). */
+  floorDb: number;
+  peakDb: number;
+};
+
+export type TakeCalibrationOptions = {
+  /** Primeiros cliques ignorados (contagem). */
+  skipClicks?: number;
+  onset?: OnsetOptions;
+  delay?: CalibrationOptions;
+};
+
+const toDb = (x: number) => (x > 0 ? 20 * Math.log10(x) : -150);
 
 /**
  * Atraso a compensar a partir de uma tomada tocando junto com o clique: envoltória do seco (`env`, blocos
@@ -170,14 +185,19 @@ export type TakeCalibration = CalibrationResult & { notes: number; clicks: numbe
  * `skipClicks` cliques são a contagem (não precisa tocar).
  */
 export function calibrateFromTake(
-  env: ArrayLike<number>, hop: number, startNs: number, endNs: number, frames: number, clicksNs: number[], skipClicks = 4,
+  env: ArrayLike<number>, hop: number, startNs: number, endNs: number, frames: number, clicksNs: number[],
+  opts: TakeCalibrationOptions = {},
 ): TakeCalibration {
+  const skipClicks = opts.skipClicks ?? 4;
   const hopMs = (hop * 1000) / RATE;
-  const onsets = detectOnsets(env, hopMs);
+  const onsets = detectOnsets(env, hopMs, opts.onset);
+  const sorted = Array.from(env).sort((a, b) => a - b);
+  const floorDb = toDb(sorted[Math.floor(sorted.length * 0.05)] ?? 0);
+  const peakDb = toDb(sorted[sorted.length - 1] ?? 0);
   const notesMs = onsets.map((ms) => takeFrameNs((ms / 1000) * RATE, startNs, endNs, frames) / 1e6);
   const clicksMs = clicksNs.slice(skipClicks).map((t) => t / 1e6);
   // nota antes do clique da contagem não conta: só depois do 1º clique que vale
   const first = clicksMs.length ? clicksMs[0] - 150 : Infinity;
-  const r = estimateDelay(clicksMs, notesMs.filter((t) => t >= first));
-  return { ...r, notes: notesMs.length, clicks: clicksMs.length };
+  const r = estimateDelay(clicksMs, notesMs.filter((t) => t >= first), opts.delay);
+  return { ...r, notes: notesMs.length, clicks: clicksMs.length, floorDb, peakDb };
 }

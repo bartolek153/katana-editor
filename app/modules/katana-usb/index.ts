@@ -46,6 +46,9 @@ declare class KatanaUsbModule extends NativeModule<Events> {
   listRecordings(): Promise<RecordingFile[]>;
   /** Pico absoluto por bloco de `hop` quadros do canal `channel` (0 = 1º) de uma gravação. */
   recordingEnvelope(path: string, channel: number, hop: number): Promise<Envelope>;
+  /** Lê/escreve `<gravação>.sync.json` na pasta de gravações (só esse tipo de arquivo). */
+  writeSyncFile(path: string, text: string): Promise<void>;
+  readSyncFile(path: string): Promise<string>;
   /** Apaga a gravação (e o arquivo _seco.wav junto). */
   deleteRecording(path: string): Promise<void>;
   /**

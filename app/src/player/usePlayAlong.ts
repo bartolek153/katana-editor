@@ -3,7 +3,6 @@
  * (`<tomada>.sync.json`); mede o atraso a compensar (calibração com o clique) e mistura tomada + música
  * (`<tomada>_mix.wav`, nativo). A matemática está em takeSync.ts / clock.ts / calibration.ts.
  */
-import { File } from 'expo-file-system';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KatanaPlayer, OutputInfo, PLAYER_RATE } from '../../modules/katana-player';
 import { KatanaUsb, RecordingFile, RecordingLayout, RecordingResult } from '../../modules/katana-usb';
@@ -11,7 +10,7 @@ import { Recorder } from '../audio/useRecorder';
 import { SyncDelay } from '../prefs/model';
 import { setPref, usePrefs } from '../prefs/store';
 import { ClockLog, clickTimesNs } from './clock';
-import { TakeCalibration, calibrateFromTake, mixProblem, takeMap } from './takeSync';
+import { TakeCalibration, TakeCalibrationOptions, calibrateFromTake, mixProblem, takeMap } from './takeSync';
 import { Player } from './usePlayer';
 
 const OUTPUT_LABEL: Record<OutputInfo['type'], string> = {
@@ -27,10 +26,21 @@ export function outputLabel(o: OutputInfo | null): string {
   return o.name && o.type === 'bluetooth' ? `${OUTPUT_LABEL[o.type]} (${o.name})` : OUTPUT_LABEL[o.type];
 }
 
-/** Clique da calibração: 4 de contagem + 8 para tocar junto. */
+/**
+ * Calibração, dois modos:
+ * - 'captador': o fone encostado no captador da guitarra (o captador pega o campo magnético do alto-falante
+ *   do fone). Mede só o atraso dos aparelhos (fone + captura USB), sem o tempo de reação: é o que importa
+ *   para alinhar a tomada com o que se ouviu. Sinal fraco: limiares baixos, todos os cliques valem.
+ * - 'tocar': tocar uma nota abafada junto com o clique (4 de contagem + 8). Inclui o costume de quem toca.
+ */
+export type CalMode = 'captador' | 'tocar';
 export const CAL_BPM = 90;
 export const CAL_COUNT_IN = 4;
 export const CAL_BEATS = 8;
+const CAL_OPTS: Record<CalMode, TakeCalibrationOptions> = {
+  tocar: { skipClicks: CAL_COUNT_IN, delay: { minMs: -150 } },
+  captador: { skipClicks: 0, onset: { minLevel: 1e-5, aboveFloor: 6, rise: 2 }, delay: { minMs: -200, maxMs: 500 } },
+};
 const CAL_HOP = 48; // envoltória em blocos de 1 ms
 const MUSIC_GAIN = 0.5; // música −6 dB no mix (a tomada fica como saiu do amp)
 
@@ -56,15 +66,14 @@ export type SyncFile = {
 
 export type CalibState =
   | { phase: 'idle' }
-  | { phase: 'running'; startedAt: number; beatMs: number }
+  | { phase: 'running'; startedAt: number; beatMs: number; mode: CalMode }
   | { phase: 'analyzing' }
-  | { phase: 'done'; result: TakeCalibration; output: string }
+  | { phase: 'done'; result: TakeCalibration; output: string; mode: CalMode }
   | { phase: 'error'; message: string };
 
 type Armed = { path: string; song: SyncFile['song']; delay: SyncDelay | null; output: OutputInfo | null; pitch: number; startedMusic: boolean };
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const fileOf = (path: string) => new File(path.startsWith('file://') ? path : 'file://' + path);
 export const syncPathOf = (wav: string) => wav.replace(/\.wav$/, '.sync.json');
 export const mixPathOf = (wav: string) => wav.replace(/\.wav$/, '_mix.wav');
 const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
@@ -115,9 +124,8 @@ export function usePlayAlong(r: Recorder, p: Player) {
       log: trimLog(log, res.endNs + 1e9),
     };
     try {
-      const f = fileOf(syncPathOf(res.path));
-      if (!f.exists) f.create();
-      await f.write(JSON.stringify(sync));
+      if (!KatanaUsb) throw new Error('módulo USB indisponível');
+      await KatanaUsb.writeSyncFile(syncPathOf(res.path), JSON.stringify(sync));
       setNote(
         `Alinhada com "${a.song.title}"` +
           (info.musicStartFrame != null ? ` a partir de ${fmtSec(info.musicStartFrame / PLAYER_RATE)}` : '') +
@@ -139,14 +147,14 @@ export function usePlayAlong(r: Recorder, p: Player) {
   }, [r.last, finish]);
 
   /** Mede o atraso: música muda, clique a 90 BPM, grava o seco e compara as notas com os cliques. */
-  const calibrate = useCallback(async () => {
+  const calibrate = useCallback(async (mode: CalMode) => {
     const P = KatanaPlayer;
     const usb = KatanaUsb;
     const st = p.state;
     if (!P || !usb || !st?.loaded || r.recording || !r.capturing) return;
     cancelCal.current = false;
     setNote(null);
-    const saved = { volume: st.volume, click: p.click, loop: st.loop, frame: p.pos?.frame ?? 0, playing: st.playing };
+    const saved = { volume: st.volume, click: p.click, loop: st.loop, frame: P.getClock().frame, playing: st.playing };
     const out = p.output;
     if (st.playing) p.pause();
     let path: string | null = null;
@@ -165,7 +173,7 @@ export function usePlayAlong(r: Recorder, p: Player) {
       path = rec.path;
       p.play();
       const startedAt = Date.now();
-      setCalib({ phase: 'running', startedAt, beatMs });
+      setCalib({ phase: 'running', startedAt, beatMs, mode });
       const until = startedAt + 500 + (total + 0.6) * beatMs;
       while (Date.now() < until && !cancelCal.current) await sleep(50);
       const res = await usb.stopRecording();
@@ -176,15 +184,24 @@ export function usePlayAlong(r: Recorder, p: Player) {
       const env = await usb.recordingEnvelope(res.dryPath ?? rec.path, 0, CAL_HOP);
       const log = P.getClockLog(res.startNs - 3e9);
       const clicks = clickTimesNs(log, beatFrame, CAL_BPM, res.startNs, res.endNs);
-      const result = calibrateFromTake(env.peak, CAL_HOP, res.startNs, res.endNs, res.frames, clicks, CAL_COUNT_IN);
-      console.log('[calibração]', outputKey(out), JSON.stringify(result));
+      const result = calibrateFromTake(env.peak, CAL_HOP, res.startNs, res.endNs, res.frames, clicks, CAL_OPTS[mode]);
+      // diagnóstico: âncoras do relógio (precisas = timestamp do AudioTrack) e atraso medido/informado
+      const inTake = log.ns.map((t, i) => [t, i] as const).filter(([t]) => t >= res.startNs! && t <= res.endNs!);
+      const precise = inTake.filter(([, i]) => log.flags[i] & 1).length;
+      const oi = P.getOutputInfo();
+      console.log(
+        '[calibração]', mode, outputKey(out), JSON.stringify(result),
+        `âncoras ${inTake.length} (precisas ${precise}) · atraso medido ${oi.measuredLatencyMs?.toFixed(1)} informado ${oi.reportedLatencyMs?.toFixed(1)} ms`,
+      );
       if (result.ok && result.delayMs != null) {
         setPref('syncDelays', {
           ...delays,
-          [outputKey(out)]: { delayMs: result.delayMs, spreadMs: result.spreadMs ?? 0, at: Date.now(), label: outputLabel(out) },
+          [outputKey(out)]: {
+            delayMs: result.delayMs, spreadMs: result.spreadMs ?? 0, at: Date.now(), label: outputLabel(out), mode,
+          },
         });
       }
-      setCalib({ phase: 'done', result, output: outputLabel(out) });
+      setCalib({ phase: 'done', result, output: outputLabel(out), mode });
     } catch (e) {
       setCalib(cancelCal.current ? { phase: 'idle' } : { phase: 'error', message: msg(e) });
       if (usb.audioState().recording) await usb.stopRecording().catch(() => {});
@@ -211,7 +228,8 @@ export function usePlayAlong(r: Recorder, p: Player) {
     setMixing(f.path);
     setNote(null);
     try {
-      const sync = JSON.parse(fileOf(f.syncPath).textSync()) as SyncFile;
+      if (!KatanaUsb) throw new Error('módulo USB indisponível');
+      const sync = JSON.parse(await KatanaUsb.readSyncFile(f.syncPath)) as SyncFile;
       if (sync.mixProblem) throw new Error(`não dá para misturar: ${sync.mixProblem}`);
       // gravada sem calibração e a saída agora tem uma: usa a calibrada
       const cal = !sync.calibrated ? delays[sync.output] : undefined;

@@ -4,7 +4,7 @@
 export type MotionPref = 'system' | 'reduce' | 'full';
 
 /** Atraso calibrado (tocar junto) de uma saída de áudio. */
-export type SyncDelay = { delayMs: number; spreadMs: number; at: number; label: string };
+export type SyncDelay = { delayMs: number; spreadMs: number; at: number; label: string; mode?: 'captador' | 'tocar' };
 
 export type Prefs = {
   reduceMotion: MotionPref;
@@ -27,6 +27,7 @@ function parseSyncDelays(v: unknown): Record<string, SyncDelay> {
         spreadMs: typeof o.spreadMs === 'number' ? o.spreadMs : 0,
         at: typeof o.at === 'number' ? o.at : 0,
         label: typeof o.label === 'string' ? o.label : k,
+        ...(o.mode === 'captador' || o.mode === 'tocar' ? { mode: o.mode } : {}),
       };
     }
   }

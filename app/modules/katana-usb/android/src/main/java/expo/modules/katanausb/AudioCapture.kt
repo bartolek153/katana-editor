@@ -211,6 +211,23 @@ class AudioCapture(
     }
   }
 
+  /** Arquivo de texto ao lado das gravações (só `<nome>.sync.json`). */
+  private fun sidecar(path: String): File {
+    val d = dir().canonicalFile
+    val f = File(path).canonicalFile
+    if (f.parentFile != d || !f.name.endsWith(SYNC_SUFFIX)) throw CodedException("BAD_PATH", "Fora da pasta de gravações", null)
+    return f
+  }
+
+  fun writeSidecar(path: String, text: String) {
+    val f = sidecar(path)
+    val tmp = File(f.parentFile, f.name + ".tmp")
+    tmp.writeText(text)
+    if (!tmp.renameTo(f)) { tmp.delete(); throw CodedException("IO", "Não consegui salvar ${f.name}", null) }
+  }
+
+  fun readSidecar(path: String): String = sidecar(path).readText()
+
   /** Envoltória (pico por bloco de `hop` quadros) do canal `channel` de um WAV da pasta de gravações. */
   fun envelope(path: String, channel: Int, hop: Int): Map<String, Any?> {
     val d = dir().canonicalFile

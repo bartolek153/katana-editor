@@ -14,7 +14,6 @@ const DEFAULT_CLICK: ClickSettings = { enabled: false, bpm: 100, beatsPerBar: 4,
 export function usePlayer() {
   const P = KatanaPlayer;
   const [state, setState] = useState<PlayerState | null>(() => P?.getState() ?? null);
-  const [pos, setPos] = useState<PositionEvent | null>(null);
   const [output, setOutput] = useState<OutputInfo | null>(() => P?.getOutputInfo() ?? null);
   const [decoding, setDecoding] = useState<{ file: string; progress: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +32,6 @@ export function usePlayer() {
         if (s.reason === 'noisy') setError('Fone desconectado: pausado');
         if (s.reason === 'focus' && !s.playing) setError('Outro app tomou o áudio: pausado');
       }),
-      P.addListener('onPosition', setPos),
       P.addListener('onRoute', setOutput),
       P.addListener('onDecodeProgress', (e) => setDecoding(e)),
       P.addListener('onError', (e) => setError(e.message)),
@@ -115,10 +113,23 @@ export function usePlayer() {
   const setClick = useCallback((patch: Partial<ClickSettings>) => applyClick({ ...clickRef.current, ...patch }), [applyClick]);
 
   return {
-    available: !!P, state, pos, output, decoding, error, setError, song, click, lastDecode,
+    available: !!P, state, output, decoding, error, setError, song, click, lastDecode,
     load, play, pause, toggle, seekMs, setSpeed, setPitch, setVolume, setLoop, setClick,
     cancelDecode: () => P?.cancelDecode(),
   };
 }
 
 export type Player = ReturnType<typeof usePlayer>;
+
+/**
+ * Posição da música (~30 Hz). Fica fora do usePlayer de propósito: só o componente que mostra a posição
+ * redesenha 30 vezes por segundo, não a aba inteira.
+ */
+export function usePlayerPosition(): PositionEvent | null {
+  const [pos, setPos] = useState<PositionEvent | null>(null);
+  useEffect(() => {
+    const sub = KatanaPlayer?.addListener('onPosition', setPos);
+    return () => sub?.remove();
+  }, []);
+  return pos;
+}
