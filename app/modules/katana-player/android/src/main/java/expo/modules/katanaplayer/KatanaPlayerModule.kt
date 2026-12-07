@@ -151,6 +151,22 @@ class KatanaPlayerModule : Module() {
     }
 
     Function("unload") { eng().unload() }
+
+    /**
+     * Carrega um WAV 16 bits 48 kHz estéreo qualquer (ex.: `<tomada>_mix.wav` do mixTake) no lugar da música,
+     * para ouvir. Fica pausado no início; para voltar à música, `load` de novo.
+     */
+    AsyncFunction("loadFile") { path: String ->
+      val f = File(path)
+      if (!f.exists()) throw CodedException("NOT_FOUND", "Arquivo não existe", null)
+      try {
+        eng().load(f)
+      } catch (e: Exception) {
+        throw CodedException("BAD_WAV", "Não dá para tocar ${f.name}: ${e.message}", e)
+      }
+      val frames = eng().durationFrames
+      mapOf("file" to f.name, "frames" to frames.toDouble(), "durationMs" to frames * 1000.0 / PlayerEngine.RATE, "decoded" to false, "loaded" to true)
+    }
     /** false = o foco de áudio foi negado (ex.: ligação em andamento) ou não há música carregada. */
     Function("play") { eng().play() }
     Function("pause") { eng().pause() }

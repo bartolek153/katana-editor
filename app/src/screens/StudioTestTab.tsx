@@ -9,7 +9,7 @@ import { AudioInfo, AudioLevel, KatanaUsb, RecordingLayout, RecordingResult } fr
 import { Hold, bytesPerSecond, captureWarnings, formatBytes, formatClock, formatDb, meterFraction, reasonText } from '../audio/meter';
 import { Recorder } from '../audio/useRecorder';
 import { formatTime } from '../player/library';
-import { CAL_BEATS, CAL_COUNT_IN, PlayAlong } from '../player/usePlayAlong';
+import { PlayAlong } from '../player/usePlayAlong';
 import { Player, usePlayerPosition } from '../player/usePlayer';
 import { C } from '../ui/theme';
 
@@ -125,6 +125,9 @@ export function StudioTestTab({
                   </Text>
                 )}
               </View>
+              {!f.recording && f.mixPath && (
+                <Btn label={pa.listening === f.mixPath ? '■ Parar' : '▶ Ouvir mix'} onPress={() => pa.listen(f)} disabled={rec} />
+              )}
               {!f.recording && f.syncPath && (
                 <Btn label={pa.mixing === f.path ? 'Mixando…' : f.mixPath ? 'Refazer mix' : 'Mixar'} onPress={() => pa.mix(f)} disabled={!!pa.mixing} />
               )}
@@ -157,16 +160,20 @@ function PlayAlongCard({ p, pa, rec }: { p: Player; pa: PlayAlong; rec: boolean 
     <View style={styles.card}>
       <View style={styles.row}>
         <Text style={[styles.h, { flex: 1 }]} numberOfLines={1}>
-          {p.song ? `♪ ${p.song.title}` : '♪ Sem música (escolha em Música para tocar junto)'}
+          {pa.listening
+            ? `▶ Ouvindo ${pa.listening.split('/').pop()}`
+            : p.song ? `♪ ${p.song.title}` : '♪ Sem música (escolha em Música para tocar junto)'}
         </Text>
-        {pa.loaded && (
+        {pa.listening && <PosText />}
+        {pa.listening && <Btn label="■ Parar" onPress={pa.stopListening} />}
+        {pa.loaded && !pa.listening && (
           <>
             <PosText />
             <Btn label={st?.playing ? 'Pausar' : 'Tocar'} onPress={p.toggle} />
           </>
         )}
       </View>
-      {pa.loaded && (
+      {pa.loaded && !pa.listening && (
         <>
           <View style={styles.row}>
             <Pressable
@@ -221,13 +228,13 @@ function CalibrationModal({ pa }: { pa: PlayAlong }) {
   if (c.phase === 'running') {
     beat = Math.floor((Date.now() - c.startedAt - 500) / c.beatMs);
     if (c.mode === 'captador') {
-      title = beat < 0 ? 'Prepare-se…' : beat < CAL_COUNT_IN + CAL_BEATS ? `Clique ${beat + 1} de ${CAL_COUNT_IN + CAL_BEATS}` : 'Pronto…';
+      title = beat < 0 ? 'Prepare-se…' : beat < c.beats ? `Clique ${beat + 1} de ${c.beats}` : 'Pronto…';
       body =
         'Encoste o lado do fone que toca no captador da guitarra (o do braço ou o do meio), volume do celular alto, ' +
         'e abafe as cordas com a mão. Não toque: o captador ouve o clique pelo ímã do fone.';
     } else {
-      title = beat < 0 ? 'Prepare-se…' : beat < CAL_COUNT_IN ? `Contagem: ${beat + 1}` : beat < CAL_COUNT_IN + CAL_BEATS ? `Toque! ${beat - CAL_COUNT_IN + 1} de ${CAL_BEATS}` : 'Pronto…';
-      body = `Ouça o clique no fone. Depois de ${CAL_COUNT_IN} de contagem, toque uma nota curta e abafada (palm mute) junto com cada clique, ${CAL_BEATS} vezes.`;
+      title = beat < 0 ? 'Prepare-se…' : beat < c.countIn ? `Contagem: ${beat + 1}` : beat < c.countIn + c.beats ? `Toque! ${beat - c.countIn + 1} de ${c.beats}` : 'Pronto…';
+      body = `Ouça o clique no fone. Depois de ${c.countIn} de contagem, toque uma nota curta e abafada (palm mute) junto com cada clique, ${c.beats} vezes.`;
     }
   } else if (c.phase === 'analyzing') {
     title = 'Analisando…';
@@ -250,14 +257,14 @@ function CalibrationModal({ pa }: { pa: PlayAlong }) {
       <View style={styles.modalBg}>
         <View style={styles.modal}>
           <Text style={styles.modalTitle}>{title}</Text>
-          {beat != null && (
+          {beat != null && c.phase === 'running' && c.countIn + c.beats <= 16 && (
             <View style={[styles.row, { justifyContent: 'center' }]}>
-              {Array.from({ length: CAL_COUNT_IN + CAL_BEATS }, (_, i) => (
+              {Array.from({ length: c.countIn + c.beats }, (_, i) => (
                 <View
                   key={i}
                   style={[
                     styles.dot,
-                    i < CAL_COUNT_IN && styles.dotCount,
+                    i < c.countIn && styles.dotCount,
                     i === beat && styles.dotOn,
                   ]}
                 />

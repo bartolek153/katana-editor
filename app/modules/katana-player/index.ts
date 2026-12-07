@@ -138,6 +138,8 @@ declare class KatanaPlayerModule extends NativeModule<Events> {
   /** Decodifica se preciso e carrega (pausado no início). */
   load(file: string): Promise<DecodeInfo>;
   unload(): void;
+  /** Carrega um WAV 16 bits 48 kHz estéreo (ex.: o mix de uma tomada) no lugar da música. Pausado no início. */
+  loadFile(path: string): Promise<DecodeInfo>;
   /** false = foco de áudio negado ou nada carregado. */
   play(): boolean;
   pause(): void;

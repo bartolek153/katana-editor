@@ -156,3 +156,32 @@ test('calibração no captador: cliques fracos (−65 dBFS), sem contagem, atras
   assert.ok(Math.abs(r.delayMs! - delay) <= 2, `atraso ${r.delayMs}`);
   assert.ok(r.peakDb > -70 && r.floorDb < -90, `${r.peakDb} ${r.floorDb}`);
 });
+
+test('relógio por retas: âncoras com ruído de ±3 ms e 1º segundo estimado errado', async () => {
+  const { fitClock, fittedFrameAt, fittedClickTimesNs } = await import('./clockFit');
+  const t0 = 7000 * S;
+  const log = playingLog(t0, 0, t0 + 60 * S, 1, -10);
+  let x = 3;
+  const rnd = () => ((x = (x * 1103515245 + 12345) % 2147483648) / 2147483648) - 0.5;
+  log.frame = log.frame.map((f, i) => {
+    const t = (log.ns[i] - t0) / S;
+    if (t < 1) {
+      log.flags[i] = 0; // estimativa: 300 ms atrasada
+      return Math.max(0, f - 0.3 * RATE);
+    }
+    return f + rnd() * 6 * 48;
+  });
+  const segs = fitClock(log);
+  assert.equal(segs.length, 1);
+  assert.ok(segs[0].sdMs < 2.5, `dp ${segs[0].sdMs}`);
+  for (const t of [0.2, 0.9, 10, 59]) {
+    const want = t * RATE * (1 - 10e-6);
+    assert.ok(Math.abs(fittedFrameAt(segs, t0 + t * S)! - want) < 0.5 * 48, `t=${t}: ${fittedFrameAt(segs, t0 + t * S)} vs ${want}`);
+  }
+  const r = takeMap(log, t0 + 0.1 * S, t0 + 50.1 * S, 50 * RATE, 0);
+  assert.equal(r.jumps, 0);
+  assert.ok(r.map.length / 2 <= 3, `pontos ${r.map.length / 2}`);
+  const clicks = fittedClickTimesNs(segs, 0.5 * RATE, 120, t0, t0 + 10 * S);
+  assert.equal(clicks.length, 20); // a grade das batidas também vale antes da batida marcada: 0; 0,5; …; 9,5 s
+  assert.ok(Math.abs(clicks[1] - (t0 + 0.5 * S)) < 0.5e6);
+});

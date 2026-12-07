@@ -9,8 +9,9 @@
  * para o `mixTake` nativo, e `detectOnsets` + `calibrateFromTake` medem o atraso tocando junto com o clique.
  * Funções puras (testadas com node:test).
  */
-import { estimateDelay, CalibrationOptions, CalibrationResult } from './calibration';
-import { ClockLog, RATE, anchorIndex, musicFrameAt } from './clock';
+import { estimateDelay, pairClicksWithNotes, CalibrationOptions, CalibrationResult } from './calibration';
+import { ClockLog, RATE, anchorIndex } from './clock';
+import { fitClock, fittedFrameAt, segAt } from './clockFit';
 
 /** Instante (ns) do quadro i da tomada: reta entre o 1º e o fim do último (absorve a deriva do amp). */
 export function takeFrameNs(i: number, startNs: number, endNs: number, frames: number): number {
@@ -52,6 +53,7 @@ export function takeMap(log: ClockLog, startNs: number, endNs: number, frames: n
   let last: Pt | null = null; // último ponto guardado
   let prev: Pt | null = null; // última amostra
   let musicStartFrame: number | null = null;
+  const segs = fitClock(log); // retas: sem o ruído das âncoras nem as estimativas do 1º segundo
   const keep = (p: Pt) => {
     if (map.length >= 2 && map[map.length - 2] === p.i) return p;
     map.push(p.i, p.m);
@@ -59,8 +61,9 @@ export function takeMap(log: ClockLog, startNs: number, endNs: number, frames: n
   };
   for (let i = 0; ; i = Math.min(frames, i + step)) {
     const t = takeFrameNs(i, startNs, endNs, frames) - delayMs * 1e6;
-    const sp = speedAt(log, t);
-    const f = sp > 0 ? musicFrameAt(log, t) : null;
+    const seg = segAt(segs, t);
+    const sp = seg ? seg.speed : 0;
+    const f = seg ? fittedFrameAt(segs, t) : null;
     const cur: Pt = { i, m: f == null ? -1 : f, sp };
     if (i === 0) musicStartFrame = cur.m >= 0 ? cur.m : null;
     samples++;
@@ -168,6 +171,8 @@ export type TakeCalibration = CalibrationResult & {
   /** Ruído de fundo (percentil 5) e maior pico da envoltória, em dBFS (diagnóstico). */
   floorDb: number;
   peakDb: number;
+  /** Por clique: [instante do clique desde o início da tomada (s), nota − clique (ms) ou null]. */
+  pairs: [number, number | null][];
 };
 
 export type TakeCalibrationOptions = {
@@ -198,6 +203,10 @@ export function calibrateFromTake(
   const clicksMs = clicksNs.slice(skipClicks).map((t) => t / 1e6);
   // nota antes do clique da contagem não conta: só depois do 1º clique que vale
   const first = clicksMs.length ? clicksMs[0] - 150 : Infinity;
-  const r = estimateDelay(clicksMs, notesMs.filter((t) => t >= first), opts.delay);
-  return { ...r, notes: notesMs.length, clicks: clicksMs.length, floorDb, peakDb };
+  const notes = notesMs.filter((t) => t >= first);
+  const r = estimateDelay(clicksMs, notes, opts.delay);
+  const sorted0 = [...clicksMs].sort((a, b) => a - b);
+  const diffs = pairClicksWithNotes(sorted0, notes, opts.delay?.minMs ?? -80, opts.delay?.maxMs ?? 600);
+  const pairs = sorted0.map((c, i) => [Math.round(c - startNs / 1e6) / 1000, diffs[i] == null ? null : Math.round(diffs[i]! * 10) / 10] as [number, number | null]);
+  return { ...r, notes: notesMs.length, clicks: clicksMs.length, floorDb, peakDb, pairs };
 }
