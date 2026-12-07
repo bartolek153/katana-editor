@@ -19,6 +19,8 @@ node_modules/
 app/modules/katana-usb/android/build/
 app/modules/katana-usb/android/.cxx/
 app/modules/katana-usb/android/.gradle/
+app/modules/katana-player/android/build/
+app/modules/katana-player/android/.gradle/
 *.apk
 *.aab
 

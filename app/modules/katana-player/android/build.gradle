@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.katanaplayer'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.katanaplayer"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
+
+dependencies {
+  // testes do resampler/WAV/relógio na JVM do PC: ./gradlew :katana-player:testDebugUnitTest
+  testImplementation 'junit:junit:4.13.2'
+}

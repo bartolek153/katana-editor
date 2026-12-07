@@ -1,0 +1,7 @@
+{
+  "name": "katana-player",
+  "version": "0.1.0",
+  "description": "Backing track: importa, decodifica para 48 kHz estéreo e toca (velocidade, tom, loop A–B, clique, relógio para a gravação)",
+  "main": "index.ts",
+  "private": true
+}

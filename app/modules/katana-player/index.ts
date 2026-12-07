@@ -1,0 +1,161 @@
+/**
+ * Módulo nativo do backing track (só Android; no Expo Go `KatanaPlayer` é null).
+ *
+ * ## O que faz
+ * - **Importa** (`importAudio`): copia o arquivo (content:// do seletor ou do "Compartilhar") para
+ *   `files/music/<id>.<ext>`, confere que há áudio e lê título/artista/duração.
+ * - **Decodifica** (`decode`/`load`): MediaExtractor + MediaCodec → float → resampler polifásico (sinc
+ *   janelado Kaiser, ~90 dB) → **48 kHz estéreo**, cache `cache/music/<id>.wav` (PCM 16 bits com dither).
+ *   Progresso em `onDecodeProgress`.
+ * - **Toca** numa thread própria (AudioTrack float, stream): play/pause/seek, loop A–B, velocidade 50–150 %
+ *   sem mudar o tom e tom ±6 semitons sem mudar a velocidade (Sonic/WSOLA; com 100 % e 0 st o som passa
+ *   direto, sem processamento), volume, clique (BPM manual, segue a música). Pede foco de áudio, pausa se
+ *   o fone desconectar ou outro app tomar o foco.
+ *
+ * ## Relógio comum (integração com a gravação USB)
+ * Todas as posições são **quadros a 48 kHz da música decodificada** (`frame`, float: interpolado).
+ * Instantes são **`System.nanoTime()` em ns** (Android: igual a `clock_gettime(CLOCK_MONOTONIC)` no C
+ * da captura USB; em `number` do JS a precisão é de 1 ns até ~104 dias ligado).
+ *
+ * Uma **âncora** `(ns, frame, speed)` diz: "no instante `ns`, o quadro `frame` da música estava saindo
+ * do fone/alto-falante; a partir dali ela anda `speed` quadros da música por quadro de tempo real"
+ * (speed = 0: pausado). Vem de `AudioTrack.getTimestamp` (flag PRECISE) — que já inclui o atraso do
+ * Bluetooth quando o aparelho informa — ou, nos primeiros instantes, da cabeça de leitura menos o
+ * atraso informado. O resíduo (Bluetooth que não informa direito + atraso da captura + reação) é medido
+ * pela calibração (`src/player/calibration.ts`) e somado depois.
+ *
+ * Para saber qual quadro da música o guitarrista ouvia quando a captura USB recebeu a amostra do instante
+ * `t` (CLOCK_MONOTONIC): `musicFrameAt(getClockLog(inicioDaTomada), t - atrasoCalibradoNs)` em
+ * `src/player/clock.ts`. O registro guarda ~36 min de âncoras (30 por segundo, mais as de salto: seek,
+ * volta do loop com instante exato, pausa e fim).
+ *
+ * ## Atraso da saída (`getOutputInfo`)
+ * `type` ('bluetooth' | 'speaker' | 'wired' | 'usb' | 'other'), `reportedLatencyMs` (AudioTrack.getLatency
+ * escondido − buffer do app: mixer + HAL + Bluetooth) e `measuredLatencyMs` (pelos timestamps: quadros que
+ * o mixer já leu − quadros apresentados). Se o measured do Bluetooth vier pequeno (< ~80 ms), os
+ * timestamps provavelmente não incluem o atraso do fone: a calibração resolve.
+ */
+import { NativeModule, requireOptionalNativeModule } from 'expo';
+
+/** Taxa de tudo que o player conta (quadros). */
+export const PLAYER_RATE = 48000;
+
+export type ImportedAudio = {
+  /** Nome do arquivo em files/music (chave da música no módulo). */
+  file: string;
+  /** Nome original (do seletor / Compartilhar). */
+  sourceName: string;
+  mime: string | null;
+  codec: string | null;
+  bytes: number;
+  title: string | null;
+  artist: string | null;
+  album: string | null;
+  durationMs: number | null;
+};
+
+export type DecodeInfo = {
+  file: string;
+  frames: number;
+  durationMs: number;
+  /** true = decodificou agora; false = o cache já existia. */
+  decoded: boolean;
+  sourceRate?: number;
+  sourceChannels?: number;
+  codec?: string;
+  /** Amostras cortadas ao passar para 16 bits (overshoot do decodificador). */
+  clipped?: number;
+  decodeMs?: number;
+  loaded?: boolean;
+};
+
+export type SharedItem = { uri: string; mime: string | null };
+
+export type PositionEvent = {
+  frame: number;
+  ns: number;
+  speed: number;
+  playing: boolean;
+  precise: boolean;
+  positionMs: number;
+  durationMs: number;
+};
+
+export type PlayerState = {
+  loaded: boolean;
+  file: string | null;
+  playing: boolean;
+  durationFrames: number;
+  speed: number;
+  pitch: number;
+  volume: number;
+  loop: { enabled: boolean; a: number; b: number };
+  click: { enabled: boolean; bpm: number; beatsPerBar: number; offsetFrames: number; volume: number };
+  /** Só nos eventos: 'ended' | 'focus' | 'noisy' | 'error'. */
+  reason?: string;
+};
+
+export type OutputKind = 'bluetooth' | 'speaker' | 'wired' | 'usb' | 'other';
+
+export type OutputInfo = {
+  type: OutputKind;
+  bluetooth: boolean;
+  /** AudioDeviceInfo.TYPE_* */
+  deviceType: number;
+  name: string | null;
+  /** true = ainda não tocou: é o palpite pela lista de saídas. */
+  guessed: boolean;
+  bufferMs: number;
+  reportedLatencyMs: number | null;
+  measuredLatencyMs: number | null;
+};
+
+export type Clock = { ns: number; frame: number; speed: number; playing: boolean; precise: boolean };
+
+/** Registro de âncoras em colunas (mesmo índice = mesma âncora). flags: 1 = PRECISE, 2 = JUMP depois. */
+export type ClockLog = { ns: number[]; frame: number[]; speed: number[]; flags: number[] };
+
+type Events = {
+  onDecodeProgress(e: { file: string; progress: number }): void;
+  onPosition(e: PositionEvent): void;
+  onState(e: PlayerState): void;
+  onRoute(e: OutputInfo): void;
+  /** Chegou arquivo por Compartilhar/Abrir com: chamar getPendingShares(). */
+  onShare(e: { count: number }): void;
+  onError(e: { message: string }): void;
+};
+
+declare class KatanaPlayerModule extends NativeModule<Events> {
+  getPendingShares(): SharedItem[];
+  importAudio(uri: string, nameHint: string | null): Promise<ImportedAudio>;
+  deleteSong(file: string): Promise<boolean>;
+  isDecoded(file: string): boolean;
+  cacheInfo(): { bytes: number; count: number; freeBytes: number };
+  decode(file: string): Promise<DecodeInfo>;
+  cancelDecode(): void;
+  /** Decodifica se preciso e carrega (pausado no início). */
+  load(file: string): Promise<DecodeInfo>;
+  unload(): void;
+  /** false = foco de áudio negado ou nada carregado. */
+  play(): boolean;
+  pause(): void;
+  /** Posição em quadros de 48 kHz. */
+  seek(frame: number): void;
+  /** 0,5 – 1,5 */
+  setSpeed(speed: number): void;
+  /** −6 – +6 semitons */
+  setPitch(semitones: number): void;
+  /** 0 – 1 */
+  setVolume(volume: number): void;
+  /** Quadros; loop de pelo menos 100 ms. */
+  setLoop(enabled: boolean, a: number, b: number): void;
+  /** Batidas da música em offsetFrames + k·(48000·60/bpm); acento a cada beatsPerBar. */
+  setClick(enabled: boolean, bpm: number, beatsPerBar: number, offsetFrames: number, volume: number): void;
+  getState(): PlayerState;
+  nowNs(): number;
+  getClock(): Clock;
+  getClockLog(sinceNs: number): ClockLog;
+  getOutputInfo(): OutputInfo;
+}
+
+export const KatanaPlayer = requireOptionalNativeModule<KatanaPlayerModule>('KatanaPlayer');

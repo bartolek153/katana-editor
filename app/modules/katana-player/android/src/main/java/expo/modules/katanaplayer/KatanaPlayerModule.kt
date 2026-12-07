@@ -1,0 +1,306 @@
+package expo.modules.katanaplayer
+
+import android.content.Context
+import android.content.Intent
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.provider.OpenableColumns
+import android.util.Log
+import android.webkit.MimeTypeMap
+import expo.modules.kotlin.Promise
+import expo.modules.kotlin.exception.CodedException
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Backing track (só Android). Ver a documentação da API em `modules/katana-player/index.ts`.
+ *
+ * Arquivos: originais importados em `files/music/<id>.<ext>` (ficam até apagar a música); cache
+ * decodificado em `cache/music/<id>.wav` (48 kHz estéreo 16 bits; o Android pode apagar o cache, e aí
+ * ele é refeito na próxima vez que a música for carregada).
+ */
+class KatanaPlayerModule : Module() {
+  companion object {
+    const val TAG = "KatanaPlayer"
+    const val CONSUMED = "expo.modules.katanaplayer.CONSUMED"
+    private val EXTS = setOf("mp3", "m4a", "aac", "mp4", "ogg", "oga", "opus", "flac", "wav", "webm", "mka", "3gp", "amr")
+  }
+
+  private val context: Context
+    get() = appContext.reactContext ?: throw CodedException("NO_CONTEXT", "Contexto do Android indisponível", null)
+
+  private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "KatanaPlayerIO") }
+  private val decoderExec = Executors.newSingleThreadExecutor { r -> Thread(r, "KatanaPlayerDecode") }
+  @Volatile private var cancelFlag = AtomicBoolean(false)
+  private var engine: PlayerEngine? = null
+  private val pendingShares = ArrayList<Map<String, Any?>>()
+
+  private fun musicDir() = File(context.filesDir, "music").apply { mkdirs() }
+  private fun cacheDir() = File(context.cacheDir, "music").apply { mkdirs() }
+  private fun original(file: String): File {
+    require(!file.contains('/') && !file.startsWith(".")) { "nome de arquivo inválido" }
+    return File(musicDir(), file)
+  }
+  private fun cacheFor(file: String) = File(cacheDir(), file.substringBeforeLast('.') + ".wav")
+
+  private fun eng(): PlayerEngine = engine ?: throw CodedException("NO_ENGINE", "Player indisponível", null)
+
+  override fun definition() = ModuleDefinition {
+    Name("KatanaPlayer")
+
+    Events("onDecodeProgress", "onPosition", "onState", "onRoute", "onShare", "onError")
+
+    OnCreate {
+      engine = PlayerEngine(context, object : PlayerEngine.Listener {
+        override fun onPosition(p: Map<String, Any?>) = sendEvent("onPosition", p)
+        override fun onState(s: Map<String, Any?>) = sendEvent("onState", s)
+        override fun onRoute(r: Map<String, Any?>) = sendEvent("onRoute", r)
+        override fun onError(message: String) = sendEvent("onError", mapOf("message" to message))
+      }).also { it.registerDevices() }
+    }
+
+    OnDestroy {
+      engine?.release()
+      engine = null
+      cancelFlag.set(true)
+      io.shutdown()
+      decoderExec.shutdown()
+    }
+
+    // ---------------- receber de outro app ("Compartilhar" / "Abrir com") ----------------
+
+    OnNewIntent { intent ->
+      val items = sharesFrom(intent)
+      if (items.isNotEmpty()) {
+        synchronized(pendingShares) { pendingShares.addAll(items) }
+        sendEvent("onShare", mapOf("count" to items.size))
+      }
+    }
+
+    /**
+     * Arquivos recebidos e ainda não importados (inclusive o que abriu o app). Cada um sai da lista ao
+     * ser devolvido: chamar ao abrir a tela e a cada evento onShare.
+     */
+    Function("getPendingShares") {
+      appContext.currentActivity?.intent?.let { i ->
+        val items = sharesFrom(i)
+        synchronized(pendingShares) { pendingShares.addAll(items) }
+      }
+      synchronized(pendingShares) { ArrayList(pendingShares).also { pendingShares.clear() } }
+    }
+
+    // ---------------- biblioteca ----------------
+
+    /**
+     * Copia `uri` (content:// do seletor ou do Compartilhar, ou file://) para files/music/<id>.<ext>,
+     * confere que tem áudio e lê os metadados.
+     */
+    AsyncFunction("importAudio") { uri: String, nameHint: String?, promise: Promise ->
+      io.execute {
+        try {
+          promise.resolve(importAudio(Uri.parse(uri), nameHint))
+        } catch (e: CodedException) {
+          promise.reject(e)
+        } catch (e: Throwable) {
+          Log.e(TAG, "importAudio", e)
+          promise.reject(CodedException("IMPORT_FAILED", "Não consegui importar: ${e.message}", e))
+        }
+      }
+    }
+
+    /** Apaga o original e o cache de uma música. */
+    AsyncFunction("deleteSong") { file: String ->
+      original(file).delete()
+      cacheFor(file).delete()
+      true
+    }
+
+    /** O cache decodificado existe? */
+    Function("isDecoded") { file: String -> cacheFor(file).exists() }
+
+    /** Tamanho do cache decodificado (bytes) e espaço do aparelho. */
+    Function("cacheInfo") {
+      val files = cacheDir().listFiles() ?: emptyArray()
+      mapOf("bytes" to files.sumOf { it.length() }.toDouble(), "count" to files.size, "freeBytes" to context.cacheDir.usableSpace.toDouble())
+    }
+
+    /** Decodifica para o cache (se ainda não estiver). Progresso em onDecodeProgress. */
+    AsyncFunction("decode") { file: String, promise: Promise ->
+      decodeAsync(file, promise) { it }
+    }
+
+    /** Cancela a decodificação em andamento (a promessa falha com CANCELLED). */
+    Function("cancelDecode") { cancelFlag.set(true) }
+
+    // ---------------- player ----------------
+
+    /** Carrega uma música no player (decodifica antes, se o cache não existir). Fica pausada no início. */
+    AsyncFunction("load") { file: String, promise: Promise ->
+      decodeAsync(file, promise) { info ->
+        eng().load(cacheFor(file))
+        info + mapOf("loaded" to true)
+      }
+    }
+
+    Function("unload") { eng().unload() }
+    /** false = o foco de áudio foi negado (ex.: ligação em andamento) ou não há música carregada. */
+    Function("play") { eng().play() }
+    Function("pause") { eng().pause() }
+    Function("seek") { frame: Double -> eng().seek(frame.toLong()) }
+    Function("setSpeed") { speed: Double -> eng().setSpeed(speed) }
+    Function("setPitch") { semitones: Double -> eng().setPitch(semitones) }
+    Function("setVolume") { volume: Double -> eng().setVolume(volume) }
+    Function("setLoop") { enabled: Boolean, a: Double, b: Double -> eng().setLoop(enabled, a.toLong(), b.toLong()) }
+    Function("setClick") { enabled: Boolean, bpm: Double, beatsPerBar: Int, offsetFrames: Double, volume: Double ->
+      eng().setClick(enabled, bpm, beatsPerBar, offsetFrames, volume)
+    }
+    Function("getState") { eng().state() }
+
+    // ---------------- relógio comum e saída ----------------
+
+    /** System.nanoTime() agora (mesmo relógio que CLOCK_MONOTONIC no C). */
+    Function("nowNs") { System.nanoTime().toDouble() }
+
+    /** Última âncora: qual quadro da música estava saindo no fone/alto-falante no instante `ns`. */
+    Function("getClock") {
+      val c = eng().clock
+      mapOf("ns" to c.ns.toDouble(), "frame" to c.frame, "speed" to c.speed, "playing" to c.playing, "precise" to c.precise)
+    }
+
+    /** Âncoras desde `sinceNs`: { ns[], frame[], speed[], flags[] } (flags: 1 = timestamp, 2 = salto depois). */
+    Function("getClockLog") { sinceNs: Double ->
+      val a = eng().log.since(sinceNs.toLong())
+      mapOf(
+        "ns" to (a[0] as DoubleArray).toList(), "frame" to (a[1] as DoubleArray).toList(),
+        "speed" to (a[2] as DoubleArray).toList(), "flags" to (a[3] as IntArray).toList(),
+      )
+    }
+
+    Function("getOutputInfo") { eng().outputInfo() }
+  }
+
+  // ---------------- implementação ----------------
+
+  private fun decodeAsync(file: String, promise: Promise, then: (Map<String, Any?>) -> Map<String, Any?>) {
+    val flag = AtomicBoolean(false)
+    cancelFlag.set(true) // cancela uma decodificação anterior
+    cancelFlag = flag
+    decoderExec.execute {
+      try {
+        val src = original(file)
+        if (!src.exists()) throw CodedException("NOT_FOUND", "Arquivo da música não existe mais", null)
+        val dst = cacheFor(file)
+        val info: Map<String, Any?> = if (dst.exists()) {
+          val w = Wav16(dst)
+          mapOf("file" to file, "frames" to w.frames.toDouble(), "durationMs" to w.frames * 1000.0 / PlayerEngine.RATE, "decoded" to false)
+        } else {
+          val r = Decoder(src, dst, { p -> sendEvent("onDecodeProgress", mapOf("file" to file, "progress" to p)) }, { flag.get() }).run()
+          Log.i(TAG, "decodificado $file: ${r.frames} quadros de ${r.sourceRate} Hz/${r.sourceChannels} canais em ${r.millis} ms, ${r.clipped} amostras cortadas")
+          mapOf(
+            "file" to file, "frames" to r.frames.toDouble(), "durationMs" to r.frames * 1000.0 / PlayerEngine.RATE, "decoded" to true,
+            "sourceRate" to r.sourceRate, "sourceChannels" to r.sourceChannels, "codec" to r.mime,
+            "clipped" to r.clipped.toDouble(), "decodeMs" to r.millis.toDouble(),
+          )
+        }
+        promise.resolve(then(info))
+      } catch (e: InterruptedException) {
+        promise.reject(CodedException("CANCELLED", "Decodificação cancelada", null))
+      } catch (e: CodedException) {
+        promise.reject(e)
+      } catch (e: Throwable) {
+        Log.e(TAG, "decode", e)
+        promise.reject(CodedException("DECODE_FAILED", "Não consegui decodificar: ${e.message}", e))
+      }
+    }
+  }
+
+  private fun displayName(uri: Uri): Pair<String?, Long?> {
+    if (uri.scheme == "file") return uri.lastPathSegment to uri.path?.let { File(it).length() }
+    return runCatching {
+      context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+        if (!c.moveToFirst()) return@use null to null
+        val n = c.getColumnIndex(OpenableColumns.DISPLAY_NAME).let { if (it >= 0) c.getString(it) else null }
+        val s = c.getColumnIndex(OpenableColumns.SIZE).let { if (it >= 0 && !c.isNull(it)) c.getLong(it) else null }
+        n to s
+      } ?: (null to null)
+    }.getOrDefault(null to null)
+  }
+
+  private fun importAudio(uri: Uri, nameHint: String?): Map<String, Any?> {
+    val (dn, _) = displayName(uri)
+    val name = nameHint?.takeIf { it.isNotBlank() } ?: dn ?: uri.lastPathSegment ?: "musica"
+    val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+    val extFromName = name.substringAfterLast('.', "").lowercase().takeIf { it in EXTS }
+    val ext = extFromName ?: mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) } ?: "audio"
+    val id = java.lang.Long.toString(System.currentTimeMillis(), 36) + java.lang.Long.toString((Math.random() * 1e9).toLong(), 36)
+    val dst = File(musicDir(), "$id.$ext")
+    val input = context.contentResolver.openInputStream(uri) ?: throw CodedException("OPEN_FAILED", "Não consegui abrir o arquivo", null)
+    input.use { inp -> dst.outputStream().use { out -> inp.copyTo(out, 1 shl 16) } }
+
+    // tem áudio que o Android decodifica?
+    val ex = MediaExtractor()
+    val audioMime = try {
+      ex.setDataSource(dst.path)
+      (0 until ex.trackCount).map { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME) }.firstOrNull { it?.startsWith("audio/") == true }
+    } catch (e: Exception) {
+      null
+    } finally {
+      ex.release()
+    }
+    if (audioMime == null) {
+      dst.delete()
+      throw CodedException("NO_AUDIO", "O arquivo não tem áudio que o Android consiga abrir", null)
+    }
+
+    val mmr = MediaMetadataRetriever()
+    var title: String? = null
+    var artist: String? = null
+    var album: String? = null
+    var duration: Double? = null
+    try {
+      mmr.setDataSource(dst.path)
+      title = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.trim()?.takeIf { it.isNotEmpty() }
+      artist = (mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+        ?: mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST))?.trim()?.takeIf { it.isNotEmpty() }
+      album = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.trim()?.takeIf { it.isNotEmpty() }
+      duration = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toDoubleOrNull()
+    } catch (e: Exception) {
+      Log.w(TAG, "metadados: $e")
+    } finally {
+      runCatching { mmr.release() }
+    }
+    return mapOf(
+      "file" to dst.name, "sourceName" to name, "mime" to (mime ?: audioMime), "codec" to audioMime,
+      "bytes" to dst.length().toDouble(), "title" to title, "artist" to artist, "album" to album, "durationMs" to duration,
+    )
+  }
+
+  @Suppress("DEPRECATION")
+  private fun sharesFrom(i: Intent): List<Map<String, Any?>> {
+    if (i.getBooleanExtra(CONSUMED, false)) return emptyList()
+    val uris = ArrayList<Uri>()
+    when (i.action) {
+      Intent.ACTION_SEND -> {
+        val u = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        else i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        u?.let { uris.add(it) }
+      }
+      Intent.ACTION_SEND_MULTIPLE -> {
+        val l = if (Build.VERSION.SDK_INT >= 33) i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        else i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+        l?.let { uris.addAll(it) }
+      }
+      Intent.ACTION_VIEW -> i.data?.let { if (it.scheme == "content" || it.scheme == "file") uris.add(it) }
+      else -> return emptyList()
+    }
+    if (uris.isEmpty()) i.clipData?.let { c -> for (k in 0 until c.itemCount) c.getItemAt(k).uri?.let { uris.add(it) } }
+    i.putExtra(CONSUMED, true)
+    return uris.map { u -> mapOf("uri" to u.toString(), "mime" to (runCatching { context.contentResolver.getType(u) }.getOrNull() ?: i.type)) }
+  }
+}
