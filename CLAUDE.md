@@ -83,8 +83,20 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   `10 00..`, SETUP, TEMP `30 00..`, COMMAND `7F 00..`, + enums). Patches gravados 1–10 têm o mesmo
   layout em `20 10..`, `20 20..` … `21 20..`.
 - Comandos (`7F 00 ..`): `00 00` EDITOR_LEVEL, `00 01` EDITOR_MODE, `00 02` RUNNING_MODE,
-  `01 00` PATCH_SELECT (2 bytes), **`01 04` PATCH_WRITE (salvar patch, 2 bytes — não testado)**,
-  `01 06` PATCH_INIT, `01 0E` PATCH_CLEAR, `7F 01 01 01..09` CMDID_SW_* (estado dos botões/tap).
+  `01 00` PATCH_SELECT (2 bytes), **`01 04` PATCH_WRITE (salvar patch, 2 bytes — não testado no amp)**,
+  `01 06` PATCH_INIT, `01 0E` PATCH_CLEAR, `7F 01 01 01..09` CMDID_SW_* (estado dos botões/tap),
+  `7F 01 01 09` PREVIEW_MUTE, `7F 01 01 0A` EXPORT (2 bytes).
+- **WRITE do BTS** (lido no JS, 07/12; `businesslogic/bts/patch_controller.js:131-142, 324-391`,
+  `util.js:72`, `midi_observe_controller.js:41-47`): (1) DT1 `20 00 00 00` = nome (16 ASCII, espaços);
+  (2) DT1 `7F 00 01 04` = `00 nn` (nn = nº do patch: 0 PANEL, 1–4 A, 5–8 B) e **espera o amp responder com
+  DT1 em `7F 00 01 04`** (prazo 15 s; sem resposta = erro); (3) DT1 `7F 01 01 09` = `01` (mute);
+  (4) DT1 `7F 01 01 0A` = `40 nn` (EXPORT, 0x40 = desmutar) e espera DT1 em `7F 01 01 0A`; (5) PATCH_SELECT
+  `00 nn`; 500 ms após a resposta do (2) relê os nomes e o temporário. Ex. canal 2:
+  `F0 41 10 01 05 07 12 7F 00 01 04 00 02 7A F7`, `… 7F 01 01 09 01 75 F7`, `… 7F 01 01 0A 40 02 33 F7`.
+  O BTS deixa gravar no PANEL (aparece no diálogo); o app não (só 1, 2, 5, 6). O librarian grava presets
+  escrevendo DT1 direto na memória do canal + EXPORT (não usado no app).
+- **Descartar edições**: o BTS não tem comando (só `PATCH_TEMP_CLEAR 7F 01 00 03` comentado em
+  `address_const.js:29`); clicar no patch atual manda PATCH_SELECT de novo. O app faz o mesmo (Reverter).
 - Valores com `display_offset`: valor guardado = valor mostrado + ofs (ex. BOOSTER_BOTTOM −50..50, ofs 50).
 - `10 00 xx 00` (`00`–`28`): provavelmente configurações de sistema. `30 00 02 0n`: espelho das posições dos knobs de efeito.
 
@@ -148,7 +160,8 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
    com RQ1, ativar modo editor, ver notificações dos knobs.
 3. Mapear endereços: notificações do painel com modo editor, diff de dumps do patch, arquivos .tsl.
 4. ~~Escrever parâmetros~~: DT1 do katana.py em GAIN `20 00 06 00` funcionou (3E→30 e alternando 05/50, releitura confirmou e o som muda,
-   06/12). Amp não ecoa a própria escrita. Falta: como salvar o patch temporário num canal.
+   06/12). Amp não ecoa a própria escrita. Salvar no canal: implementado como o BTS (ver "WRITE do BTS"),
+   **falta testar no amp**.
 5. App: Android → página WebUSB no Chrome via OTG; iPhone → precisa BT-DUAL ou ponte (ESP32/Raspberry Pi).
    Usuário ainda não disse se o celular é Android ou iPhone.
 
@@ -161,8 +174,11 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   `npm run typecheck`, `npx expo start` (Expo Go). Sem Expo Router por enquanto (uma tela).
   - `src/protocol/`: `sysex.ts` (RQ1/DT1/checksum/decode), `usbMidi.ts` (pacotes de 4 bytes + parser),
     `params.ts` (modelo do BTS via `src/data/ui.json`: endereço por cor, encode/decode, stringers),
-    `katana.ts` (endereços confirmados, canais visíveis). Testes conferem com bytes da captura do BTS.
-  - `src/transport/`: interface `Transport` (SysEx completos) + `MockTransport` (amp simulado em memória).
+    `katana.ts` (endereços confirmados, canais visíveis, `WRITABLE_PATCHES`, **`PATCH_WRITE_ENABLED`** =
+    interruptor para desligar o gravar). Testes conferem com bytes da captura do BTS.
+  - `src/transport/`: interface `Transport` (SysEx completos) + `MockTransport` (amp simulado em memória;
+    guarda os 9 patches: PATCH_SELECT copia o gravado → temporário, PATCH_WRITE copia temporário → canal e
+    responde como o amp; `silentCommands` simula amp sem resposta).
     `UsbTransport` (`src/transport/usb.ts`) usa o módulo local `modules/katana-usb` (Kotlin, ainda **não
     compilado/testado**): acha 0582:02F0, pede permissão, interface 3 alt 0, bulk OUT/IN, thread de leitura
     → evento `onData`; `write` recebe bytes já empacotados. `onStatus` avisa ligar/desligar do amp.
@@ -178,22 +194,29 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
     (tempo da falha, último dado recebido, leitura viva). Causa ainda desconhecida.
   - `src/amp/`: `client.ts` (fila de leituras, conexão como o BTS, notificações), `state.ts` (hook
     `useKatana`: lê o painel, escreve na hora, knobs limitados a 1 escrita/40 ms por endereço), `effects.ts`.
+    `save.ts` (`savePatch`: sequência do WRITE do BTS via `AmpClient.writeAndWait`; antes do PATCH_SELECT relê
+    nome + AMP do canal para conferir; se o EXPORT não responder manda PREVIEW_MUTE 0 — o BTS não faz isso).
+    Ação `savePatch` no `useKatana`: manda knobs pendentes, pausa o vigia, limpa o dirty, relê nomes.
   - `src/screens/PedalsScreen.tsx`: aba Pedais (chain lida do amp, seletor com blur, knobs da página do BTS).
-    Salvar mostra aviso (PATCH_WRITE não testado). Abas Pedais e **EQ e mais** funcionam (deslizam na
-    direção da navegação); Presets e Gravar aparecem apagadas.
+    **Salvar** (07/12) = confirmação "Gravar no canal X?" → `savePatch` no canal atual; no PANEL abre a
+    escolha do canal (`ChannelPicker.tsx`, também usado pelos Presets). Abas Pedais e **EQ e mais** funcionam.
   - `src/screens/EqTab.tsx` + `src/amp/eqModel.ts` (testado): EQ 1/2 (`20 00 4C/4E` SW/POS/TIPO, PEQ
     `50/52`, GE-10 `54/56` em sliders verticais), NS `58`, SOLO (`3A` com, `3C` EQ, `3E` delay do solo com
     SW próprio), CONTOUR (`40` ativo OFF/1–3, curvas `42/44/46`), SEND/RETURN `5A`. Lê tudo de uma vez.
   - **Aba Presets** (06/12, `src/screens/PresetsTab.tsx`, ainda não testada no celular): preset = patch
     inteiro (86 blocos, 2649 bytes, `src/amp/patch.ts` + `src/data/patch_blocks.json` de `gen_app_data.py`).
     Tocar = `writeTemp` (DT1 no patch temporário, canais não mudam); segurar = renomear/apagar (Desfazer);
-    "Guardar som atual" = `readPatch`; seta ↓ = copiar os 4 canais (só leitura, backup); blocos ou lista
-    (lembrado). Arquivo `presets.json` via `expo-file-system` (**precisa recompilar o APK**).
+    "Guardar som atual" = `readPatch`; seta ↓ = copiar os 4 canais (só leitura, backup; canal que falhar não
+    impede os outros); blocos ou lista (lembrado). **Gravar em canal** (07/12) = escolhe canal + confirma →
+    `writeTemp` + `savePatch`. Arquivo `presets.json` via `expo-file-system` (**precisa recompilar o APK**):
+    troca atômica (`.tmp` + move); ilegível/presets inválidos → cópia `presets-estragado-<ms>.json` antes de
+    sobrescrever. Desfazer apagar devolve só o preset apagado (revisão 07/12, `presets.test.ts`).
     `AmpClient` agora espaça os envios no USB como o BTS (bytes/3125 s + 20 ms) — possível causa do travamento.
     `src/amp/panel.ts` = `loadPanel`/`readControls` sem React (testes).
   - `src/ui/`: `Knob` (normal e `compact`), `VSlider`, `EditableValue` (tocar no número para digitar).
     Botão **Reverter** (ícone, à esquerda do Salvar, só ativo com alterações, pede confirmação) = PATCH_SELECT
-    do próprio canal atual. **A confirmar no amp** que re-selecionar o mesmo patch descarta as edições.
+    do próprio canal atual (igual ao BTS; descarta knobs pendentes). **A confirmar no amp** que re-selecionar
+    o mesmo patch descarta as edições.
     Transições com Reanimated 4 (`src/ui/motion.ts`): pedais/itens em cascata, seletor sobe, menu de canal
     cai, knobs trocam com fade, arco do knob anima (exceto arrastando), LED com transição de cor.
     **Tela cheia** (06/12): celular do usuário tem tela "infinita" com câmera na tela. App sem SafeAreaView

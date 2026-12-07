@@ -1,6 +1,9 @@
 /**
  * Amp simulado: responde RQ1/DT1 como o Katana (memória por endereço), troca de patch,
  * identity request. Serve para desenvolver as telas no Expo Go, sem o amp.
+ * Patches gravados ficam em 20 10.. + n × 00 10 00 00 (mesmo layout do temporário 20 00..):
+ * PATCH_SELECT copia o gravado para o temporário (então reselecionar descarta as edições) e
+ * PATCH_WRITE copia o temporário para o gravado, respondendo como o amp (DT1 no endereço do comando).
  */
 import { ADDR, AMP, AMP_TYPES, patchNameAddr } from '../protocol/katana';
 import { Control, UI, controlAddr, encode, section } from '../protocol/params';
@@ -9,6 +12,7 @@ import { Transport } from './types';
 
 const TEMP_START = nibble([0x20, 0x00, 0x00, 0x00]);
 const TEMP_END = nibble([0x20, 0x10, 0x00, 0x00]);
+const NUM_PATCHES = 9; // PANEL + A CH1..4 + B CH1..4
 const PATCH_NAMES = ['KATANA', 'KATANA', 'Base', 'KATANA', 'KATANA', 'KATANA', 'KATANA', 'KATANA', 'KATANA'];
 
 type Mem = Map<number, number>;
@@ -70,10 +74,19 @@ export class MockTransport implements Transport {
   private mem: Mem = new Map();
   private patch = 1;
   private latencyMs: number;
+  /** Estado do CMDID_PREVIEW_MUTE (o PATCH_WRITE do BTS muta e o EXPORT desmuta). */
+  muted = false;
+  /** Para testes: o amp não responde aos comandos de gravação (PATCH_WRITE / EXPORT). */
+  silentCommands = false;
+  /** Para testes: comandos recebidos (endereço em hex e dados), na ordem. */
+  readonly log: { addr: number; data: number[] }[] = [];
 
   constructor(latencyMs = 8) {
     this.latencyMs = latencyMs;
-    PATCH_NAMES.forEach((n, i) => put(this.mem, patchNameAddr(i), nameBytes(n)));
+    for (let n = 0; n < NUM_PATCHES; n++) {
+      const base = nibble(patchNameAddr(n));
+      for (const [k, v] of seedTemp(n)) this.mem.set(k - TEMP_START + base, v);
+    }
     this.loadPatch(this.patch);
   }
 
@@ -93,11 +106,20 @@ export class MockTransport implements Transport {
     setTimeout(() => this.listeners.forEach((cb) => cb(m)), this.latencyMs);
   }
 
+  /** Copia o patch gravado n para o temporário. */
   private loadPatch(n: number) {
     this.patch = n;
     for (const k of [...this.mem.keys()]) if (k >= TEMP_START && k < TEMP_END) this.mem.delete(k);
-    for (const [k, v] of seedTemp(n)) this.mem.set(k, v);
+    const base = nibble(patchNameAddr(n));
+    for (const [k, v] of [...this.mem]) if (k >= base && k < base + (TEMP_END - TEMP_START)) this.mem.set(k - base + TEMP_START, v);
     put(this.mem, ADDR.currentPatch, [0, n]);
+  }
+
+  /** Copia o temporário para o patch gravado n (o que o PATCH_WRITE faz no amp). */
+  private storePatch(n: number) {
+    const base = nibble(patchNameAddr(n));
+    for (const k of [...this.mem.keys()]) if (k >= base && k < base + (TEMP_END - TEMP_START)) this.mem.delete(k);
+    for (const [k, v] of [...this.mem]) if (k >= TEMP_START && k < TEMP_END) this.mem.set(k - TEMP_START + base, v);
   }
 
   async send(m: number[]) {
@@ -115,9 +137,26 @@ export class MockTransport implements Transport {
       // blocos grandes vêm em pedaços de até 128 bytes com endereços seguidos
       for (let i = 0; i < out.length; i += 128) this.emit(dt1(u32(a + i), out.slice(i, i + 128)));
     } else if (d.cmd === CMD_DT1) {
+      if (a >= nibble([0x7f, 0, 0, 0])) this.log.push({ addr: a, data: d.data });
       if (a === nibble(ADDR.patchSelect)) {
         this.loadPatch(d.data[1] ?? 0);
+        this.emit(dt1(ADDR.patchSelect, d.data));
         this.emit(dt1(ADDR.currentPatch, [0, this.patch]));
+        return;
+      }
+      if (a === nibble(ADDR.patchWrite)) {
+        const n = d.data[1] ?? -1;
+        if (n >= 0 && n < NUM_PATCHES) this.storePatch(n);
+        if (!this.silentCommands) this.emit(dt1(ADDR.patchWrite, d.data));
+        return;
+      }
+      if (a === nibble(ADDR.previewMute)) {
+        this.muted = d.data[0] === 1;
+        return;
+      }
+      if (a === nibble(ADDR.exportCmd)) {
+        if (d.data[0] & 0x40) this.muted = false;
+        if (!this.silentCommands) this.emit(dt1(ADDR.exportCmd, d.data));
         return;
       }
       put(this.mem, d.addr, d.data); // o amp real não ecoa a própria escrita

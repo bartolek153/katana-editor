@@ -2,32 +2,69 @@
 import { File, Paths } from 'expo-file-system';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PatchDump, dumpReader, withName } from './patch';
-import { EMPTY, Library, Preset, View, cleanName, newId, parseLibrary } from './presets';
+import { EMPTY, Library, Preset, View, cleanName, newId, parseLibraryReport, removePreset } from './presets';
 import { PanelState, loadPanel } from './panel';
 
 const FILE = 'presets.json';
+const TMP = 'presets.json.tmp';
 
-function file() {
-  return new File(Paths.document, FILE);
+function file(name = FILE) {
+  return new File(Paths.document, name);
 }
+
+/** Guarda uma cópia do arquivo antes de sobrescrever (estava estragado ou tinha preset inválido). */
+function backup(why: string): boolean {
+  try {
+    const name = `presets-estragado-${Date.now()}.json`;
+    file().copySync(file(name));
+    console.log(`[presets] ${why}: cópia guardada em ${name}`);
+    return true;
+  } catch (e) {
+    console.log('[presets] não consegui guardar a cópia:', e);
+    return false;
+  }
+}
+
+/** false = não deu para ler o arquivo: não salvar por cima (perderia a biblioteca). */
+let readable = true;
 
 function load(): Library {
   try {
     const f = file();
-    return f.exists ? parseLibrary(f.textSync()) : EMPTY;
+    if (!f.exists) return EMPTY;
+    const r = parseLibraryReport(f.textSync());
+    if (r.corrupt) backup('arquivo ilegível');
+    else if (r.dropped) backup(`${r.dropped} preset(s) inválido(s) descartado(s)`);
+    return r.lib;
   } catch (e) {
     console.log('[presets] não consegui ler:', e);
+    // sem cópia de segurança, não sobrescreve o arquivo (o que for guardado agora fica só na memória)
+    readable = backup('arquivo não abriu');
     return EMPTY;
   }
 }
 
+/** Escreve num arquivo temporário e troca: se o app morrer no meio, o arquivo antigo continua inteiro. */
 function save(lib: Library) {
+  if (!readable) {
+    console.log('[presets] arquivo não foi lido; não vou sobrescrever');
+    return;
+  }
+  const text = JSON.stringify(lib);
   try {
-    const f = file();
-    if (!f.exists) f.create();
-    f.writeSync(JSON.stringify(lib));
+    const tmp = file(TMP);
+    tmp.create({ overwrite: true });
+    tmp.writeSync(text);
+    tmp.moveSync(file(), { overwrite: true });
   } catch (e) {
-    console.log('[presets] não consegui salvar:', e);
+    console.log('[presets] troca atômica falhou, gravando direto:', e);
+    try {
+      const f = file();
+      if (!f.exists) f.create();
+      f.writeSync(text);
+    } catch (e2) {
+      console.log('[presets] não consegui salvar:', e2);
+    }
   }
 }
 
@@ -77,9 +114,10 @@ export function usePresets() {
   const addMany = useCallback(
     (items: { name: string; tag: string; dump: PatchDump; from?: string }[]) => {
       const now = Date.now();
-      const ps = items.map((it, i) => ({
-        id: newId(now + i), name: cleanName(it.name) || 'Sem nome', tag: it.tag, created: now - i, from: it.from, dump: it.dump,
-      }));
+      const ps = items.map((it, i) => {
+        const name = cleanName(it.name) || 'Sem nome';
+        return { id: newId(now + i), name, tag: it.tag, created: now - i, from: it.from, dump: withName(it.dump, name) };
+      });
       commit({ ...libRef.current, presets: [...ps, ...libRef.current.presets] });
     },
     [commit],
@@ -92,19 +130,20 @@ export function usePresets() {
         presets: libRef.current.presets.map((p) => {
           if (p.id !== id) return p;
           const name = patch.name != null ? cleanName(patch.name) || p.name : p.name;
-          return { ...p, ...patch, name, dump: withName(p.dump, name) };
+          const tag = patch.tag || p.tag;
+          return { ...p, name, tag, dump: withName(p.dump, name) };
         }),
       });
     },
     [commit],
   );
 
-  /** Apaga e devolve uma função para desfazer. */
+  /** Apaga e devolve uma função para desfazer (volta só esse preset, no mesmo lugar). */
   const remove = useCallback(
     (id: string) => {
-      const before = libRef.current;
-      commit({ ...before, presets: before.presets.filter((p) => p.id !== id) });
-      return () => commit({ ...libRef.current, presets: before.presets });
+      const r = removePreset(libRef.current.presets, id);
+      commit({ ...libRef.current, presets: r.list });
+      return () => commit({ ...libRef.current, presets: r.restore(libRef.current.presets) });
     },
     [commit],
   );

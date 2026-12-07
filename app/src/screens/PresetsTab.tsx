@@ -3,7 +3,7 @@
  * segurar = renomear/apagar. "Guardar som atual" lê o patch inteiro; "Copiar canais" lê os 4 canais.
  * Exibição em blocos (grade) ou lista, lembrada no arquivo.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Reanimated from 'react-native-reanimated';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -12,7 +12,8 @@ import { PATCH_BLOCKS } from '../amp/patch';
 import type { Presets } from '../amp/presetStore';
 import { Preset, TAGS, TAG_CHANNEL, View as ViewMode, filterPresets, tagChips } from '../amp/presets';
 import { PanelState, useKatana } from '../amp/state';
-import { AMP, AMP_TYPES, CHANNELS } from '../protocol/katana';
+import { AMP, AMP_TYPES, CHANNELS, channelLabel } from '../protocol/katana';
+import { ChannelPicker, confirmWrite } from './ChannelPicker';
 import { UI } from '../protocol/params';
 import { enterItem, fadeIn } from '../ui/motion';
 import { PedalIcon } from '../ui/PedalIcon';
@@ -38,6 +39,8 @@ export function PresetsTab({ k, pr, insetLeft, insetRight }: { k: Katana; pr: Pr
   const [busy, setBusy] = useState<Busy>(null);
   const [dlg, setDlg] = useState<Dlg>(null);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  const [toChan, setToChan] = useState<Preset | null>(null); // escolhendo o canal para gravar este preset
+  const running = useRef(false); // trava já no toque (o estado `busy` só muda no próximo render)
   const view = pr.lib.view;
   const shown = useMemo(() => filterPresets(pr.lib.presets, q, tag), [pr.lib.presets, q, tag]);
   const chips = tagChips(pr.lib.presets);
@@ -49,13 +52,15 @@ export function PresetsTab({ k, pr, insetLeft, insetRight }: { k: Katana; pr: Pr
   }, [toast]);
 
   const run = async (text: string, total: number, job: (step: (done: number) => void) => Promise<void>) => {
-    if (busy) return;
+    if (running.current) return;
+    running.current = true;
     setBusy({ text, done: 0, total });
     try {
       await job((done) => setBusy({ text, done, total }));
     } catch (e) {
-      Alert.alert('Não deu certo', String(e));
+      Alert.alert('Não deu certo', e instanceof Error ? e.message : String(e));
     } finally {
+      running.current = false;
       setBusy(null);
     }
   };
@@ -77,24 +82,43 @@ export function PresetsTab({ k, pr, insetLeft, insetRight }: { k: Katana; pr: Pr
           const n = PATCH_BLOCKS.length;
           run('Copiando os canais do amp…', chans.length * n, async (step) => {
             const items = [];
+            const failed: string[] = [];
             for (let i = 0; i < chans.length; i++) {
               const c = chans[i];
-              const dump = await k.actions.readStored(c.patch, (d) => step(i * n + d));
-              items.push({ name: k.names[c.patch]?.trim() || c.label, tag: TAG_CHANNEL, dump, from: c.label });
+              try {
+                const dump = await k.actions.readStored(c.patch, (d) => step(i * n + d));
+                items.push({ name: k.names[c.patch]?.trim() || c.label, tag: TAG_CHANNEL, dump, from: c.label });
+              } catch (e) {
+                console.log(`[presets] lendo ${c.label}: ${e}`);
+                failed.push(c.label); // leitura parcial: guarda os canais que vieram inteiros
+              }
             }
-            pr.addMany(items);
+            if (items.length) pr.addMany(items);
             setTag(null);
-            setToast({ text: `${items.length} canais copiados` });
+            if (failed.length) {
+              Alert.alert(
+                items.length ? 'Alguns canais não vieram' : 'Não deu para copiar os canais',
+                `Sem resposta do amp lendo ${failed.join(', ')}.` + (items.length ? ` Os outros ${items.length} foram copiados.` : ''),
+              );
+            } else setToast({ text: `${items.length} canais copiados` });
           });
         },
       },
     ]);
 
-  const toChannel = () =>
-    Alert.alert(
-      'Gravar em canal ainda não está disponível',
-      'Gravar num canal (PATCH_WRITE) ainda não foi testado no amp. Por enquanto, toque no preset para usá-lo no som atual.',
-    );
+  /** Preset → canal: carrega no som atual (writeTemp) e grava com PATCH_WRITE, como o Salvar do topo. */
+  const writeToChannel = async (p: Preset, patch: number) => {
+    setToChan(null);
+    if (running.current || !(await confirmWrite(patch, k.names[patch], `“${p.name}”`))) return;
+    const label = channelLabel(patch);
+    run(`Gravando “${p.name}” em ${label}…`, PATCH_BLOCKS.length + 1, async (step) => {
+      await k.actions.loadDump(p.dump, step);
+      const r = await k.actions.savePatch(patch, p.name);
+      step(PATCH_BLOCKS.length + 1);
+      if (r.verified) setToast({ text: `“${p.name}” gravado em ${label}` });
+      else Alert.alert('Gravado, mas a conferência falhou', `O amp confirmou, mas relendo ${label} o nome ou o AMP não bateram. Confira no amp.`);
+    });
+  };
 
   const menu = (p: Preset) =>
     Alert.alert(p.name, p.from ? `copiado de ${p.from}` : undefined, [
@@ -169,7 +193,7 @@ export function PresetsTab({ k, pr, insetLeft, insetRight }: { k: Katana; pr: Pr
             active: pr.activeId === item.id,
             onLoad: () => load(item),
             onMenu: () => menu(item),
-            onChannel: toChannel,
+            onChannel: () => setToChan(item),
           };
           return (
             <Reanimated.View entering={enterItem(index, 30, 240)} style={view === 'grid' ? { flex: 1 / 3 } : undefined}>
@@ -200,6 +224,17 @@ export function PresetsTab({ k, pr, insetLeft, insetRight }: { k: Katana; pr: Pr
               setToast({ text: `“${p.name}” guardado no celular` });
             });
           }}
+        />
+      )}
+
+      {toChan && (
+        <ChannelPicker
+          title={`Gravar “${toChan.name}” em qual canal?`}
+          subtitle="O preset vai para o som atual e é gravado no canal escolhido."
+          names={k.names}
+          current={k.panel?.patch}
+          onPick={(patch) => writeToChannel(toChan, patch)}
+          onClose={() => setToChan(null)}
         />
       )}
 
