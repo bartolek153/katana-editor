@@ -31,11 +31,14 @@ export type TunerProps = TunerReading & {
   tuning?: Tuning;
   a4?: number;
   style?: StyleProp<ViewStyle>;
+  /** pouca altura (celular deitado): nota menor, sem a linha de afinação/A4, espaçamentos menores */
+  compact?: boolean;
 };
 
 const fmt = (v: number, digits = 1) => v.toFixed(digits).replace('.', ',').replace('-', '−');
 
-export function Tuner({ hz, note, cents, confidence, active, tuning = CHROMATIC, a4 = A4_DEFAULT, style }: TunerProps) {
+export function Tuner({ hz, note, cents, confidence, active, tuning = CHROMATIC, a4 = A4_DEFAULT, style, compact }: TunerProps) {
+  const k = compact ? cs : null;
   const str = active ? nearestString(hz, tuning, a4) : null;
   // no modo afinação a agulha mede em relação à corda-alvo (pode passar de ±50: fica na ponta)
   const shownCents = str ? str.cents : cents;
@@ -74,18 +77,20 @@ export function Tuner({ hz, note, cents, confidence, active, tuning = CHROMATIC,
     : 'Afinador sem sinal';
 
   return (
-    <View style={[styles.root, style]} accessible accessibilityLabel={a11y}>
-      <View style={styles.top}>
-        <Text style={styles.small}>{tuning.name}</Text>
-        <Text style={styles.small}>A4 = {a4} Hz</Text>
-      </View>
+    <View style={[styles.root, k?.root, style]} accessible accessibilityLabel={a11y}>
+      {!compact && (
+        <View style={styles.top}>
+          <Text style={styles.small}>{tuning.name}</Text>
+          <Text style={styles.small}>A4 = {a4} Hz</Text>
+        </View>
+      )}
 
       <View style={styles.noteRow}>
         <View style={styles.noteBox}>
-          <Text style={[styles.note, { color: noteColor }]}>{letter}</Text>
-          <View style={styles.noteSide}>
-            <Text style={[styles.sharp, { color: noteColor, opacity: sharp ? 1 : 0 }]}>♯</Text>
-            <Text style={[styles.octave, { color: noteColor }]}>{octave}</Text>
+          <Text style={[styles.note, k?.note, { color: noteColor }]}>{letter}</Text>
+          <View style={[styles.noteSide, k?.noteSide]}>
+            <Text style={[styles.sharp, k?.sharp, { color: noteColor, opacity: sharp ? 1 : 0 }]}>♯</Text>
+            <Text style={[styles.octave, k?.octave, { color: noteColor }]}>{octave}</Text>
           </View>
         </View>
         <View style={styles.readout}>
@@ -158,6 +163,7 @@ export function Tuner({ hz, note, cents, confidence, active, tuning = CHROMATIC,
                 key={i}
                 style={[
                   styles.chip,
+                  k?.chip,
                   sel && { borderColor: inTune ? C.ok : C.accent, backgroundColor: inTune ? C.ok + '22' : C.accentFill + '22' },
                   inTune && { boxShadow: `0 0 12px 2px ${C.ok}80` },
                 ]}
@@ -203,4 +209,14 @@ const styles = StyleSheet.create({
   chip: { width: 50, paddingVertical: 4, borderRadius: 8, borderWidth: 1.5, borderColor: C.border, backgroundColor: C.card, alignItems: 'center' },
   chipNote: { color: C.text, fontSize: 14, fontWeight: '700' },
   chipNum: { color: C.faint, fontSize: 9, fontWeight: '600' },
+});
+
+/** Variante compacta (sobrescreve styles): cabe em ~200 dp de altura. */
+const cs = StyleSheet.create({
+  root: { paddingVertical: 8, gap: 4 },
+  note: { fontSize: 60, lineHeight: 66 },
+  noteSide: { height: 56, marginTop: 5 },
+  sharp: { fontSize: 22, lineHeight: 26 },
+  octave: { fontSize: 17, lineHeight: 20 },
+  chip: { paddingVertical: 2 },
 });

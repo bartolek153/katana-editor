@@ -12,6 +12,8 @@ import { C } from '../ui/theme';
 import { Tuner } from '../ui/Tuner';
 
 const SIM_PERIOD_MS = 32;
+/** abaixo desta altura (dp) o afinador normal (~290 dp com as cordas) não cabe: usa o compacto */
+const COMPACT_BELOW = 300;
 
 export function TunerTab({ capturing, insetLeft = 0, insetRight = 0 }: { capturing: boolean; insetLeft?: number; insetRight?: number }) {
   const [tuningId, setTuningId] = useState('standard');
@@ -20,6 +22,7 @@ export function TunerTab({ capturing, insetLeft = 0, insetRight = 0 }: { capturi
   const t0 = useRef(Date.now());
   const tuning = tuningById(tuningId);
   const live = !!KatanaUsb && capturing;
+  const [boxH, setBoxH] = useState(0); // altura disponível para o afinador (decide a versão compacta)
 
   // motor nativo: configura com a afinação/A4 escolhidos e escuta as leituras; desliga ao sair
   useEffect(() => {
@@ -69,13 +72,15 @@ export function TunerTab({ capturing, insetLeft = 0, insetRight = 0 }: { capturi
         </View>
         {!live && <Text style={styles.badge}>SIMULADO</Text>}
       </View>
-      <Tuner {...r} tuning={tuning} a4={a4} style={styles.tuner} />
+      <View style={styles.tuner} onLayout={(e) => setBoxH(e.nativeEvent.layout.height)}>
+        <Tuner {...r} tuning={tuning} a4={a4} compact={boxH > 0 && boxH < COMPACT_BELOW} style={styles.fill} />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, paddingVertical: 10, gap: 10 },
+  root: { flex: 1, paddingVertical: 8, gap: 8 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   tunings: { gap: 6, paddingRight: 8 },
   pill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: C.control },
@@ -88,4 +93,5 @@ const styles = StyleSheet.create({
   a4Text: { color: C.text, fontSize: 12, fontWeight: '600', minWidth: 52, textAlign: 'center', fontVariant: ['tabular-nums'] },
   badge: { color: C.warn, fontSize: 10, fontWeight: '700', letterSpacing: 0.6 },
   tuner: { flex: 1 },
+  fill: { flex: 1 },
 });
