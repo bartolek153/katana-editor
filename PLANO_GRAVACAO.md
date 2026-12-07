@@ -143,6 +143,9 @@ Gravar 10 minutos com o editor em uso (mexer em knobs, trocar canal durante a gr
 1. ~~Módulo nativo de captura de verdade~~ (feito e testado no celular 07/12, ver acima).
    Pendente: gravar com o app em segundo plano/tela apagada precisaria de foreground service.
 2. Tocar a backing track (fone Bluetooth) e gravar junto, com compensação de atraso + calibração.
+   **07/12: player (`katana-player`, Studio → Música) testado no celular:** importar MP3 da pasta Download
+   (83,4 s decodificados para 48 kHz em 4,2 s, 0 amostras cortadas), tocar no alto-falante (AudioTrack informa
+   240 ms) e no **fone Bluetooth OK** (HAL do A2DP informa atraso de 150 ms). Falta: gravar junto e compensar.
 3. Importar backing track (ver "Backing track do YouTube" abaixo); decodificar e converter para
    48 kHz com `MediaExtractor` + `MediaCodec`.
 4. Câmera: `react-native-vision-camera` grava vídeo + microfone do celular (só como referência).
