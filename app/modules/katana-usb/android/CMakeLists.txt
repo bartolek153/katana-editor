@@ -21,4 +21,6 @@ add_library(katana_audio SHARED
 )
 target_include_directories(katana_audio PRIVATE ${LIBUSB}/android ${LIBUSB}/libusb ${LIBUSB}/libusb/os)
 target_compile_options(katana_audio PRIVATE -pthread -O2 -Wall -Wno-unused-parameter)
-target_link_libraries(katana_audio log m)
+# afinador (app/native/tuner): roda na thread de escrita da captura, sobre o canal 3 (guitarra seca)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../../native/tuner ${CMAKE_CURRENT_BINARY_DIR}/tuner)
+target_link_libraries(katana_audio log m katana_tuner)

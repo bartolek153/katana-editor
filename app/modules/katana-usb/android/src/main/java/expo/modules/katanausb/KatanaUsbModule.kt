@@ -72,7 +72,7 @@ class KatanaUsbModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("KatanaUsb")
 
-    Events("onData", "onStatus", "onAudioLevel", "onAudioStatus")
+    Events("onData", "onStatus", "onAudioLevel", "onAudioStatus", "onTuner")
 
     OnCreate {
       val r = object : BroadcastReceiver() {
@@ -228,6 +228,14 @@ class KatanaUsbModule : Module() {
 
     AsyncFunction("listRecordings") {
       audio.list()
+    }
+
+    /**
+     * Afinador sobre a guitarra seca (canal 3) da captura: precisa da captura ligada para ter leituras
+     * (onTuner, ~20/s). strings = notas MIDI das cordas (grave → aguda; vazio = cromático).
+     */
+    Function("setTuner") { on: Boolean, a4: Double, strings: List<Double>, fmin: Double ->
+      audio.setTuner(on, a4, strings, fmin)
     }
 
     AsyncFunction("deleteRecording") { path: String ->

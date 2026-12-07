@@ -308,7 +308,12 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   (50 ms, com CPU/bateria) / `onAudioStatus`. Aba provisória `StudioTestTab.tsx` (+ `src/audio/`).
   Detalhes e roteiro de teste em `PLANO_GRAVACAO.md`.
 
-## Afinador (07/12, branch `feature/afinador`; ainda não ligado à captura nem às abas)
+## Afinador (07/12; ligado à captura e à aba Studio → Afinador, falta testar no amp)
+- **Ligação (07/12):** `audio_core` ganhou uma derivação `tap` (thread de escrita, quadros já saneados);
+  `katana_audio.c` liga `tuner_tap` → `tuner_push(x + 2, n, 4)`; JNI `nativeTunerConfig`/`nativeTunerRead`;
+  Kotlin emite `onTuner` (~20/s, no laço do medidor) e `setTuner(on, a4, cordas, fmin)`. CMake do
+  `katana-usb` faz `add_subdirectory(native/tuner)`. Aba **Studio = Gravar | Afinador | Música** (`StudioTab.tsx`;
+  a captura fica ligada enquanto a aba está aberta; Música = `PlayerTestScreen` do backing track).
 - **Motor em C** `app/native/tuner/` (`tuner.h`/`tuner.c`, C99, sem alocação, `tuner_t` ≈ 74 KB): roda na thread
   da captura USB, só o resultado vai ao JS (~31 eventos/s). Usa o **canal 3** (seco): `tuner_push(&t, buf + 2,
   quadros, 4)` → se > 0, `tuner_result(&t, &r)` (`active`, `hz`, `midi`, `cents`, `confidence`, `level_db`,
@@ -326,7 +331,7 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   da tônica** (A5 → A1, D5 → D2) e acorde de cordas soltas lê E2 oscilando — esperado num afinador monofônico.
   600 s de áudio em ~1 s de CPU no PC.
 - JS: `src/tuner/notes.ts` (notas, afinações, corda mais próxima, `fromNative`), `src/ui/Tuner.tsx` (props
-  `{hz, note, cents, confidence, active, tuning?, a4?}`), `src/screens/TunerDemo.tsx` (leituras simuladas).
+  `{hz, note, cents, confidence, active, tuning?, a4?}`), `src/screens/TunerTab.tsx` (Studio → Afinador; simulado só sem amp/captura).
   Ao escolher uma afinação, recriar o motor com `fmin` = `tuningFmin()` (4 semitons abaixo da corda mais grave):
   no trecho de power chord (A5) a leitura passa de A1 para A2 (`tuner_wav --fmin 65.4`).
 

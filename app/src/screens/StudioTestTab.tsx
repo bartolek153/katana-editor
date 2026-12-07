@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AudioInfo, AudioLevel, KatanaUsb, RecordingLayout, RecordingResult } from '../../modules/katana-usb';
 import { Hold, bytesPerSecond, captureWarnings, formatBytes, formatClock, formatDb, meterFraction, reasonText } from '../audio/meter';
-import { Recorder, useRecorder } from '../audio/useRecorder';
+import { Recorder } from '../audio/useRecorder';
 import { C } from '../ui/theme';
 
 const hex = (n: number) => '0x' + n.toString(16).toUpperCase().padStart(2, '0');
@@ -20,8 +20,8 @@ const LAYOUTS: { id: RecordingLayout; label: string; hint: string }[] = [
 const CH_LABELS = ['1 E', '2 D', '3 seco', '4 seco'];
 const RED = '#F85149';
 
-export function StudioTestTab({ insetLeft, insetRight }: { insetLeft: number; insetRight: number }) {
-  const r = useRecorder();
+/** `r` vem da aba Studio (StudioTab), que mantém a captura ligada enquanto a aba está aberta. */
+export function StudioTestTab({ r, insetLeft, insetRight }: { r: Recorder; insetLeft: number; insetRight: number }) {
   const [layout, setLayout] = useState<RecordingLayout>('stereo+dry');
   const [info, setInfo] = useState<AudioInfo | null>(null);
   const [diagErr, setDiagErr] = useState('');

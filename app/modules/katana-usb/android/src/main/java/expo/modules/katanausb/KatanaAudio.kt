@@ -56,6 +56,26 @@ object KatanaAudio {
   /** Último erro da thread USB ("" se nenhum). */
   @JvmStatic external fun nativeError(): String
 
+  /**
+   * Afinador (canal 3, na thread de escrita): liga/desliga e configura. strings = notas MIDI das cordas
+   * (grave → aguda; vazio = cromático); fmin = menor frequência procurada (0 = padrão).
+   */
+  @JvmStatic external fun nativeTunerConfig(on: Boolean, a4: Float, strings: FloatArray, fmin: Float)
+
+  /** Último resultado do afinador em out (TUNER_COUNT valores; ver T_*). seq = −1: nada ainda. */
+  @JvmStatic external fun nativeTunerRead(out: DoubleArray)
+
+  const val T_ACTIVE = 0
+  const val T_HZ = 1
+  const val T_MIDI = 2
+  const val T_CENTS = 3
+  const val T_CONFIDENCE = 4
+  const val T_LEVEL_DB = 5
+  const val T_STRING_INDEX = 6
+  const val T_STRING_CENTS = 7
+  const val T_SEQ = 8
+  const val TUNER_COUNT = 9
+
   /** Cabeçalho de um WAV (repair = corrige um nosso com cabeçalho velho). JSON. */
   @JvmStatic external fun nativeWavInfo(path: String, repair: Boolean): String
 }

@@ -13,6 +13,15 @@ type Events = {
   onAudioLevel(e: AudioLevel): void;
   /** Captura ligou/desligou, gravação começou/terminou (inclusive sozinha: amp desconectado, erro). */
   onAudioStatus(e: AudioStatus): void;
+  /** Leitura do afinador (~20/s) enquanto ligado com setTuner e a captura está ligada. */
+  onTuner(e: TunerEvent): void;
+};
+
+/** Resultado do motor do afinador em C (app/native/tuner), sobre a guitarra seca (canal 3). */
+export type TunerEvent = {
+  active: boolean; hz: number; midi: number; cents: number; confidence: number; level_db: number;
+  /** corda mais próxima da afinação configurada (−1 no cromático) e o desvio em relação a ela */
+  stringIndex: number; stringCents: number;
 };
 
 declare class KatanaUsbModule extends NativeModule<Events> {
@@ -37,6 +46,11 @@ declare class KatanaUsbModule extends NativeModule<Events> {
   listRecordings(): Promise<RecordingFile[]>;
   /** Apaga a gravação (e o arquivo _seco.wav junto). */
   deleteRecording(path: string): Promise<void>;
+  /**
+   * Liga/desliga o afinador (precisa da captura ligada para ter leituras). strings = notas MIDI das cordas,
+   * da mais grave para a mais aguda (vazio = cromático); fmin = menor frequência procurada (0 = padrão).
+   */
+  setTuner(on: boolean, a4: number, strings: number[], fmin: number): void;
 }
 
 export type AudioInfo = {

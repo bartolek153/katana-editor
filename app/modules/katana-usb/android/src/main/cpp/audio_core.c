@@ -483,6 +483,7 @@ size_t ac_engine_consume(ac_engine *e, double now) {
       }
     }
     local.n += (uint32_t)frames;
+    if (e->tap) e->tap(e->tapCtx, x, frames);
     if (e->rec) rec_write(e, x, frames);
     ac_ring_consume(&e->ring, n);
     total += frames;

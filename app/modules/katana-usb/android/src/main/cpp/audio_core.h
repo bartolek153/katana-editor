@@ -129,6 +129,11 @@ typedef struct {
 
   /* só o consumidor mexe */
   ac_rec *rec;
+
+  /* Derivação opcional (ex.: afinador): chamada pela thread de escrita com cada bloco de quadros já
+   * saneados (float × AC_CH intercalados). Definir depois de ac_engine_init e antes de as threads começarem. */
+  void (*tap)(void *ctx, const float *frames, size_t n);
+  void *tapCtx;
 } ac_engine;
 
 int ac_engine_init(ac_engine *e, size_t ringBytes);

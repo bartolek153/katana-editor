@@ -51,6 +51,9 @@ class AudioCapture(
   @Volatile private var lastSeq = -1.0
   @Volatile private var recPaths: Set<String> = emptySet()
   @Volatile private var recordingNow = false
+  @Volatile private var tunerOn = false
+  private var tunerSeq = -1.0 // só a thread do medidor mexe
+  private val tunerBuf = DoubleArray(KatanaAudio.TUNER_COUNT)
 
   // CPU / bateria / taxa (janela de ~1 s, só a thread do medidor mexe)
   private var winT = 0L
@@ -237,6 +240,32 @@ class AudioCapture(
     }
   }
 
+  /** Liga/desliga o afinador (vale para a captura atual e as próximas). Leituras chegam em onTuner. */
+  fun setTuner(on: Boolean, a4: Double, strings: List<Double>, fmin: Double) {
+    KatanaAudio.nativeTunerConfig(on, a4.toFloat(), FloatArray(strings.size) { strings[it].toFloat() }, fmin.toFloat())
+    tunerOn = on
+  }
+
+  /** Manda a leitura do afinador se houve análise nova desde a última (o motor faz ~31/s; aqui ~20/s). */
+  private fun tickTuner() {
+    if (!tunerOn) return
+    val t = tunerBuf
+    KatanaAudio.nativeTunerRead(t)
+    val seq = t[KatanaAudio.T_SEQ]
+    if (seq < 0 || seq == tunerSeq) return
+    tunerSeq = seq
+    emit("onTuner", mapOf(
+      "active" to (t[KatanaAudio.T_ACTIVE] > 0),
+      "hz" to t[KatanaAudio.T_HZ],
+      "midi" to t[KatanaAudio.T_MIDI].toInt(),
+      "cents" to t[KatanaAudio.T_CENTS],
+      "confidence" to t[KatanaAudio.T_CONFIDENCE],
+      "level_db" to t[KatanaAudio.T_LEVEL_DB],
+      "stringIndex" to t[KatanaAudio.T_STRING_INDEX].toInt(),
+      "stringCents" to t[KatanaAudio.T_STRING_CENTS],
+    ))
+  }
+
   private fun startPoller() {
     poller = Thread({
       val s = DoubleArray(KatanaAudio.S_TOTAL)
@@ -249,6 +278,7 @@ class AudioCapture(
         if (!capturing) break
         try {
           tick(s)
+          if (capturing) tickTuner()
         } catch (e: Throwable) {
           Log.w(TAG, "medidor", e)
         }

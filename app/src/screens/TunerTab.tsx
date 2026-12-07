@@ -1,36 +1,59 @@
 /**
- * Demonstração do afinador com leituras simuladas (src/tuner/simulate.ts), ~31 por segundo como o
- * motor nativo. Escolha de afinação e de A4 (430–450). Ainda não está em nenhuma aba: quando a
- * captura contínua existir, troca-se simulateReading pelo evento do módulo nativo (fromNative).
+ * Afinador (dentro da aba Studio): lê a guitarra seca (canal 3 da captura USB) pelo motor em C
+ * (app/native/tuner), que roda na thread de escrita da captura; aqui só chegam as leituras (onTuner).
+ * Sem o amp (Expo Go / amp simulado / captura desligada) mostra leituras simuladas, marcadas como tal.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { A4_DEFAULT, A4_MAX, A4_MIN, SILENT, TunerReading, TUNINGS, tuningById } from '../tuner/notes';
+import { KatanaUsb } from '../../modules/katana-usb';
+import { A4_DEFAULT, A4_MAX, A4_MIN, SILENT, TunerReading, TUNINGS, fromNative, tuningById, tuningFmin } from '../tuner/notes';
 import { simulateReading } from '../tuner/simulate';
 import { C } from '../ui/theme';
 import { Tuner } from '../ui/Tuner';
 
-const PERIOD_MS = 32;
+const SIM_PERIOD_MS = 32;
 
-export function TunerDemo({ insetLeft = 0, insetRight = 0 }: { insetLeft?: number; insetRight?: number }) {
+export function TunerTab({ capturing, insetLeft = 0, insetRight = 0 }: { capturing: boolean; insetLeft?: number; insetRight?: number }) {
   const [tuningId, setTuningId] = useState('standard');
   const [a4, setA4] = useState(A4_DEFAULT);
   const [r, setR] = useState<TunerReading>(SILENT);
   const t0 = useRef(Date.now());
   const tuning = tuningById(tuningId);
+  const live = !!KatanaUsb && capturing;
 
+  // motor nativo: configura com a afinação/A4 escolhidos e escuta as leituras; desliga ao sair
   useEffect(() => {
+    const usb = KatanaUsb;
+    if (!live || !usb) return;
+    usb.setTuner(true, a4, tuning.strings, tuningFmin(tuning, a4));
+    const sub = usb.addListener('onTuner', (e) => setR(fromNative(e)));
+    return () => {
+      sub.remove();
+      usb.setTuner(false, a4, [], 0);
+      setR(SILENT);
+    };
+  }, [live, tuning, a4]);
+
+  // sem amp: demonstração simulada
+  useEffect(() => {
+    if (live) return;
     t0.current = Date.now();
-    const id = setInterval(() => setR(simulateReading((Date.now() - t0.current) / 1000, tuning, a4)), PERIOD_MS);
+    const id = setInterval(() => setR(simulateReading((Date.now() - t0.current) / 1000, tuning, a4)), SIM_PERIOD_MS);
     return () => clearInterval(id);
-  }, [tuning, a4]);
+  }, [live, tuning, a4]);
 
   return (
     <View style={[styles.root, { paddingLeft: 16 + insetLeft, paddingRight: 16 + insetRight }]}>
       <View style={styles.bar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tunings}>
           {TUNINGS.map((t) => (
-            <Pressable key={t.id} onPress={() => setTuningId(t.id)} style={[styles.pill, t.id === tuningId && styles.pillOn]}>
+            <Pressable
+              key={t.id}
+              onPress={() => setTuningId(t.id)}
+              style={[styles.pill, t.id === tuningId && styles.pillOn]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: t.id === tuningId }}
+            >
               <Text style={[styles.pillText, t.id === tuningId && styles.pillTextOn]}>{t.name}</Text>
             </Pressable>
           ))}
@@ -44,7 +67,7 @@ export function TunerDemo({ insetLeft = 0, insetRight = 0 }: { insetLeft?: numbe
             <Text style={styles.stepText}>+</Text>
           </Pressable>
         </View>
-        <Text style={styles.badge}>SIMULADO</Text>
+        {!live && <Text style={styles.badge}>SIMULADO</Text>}
       </View>
       <Tuner {...r} tuning={tuning} a4={a4} style={styles.tuner} />
     </View>
@@ -52,7 +75,7 @@ export function TunerDemo({ insetLeft = 0, insetRight = 0 }: { insetLeft?: numbe
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.bg, paddingVertical: 10, gap: 10 },
+  root: { flex: 1, paddingVertical: 10, gap: 10 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   tunings: { gap: 6, paddingRight: 8 },
   pill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: C.control },

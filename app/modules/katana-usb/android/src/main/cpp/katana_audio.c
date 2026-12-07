@@ -24,6 +24,7 @@
 #include <unistd.h>
 #include "audio_core.h"
 #include "libusb.h"
+#include "tuner.h"
 
 #define TAG "KatanaAudio"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -75,6 +76,41 @@ static void set_err(const char *fmt, ...) {
   LOGW("%s", g_err);
   pthread_mutex_unlock(&g_errMu);
   va_end(ap);
+}
+
+/* ---------- afinador (app/native/tuner) ----------
+ * Roda na thread de escrita, sobre o canal 3 (guitarra seca), pela derivação g_e.tap. O estado do motor
+ * (g_tuner) só é tocado por essa thread; ligar/configurar e ler o resultado passam por g_tunMu. */
+static tuner_t g_tuner;
+static pthread_mutex_t g_tunMu = PTHREAD_MUTEX_INITIALIZER;
+static int g_tunOn;              /* sob g_tunMu */
+static int g_tunDirty;           /* configuração nova a aplicar na próxima chamada (sob g_tunMu) */
+static tuner_config_t g_tunCfg;  /* sob g_tunMu */
+static tuner_result_t g_tunRes;  /* último resultado (sob g_tunMu) */
+static int g_tunHas;             /* g_tunRes é válido (sob g_tunMu) */
+
+static void tuner_tap(void *ctx, const float *x, size_t n) {
+  (void)ctx;
+  pthread_mutex_lock(&g_tunMu);
+  int on = g_tunOn;
+  if (on && g_tunDirty) {
+    if (tuner_init(&g_tuner, &g_tunCfg) != 0) { /* fora dos limites: volta ao padrão */
+      tuner_default_config(&g_tunCfg);
+      tuner_init(&g_tuner, &g_tunCfg);
+    }
+    g_tunDirty = 0;
+    g_tunHas = 0;
+  }
+  pthread_mutex_unlock(&g_tunMu);
+  if (!on) return;
+  if (tuner_push(&g_tuner, x + 2, (int)n, AC_CH) > 0) {
+    tuner_result_t r;
+    tuner_result(&g_tuner, &r);
+    pthread_mutex_lock(&g_tunMu);
+    g_tunRes = r;
+    g_tunHas = 1;
+    pthread_mutex_unlock(&g_tunMu);
+  }
 }
 
 static void LIBUSB_CALL on_xfer(struct libusb_transfer *t) {
@@ -205,6 +241,10 @@ JNIEXPORT jstring JNICALL Java_expo_modules_katanausb_KatanaAudio_nativeStartCap
   if (g_running) goto out;
   int rc;
   if (ac_engine_init(&g_e, RING_BYTES) != 0) { snprintf(err, sizeof err, "sem memória para o anel"); goto out; }
+  g_e.tap = tuner_tap;
+  pthread_mutex_lock(&g_tunMu);
+  g_tunDirty = 1; /* captura nova: o afinador recomeça do zero */
+  pthread_mutex_unlock(&g_tunMu);
   atomic_store(&g_stopUsb, 0);
   atomic_store(&g_stopWriter, 0);
   atomic_store(&g_cpuUsbMs, 0);
@@ -355,4 +395,42 @@ JNIEXPORT jstring JNICALL Java_expo_modules_katanausb_KatanaAudio_nativeWavInfo(
   (*env)->ReleaseStringUTFChars(env, jpath, p);
   ac_wav_info_json(&w, out, sizeof out);
   return (*env)->NewStringUTF(env, out);
+}
+
+/*
+ * Afinador: liga/desliga e configura. a4 = referência (430–450); strings = notas MIDI das cordas, da mais
+ * grave para a mais aguda (vazio = cromático); fmin = menor frequência procurada (0 = padrão do motor).
+ */
+JNIEXPORT void JNICALL Java_expo_modules_katanausb_KatanaAudio_nativeTunerConfig(
+    JNIEnv *env, jclass cls, jboolean on, jfloat a4, jfloatArray jstrings, jfloat fmin) {
+  tuner_config_t cfg;
+  tuner_default_config(&cfg);
+  if (a4 >= 400 && a4 <= 480) cfg.a4 = a4;
+  if (fmin > 20) cfg.fmin = fmin;
+  int n = jstrings ? (*env)->GetArrayLength(env, jstrings) : 0;
+  if (n > TUNER_MAX_STRINGS) n = TUNER_MAX_STRINGS;
+  if (n > 0) (*env)->GetFloatArrayRegion(env, jstrings, 0, n, cfg.string_midi);
+  cfg.n_strings = n;
+  pthread_mutex_lock(&g_tunMu);
+  if (on && !g_tunOn) g_tunHas = 0;
+  g_tunOn = on ? 1 : 0;
+  g_tunCfg = cfg;
+  g_tunDirty = 1;
+  pthread_mutex_unlock(&g_tunMu);
+}
+
+/*
+ * Último resultado do afinador em out (9): [0] active, [1] hz, [2] midi, [3] cents, [4] confidence,
+ * [5] level_db, [6] string_index, [7] string_cents, [8] seq (−1 = sem resultado ainda / desligado).
+ */
+JNIEXPORT void JNICALL Java_expo_modules_katanausb_KatanaAudio_nativeTunerRead(JNIEnv *env, jclass cls, jdoubleArray jout) {
+  double o[9] = {0, 0, -1, 0, 0, -120, -1, 0, -1};
+  pthread_mutex_lock(&g_tunMu);
+  if (g_tunOn && g_tunHas) {
+    tuner_result_t *r = &g_tunRes;
+    o[0] = r->active; o[1] = r->hz; o[2] = r->midi; o[3] = r->cents; o[4] = r->confidence;
+    o[5] = r->level_db; o[6] = r->string_index; o[7] = r->string_cents; o[8] = r->seq;
+  }
+  pthread_mutex_unlock(&g_tunMu);
+  (*env)->SetDoubleArrayRegion(env, jout, 0, 9, o);
 }
