@@ -70,6 +70,19 @@ Branch `feature/gravacao`. Precisa de APK novo (`npx expo run:android` ou EAS); 
   `StudioTestTab.tsx` = Gravar/Parar, formato, medidor dos 4 canais, contadores, CPU/bateria, lista dos WAV.
 - `analisa_captura.py` agora lê também os WAV do app (1/2/4 canais) e avisa cabeçalho desatualizado.
 
+### Teste de uma versão paralela (07/12 12:45–13:03; código em `git stash` "captura de verdade (versão master…)")
+Sem saber desta branch, a captura foi refeita na master com a mesma arquitetura (thread USB → fila de 4 MiB →
+thread de escrita, WAV float 32 processado + `_seco`) e testada no amp; depois foi descartada em favor desta.
+O que vale para qualquer versão:
+- **O motor dá conta:** 6 min 14 s com 1 pacote com erro em 3 milhões, 0 estouros da fila, 48 kHz exatos
+  (8000 pacotes/s = 48 000 quadros/s), sem buracos nem saltos (`audio_teste/android/tomadas/`).
+- **Quedas do USB = cabo/conector:** com o cabo USB-C num sentido o amp caiu 4 vezes em 4 min
+  (`usbDeviceRemoved` + volta em 0,5 s com novo endereço, sem evento na porta do celular; status 5 = NO_DEVICE).
+  **Invertendo o conector**, 6 min sem nenhuma queda. Uma queda derruba MIDI (bulkTransfer −1, fd morto) e áudio
+  juntos; os pacotes perdidos são só os ~10 ms do instante.
+- `adb` pelo Wi-Fi: o celular troca entre várias redes salvas da casa e muda de IP (ex.: `.125` → `.171`);
+  refazer `adb connect` com o IP novo.
+
 ### Teste no celular (item 1)
 1. Instalar o APK novo; `adb` pelo Wi-Fi (`adb tcpip 5555` com cabo, depois `adb connect IP:5555`).
 2. Ligar o amp, abrir a aba Studio: "Captura ligada · ~48000 Hz", medidor mexe ao tocar (3/4 = seco).
