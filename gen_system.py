@@ -116,8 +116,10 @@ def lin(a):
 
 def main():
     src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "bts_extract")
-    if not os.path.isdir(src):
-        src = "/home/bartolek/projects/boss/bts_extract"  # worktrees não têm a pasta (não versionada)
+    d = ROOT
+    while not os.path.isdir(src) and os.path.dirname(d) != d:
+        d = os.path.dirname(d)  # git worktree (.claude/worktrees/x): a pasta não versionada fica no repo principal
+        src = os.path.join(d, "bts_extract")
     items = json.load(open(f"{src}/html/export/item.json", encoding="utf-8"))
     dom = DOM(f"{src}/html/export/layout.div")
     B = dom.byid
