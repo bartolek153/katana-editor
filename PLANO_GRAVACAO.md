@@ -42,7 +42,7 @@ opção de filmar com a câmera do celular. Uso pessoal (app não vai para a Pla
   conexão velha de um amp que foi desconectado (o DETACHED provavelmente não chegou com o app em 2º plano);
   o vigia reconectou sozinho. Não parece ser o travamento antigo (aquele não voltava reabrindo).
 
-## Construção, item 1: captura de verdade (07/12, compila; falta testar no celular)
+## Construção, item 1: captura de verdade (07/12, testada no celular: OK)
 Branch `feature/gravacao`. Precisa de APK novo (`npx expo run:android` ou EAS); nenhuma dependência nova.
 - **C** (`modules/katana-usb/android/src/main/cpp/`): `audio_core.c/h` = núcleo sem libusb/JNI (anel SPSC
   lock-free de 4 MiB ≈ 5,4 s, medidor, WAV, reparo), testado no PC: `npm run test:native` (gcc/clang com
@@ -90,6 +90,8 @@ O que vale para qualquer versão:
   causa (sem acesso ao log do kernel sem root); descartado: controle térmico (SIOP limita o brilho a cada 10 s,
   coincidência), troca de rede, atividade do app. Causa em aberto: cabo/conector, reset do USB do amp ou
   interferência. Próximo passo: mesmo cabo no PC Linux com `dmesg -w` durante uma captura longa.
+- **13:31: item 1 PASSOU.** Tomada de 5 min 40 s (340,3 s) parada pelo usuário: `reason=user`, `lostFrames=0`,
+  `pktErrors=0`, sem buracos/saltos, picos −6 dBFS (processado) / −18 dBFS (seco). Sem queda do USB.
 
 ### Teste no celular (item 1)
 1. Instalar o APK novo; `adb` pelo Wi-Fi (`adb tcpip 5555` com cabo, depois `adb connect IP:5555`).
@@ -138,7 +140,7 @@ Gravar 10 minutos com o editor em uso (mexer em knobs, trocar canal durante a gr
 - **Passa se:** 10 min sem perda de amostras e com o editor respondendo o tempo todo.
 
 ## Depois da validação (construção)
-1. ~~Módulo nativo de captura de verdade~~ (feito 07/12, ver acima; falta o teste no celular).
+1. ~~Módulo nativo de captura de verdade~~ (feito e testado no celular 07/12, ver acima).
    Pendente: gravar com o app em segundo plano/tela apagada precisaria de foreground service.
 2. Tocar a backing track (fone Bluetooth) e gravar junto, com compensação de atraso + calibração.
 3. Importar backing track (ver "Backing track do YouTube" abaixo); decodificar e converter para
