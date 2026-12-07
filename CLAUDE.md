@@ -256,8 +256,15 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
 ## Gravação (planejada)
 - Plano e etapas de validação em `PLANO_GRAVACAO.md` (etapas 0–3 antes de construir). **07/12: etapas 0–3
   feitas, captura no celular via libusb FUNCIONA** (48 kHz, float32 × 4, 0 erros; 10 min com o editor em uso sem perdas).
-  `analisa_captura.py` analisa a captura crua (Python puro, `--wav` exporta). Decidido (06/12):
+  `analisa_captura.py` analisa a captura crua ou um WAV do app (Python puro, `--wav` exporta o cru). Decidido (06/12):
   backing track no fone Bluetooth, guitarra no alto-falante do amp, USB só captura; app só para uso pessoal.
+- **Captura de verdade (07/12, branch `feature/gravacao`, compila, falta testar no celular)**: núcleo C
+  `audio_core.c` (anel SPSC, medidor, WAV, reparo; `npm run test:native` no PC) + `katana_audio.c` (JNI/libusb,
+  thread USB → anel → thread de escrita) + `AudioCapture.kt`. Captura contínua com a aba Studio aberta; gravar
+  liga/desliga a escrita (rampa 3 ms). WAV **float32 48 kHz**: `stereo+dry` (padrão: estéreo + `_seco.wav`),
+  `stereo`, `quad`. Pasta `Android/data/com.katanaeditor.app/files/gravacoes/`. Eventos `onAudioLevel`
+  (50 ms, com CPU/bateria) / `onAudioStatus`. Aba provisória `StudioTestTab.tsx` (+ `src/audio/`).
+  Detalhes e roteiro de teste em `PLANO_GRAVACAO.md`.
 
 ## Regras
 - Só enviar escritas (DT1) ao amp depois de confirmar endereço; preferir leituras (RQ1) na exploração.
