@@ -1,190 +1,358 @@
 /*
- * Teste de captura do áudio USB do Katana Gen 3 (etapas 2 e 3 do PLANO_GRAVACAO.md).
+ * Captura do áudio USB do Katana Gen 3 (PLANO_GRAVACAO.md, construção item 1).
  *
  * O áudio do amp é classe FF: o Android não o oferece como placa de som e a API USB Java não faz
  * transferências isócronas. Aqui a libusb usa o MESMO fd que o Kotlin abriu (UsbDeviceConnection), toma a
- * interface de captura (2, alt 1) e lê o endpoint isócrono 0x8E, gravando os bytes crus num arquivo.
+ * interface de captura (2, alt 1) e lê o endpoint isócrono 0x8E com várias transferências em voo.
  * A interface MIDI (3) continua com o Kotlin (bulkTransfer síncrono, não disputa URBs com a libusb).
  *
- * Formato esperado (visto no Linux): 4 canais float32 48 kHz intercalados (1/2 processado, 3/4 seco).
+ * Threads:
+ *  - "USB": roda os eventos da libusb; o callback só copia os quadros para o anel (audio_core.c).
+ *  - "escrita": tira do anel, mede o nível e, se houver gravação, escreve os WAV.
+ * A captura fica ligada enquanto a aba Studio está aberta; gravar só liga/desliga a escrita (sem cortes).
  */
 #include <jni.h>
 #include <android/log.h>
-#include <math.h>
+#include <errno.h>
+#include <pthread.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <time.h>
+#include <unistd.h>
+#include "audio_core.h"
 #include "libusb.h"
 
 #define TAG "KatanaAudio"
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 #define LOGW(...) __android_log_print(ANDROID_LOG_WARN, TAG, __VA_ARGS__)
 
-#define NXFER 8     /* transferências em voo */
-#define NPKT 32     /* pacotes isócronos por transferência */
-#define CH 4        /* canais esperados */
-#define FRAME (CH * 4)
+#define NXFER 8                /* transferências em voo */
+#define NPKT 32                /* pacotes isócronos por transferência (32 × 125 µs = 4 ms) */
+#define RING_BYTES (1u << 22)  /* 4 MiB ≈ 5,4 s de folga para a thread de escrita */
 
-static volatile int g_stop = 0;
+/* Índices extras no vetor de status, depois dos do audio_core.h (iguais em KatanaAudio.kt). */
+enum { S_RUNNING = AC_S_COUNT, S_CPU_USB_MS, S_CPU_WRITER_MS, S_TOTAL };
 
-typedef struct {
-  FILE *f;
-  int stopping;
-  int inflight;
-  long long bytes, packets, empty, errors, misaligned, absurd, writeErrors;
-  int minLen, maxLen, firstErr, xferErrors, lastXferStatus;
-  float peak[CH];
-  double t0, tFirst, tLast;
-} Rec;
+static pthread_mutex_t g_ctl = PTHREAD_MUTEX_INITIALIZER; /* toda entrada JNI; o motor vive sob ela */
+static int g_running;
+static ac_engine g_e;
+static libusb_context *g_ctx;
+static libusb_device_handle *g_h;
+static int g_iface = -1, g_claimed;
+static struct libusb_transfer *g_xf[NXFER];
+static int g_inflight; /* só a thread USB mexe depois de criada */
+static int g_lastXferStatus;
+static _Atomic int g_stopUsb, g_stopWriter;
+static _Atomic uint32_t g_cpuUsbMs, g_cpuWriterMs;
+static pthread_t g_usbThr, g_wrThr;
+static int g_usbStarted, g_wrStarted;
+static uint32_t g_seqBase;  /* resultados de capturas anteriores (o motor recomeça do 0) */
+static ac_result g_saved;   /* último resultado, guardado quando o motor é desmontado */
+static pthread_mutex_t g_errMu = PTHREAD_MUTEX_INITIALIZER;
+static char g_err[256];
 
-static double now(void) {
+static double now_s(void) {
   struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
   return ts.tv_sec + ts.tv_nsec / 1e9;
 }
 
+static uint32_t thread_cpu_ms(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+  return (uint32_t)(ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
+}
+
+static void set_err(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void set_err(const char *fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  pthread_mutex_lock(&g_errMu);
+  vsnprintf(g_err, sizeof g_err, fmt, ap);
+  LOGW("%s", g_err);
+  pthread_mutex_unlock(&g_errMu);
+  va_end(ap);
+}
+
 static void LIBUSB_CALL on_xfer(struct libusb_transfer *t) {
-  Rec *r = (Rec *)t->user_data;
   if (t->status == LIBUSB_TRANSFER_COMPLETED) {
-    double tn = now();
     for (int i = 0; i < t->num_iso_packets; i++) {
       struct libusb_iso_packet_descriptor *p = &t->iso_packet_desc[i];
-      r->packets++;
       if (p->status != LIBUSB_TRANSFER_COMPLETED) {
-        if (r->errors++ == 0) r->firstErr = p->status;
+        atomic_fetch_add_explicit(&g_e.packets, 1, memory_order_relaxed);
+        atomic_fetch_add_explicit(&g_e.pktErrors, 1, memory_order_relaxed);
         continue;
       }
-      int n = (int)p->actual_length;
-      if (n == 0) { r->empty++; continue; }
-      if (r->tFirst == 0) r->tFirst = tn;
-      r->tLast = tn;
-      if (n < r->minLen) r->minLen = n;
-      if (n > r->maxLen) r->maxLen = n;
-      if (n % FRAME) r->misaligned++;
-      unsigned char *buf = libusb_get_iso_packet_buffer_simple(t, i);
-      if (r->f && fwrite(buf, 1, n, r->f) != (size_t)n) r->writeErrors++;
-      r->bytes += n;
-      const float *s = (const float *)buf;
-      int ns = n / 4;
-      for (int k = 0; k < ns; k++) {
-        float v = fabsf(s[k]);
-        if (!(v <= 8.0f)) { r->absurd++; continue; } /* NaN ou enorme: não é float de áudio */
-        if (v > r->peak[k % CH]) r->peak[k % CH] = v;
-      }
+      ac_engine_push(&g_e, libusb_get_iso_packet_buffer_simple(t, i), (int)p->actual_length);
     }
   } else if (t->status != LIBUSB_TRANSFER_CANCELLED) {
-    r->xferErrors++;
-    r->lastXferStatus = t->status;
+    atomic_fetch_add_explicit(&g_e.xferErrors, 1, memory_order_relaxed);
+    g_lastXferStatus = t->status;
   }
-  if (!r->stopping && t->status != LIBUSB_TRANSFER_NO_DEVICE && libusb_submit_transfer(t) == 0) return;
-  r->inflight--;
+  if (!atomic_load(&g_stopUsb) && t->status != LIBUSB_TRANSFER_NO_DEVICE && t->status != LIBUSB_TRANSFER_CANCELLED &&
+      libusb_submit_transfer(t) == 0)
+    return;
+  g_inflight--;
 }
 
-static double db(float v) { return v > 0 ? 20.0 * log10(v) : -999.0; }
-
-JNIEXPORT void JNICALL Java_expo_modules_katanausb_KatanaAudio_nativeStop(JNIEnv *env, jclass cls) {
-  g_stop = 1;
+/* Cancela as transferências e espera elas voltarem (só da thread USB, ou antes de ela existir). */
+static void drain_transfers(void) {
+  for (int i = 0; i < NXFER; i++)
+    if (g_xf[i]) libusb_cancel_transfer(g_xf[i]);
+  double t0 = now_s();
+  while (g_inflight > 0 && now_s() - t0 < 3) {
+    struct timeval tv = {0, 100000};
+    libusb_handle_events_timeout_completed(g_ctx, &tv, NULL);
+  }
 }
 
-/* Grava `seconds` segundos de iface/alt/ep em `path`. Devolve um JSON com o resumo. */
-JNIEXPORT jstring JNICALL Java_expo_modules_katanausb_KatanaAudio_nativeRecord(
-    JNIEnv *env, jclass cls, jint fd, jint iface, jint alt, jint ep, jint seconds, jstring jpath) {
-  char out[2048];
+static void *usb_thread(void *arg) {
+  (void)arg;
+#ifdef __ANDROID__
+  /* prioridade de áudio, se o sistema deixar (não é obrigatório: a etapa 3 passou sem isso) */
+  if (setpriority(PRIO_PROCESS, gettid(), -16) != 0) LOGW("setpriority: %s", strerror(errno));
+#endif
+  double lastCpu = 0;
+  while (!atomic_load(&g_stopUsb)) {
+    struct timeval tv = {0, 100000};
+    int rc = libusb_handle_events_timeout_completed(g_ctx, &tv, NULL);
+    if (rc != 0 && rc != LIBUSB_ERROR_INTERRUPTED) {
+      set_err("eventos da libusb: %s", libusb_error_name(rc));
+      break;
+    }
+    if (g_inflight == 0) {
+      set_err("a captura parou (status %d) — amp desconectado?", g_lastXferStatus);
+      break;
+    }
+    double t = now_s();
+    if (t - lastCpu > 0.5) {
+      atomic_store(&g_cpuUsbMs, thread_cpu_ms());
+      lastCpu = t;
+    }
+  }
+  if (!atomic_load(&g_stopUsb)) atomic_store(&g_e.usbDead, 1); /* morreu sozinha: a escrita fecha o WAV */
+  atomic_store(&g_stopUsb, 1);
+  drain_transfers();
+  atomic_store(&g_cpuUsbMs, thread_cpu_ms());
+  return NULL;
+}
+
+static void *writer_thread(void *arg) {
+  (void)arg;
+  double lastCpu = 0;
+  while (!atomic_load(&g_stopWriter)) {
+    size_t n = ac_engine_consume(&g_e, now_s());
+    if (!n) usleep(4000); /* 4 ms ≈ 190 quadros; o anel aguenta 5 s */
+    double t = now_s();
+    if (t - lastCpu > 0.5) {
+      atomic_store(&g_cpuWriterMs, thread_cpu_ms());
+      lastCpu = t;
+    }
+  }
+  ac_engine_finish(&g_e, atomic_load(&g_e.usbDead) ? AC_END_DEVICE : AC_END_CAPTURE);
+  atomic_store(&g_cpuWriterMs, thread_cpu_ms());
+  return NULL;
+}
+
+/* Desmonta tudo (com g_ctl). As threads já devem ter parado. */
+static void teardown(void) {
+  if (g_inflight == 0) {
+    for (int i = 0; i < NXFER; i++)
+      if (g_xf[i]) libusb_free_transfer(g_xf[i]);
+  } else {
+    LOGW("%d transferências não terminaram; vazando para não corromper memória", g_inflight);
+  }
+  memset(g_xf, 0, sizeof g_xf);
+  if (g_h && g_claimed) {
+    libusb_set_interface_alt_setting(g_h, g_iface, 0);
+    libusb_release_interface(g_h, g_iface);
+  }
+  g_claimed = 0;
+  if (g_h) libusb_close(g_h); /* fd é do Kotlin: a libusb não fecha fds embrulhados */
+  g_h = NULL;
+  if (g_ctx && g_inflight == 0) libusb_exit(g_ctx);
+  g_ctx = NULL;
+  g_inflight = 0;
+  ac_engine_last_result(&g_e, &g_saved);
+  g_seqBase += g_e.resultSeq;
+  ac_engine_free(&g_e);
+}
+
+static void stop_threads(void) {
+  if (g_usbStarted) {
+    atomic_store(&g_stopUsb, 1);
+    pthread_join(g_usbThr, NULL);
+    g_usbStarted = 0;
+  } else if (g_inflight > 0) {
+    atomic_store(&g_stopUsb, 1);
+    drain_transfers();
+  }
+  if (g_wrStarted) {
+    atomic_store(&g_stopWriter, 1);
+    pthread_join(g_wrThr, NULL);
+    g_wrStarted = 0;
+  }
+}
+
+/* Liga a captura contínua. Devolve "" ou a mensagem de erro. */
+JNIEXPORT jstring JNICALL Java_expo_modules_katanausb_KatanaAudio_nativeStartCapture(
+    JNIEnv *env, jclass cls, jint fd, jint iface, jint alt, jint ep) {
   char err[256] = "";
-  const char *path = (*env)->GetStringUTFChars(env, jpath, NULL);
-  libusb_context *ctx = NULL;
-  libusb_device_handle *h = NULL;
-  struct libusb_transfer *xf[NXFER] = {0};
-  Rec r;
-  memset(&r, 0, sizeof r);
-  r.minLen = 1 << 30;
-  int claimed = 0, maxp = -1, interval = -1, rc;
-  g_stop = 0;
+  pthread_mutex_lock(&g_ctl);
+  if (g_running) goto out;
+  int rc;
+  if (ac_engine_init(&g_e, RING_BYTES) != 0) { snprintf(err, sizeof err, "sem memória para o anel"); goto out; }
+  atomic_store(&g_stopUsb, 0);
+  atomic_store(&g_stopWriter, 0);
+  atomic_store(&g_cpuUsbMs, 0);
+  atomic_store(&g_cpuWriterMs, 0);
+  g_inflight = 0;
+  g_lastXferStatus = 0;
+  g_iface = iface;
+  pthread_mutex_lock(&g_errMu);
+  g_err[0] = 0;
+  pthread_mutex_unlock(&g_errMu);
 
   libusb_set_option(NULL, LIBUSB_OPTION_NO_DEVICE_DISCOVERY);
-  if ((rc = libusb_init(&ctx)) != 0) { snprintf(err, sizeof err, "libusb_init: %s", libusb_error_name(rc)); goto done; }
-  if ((rc = libusb_wrap_sys_device(ctx, (intptr_t)fd, &h)) != 0) {
-    snprintf(err, sizeof err, "wrap_sys_device: %s", libusb_error_name(rc)); goto done;
-  }
-  libusb_device *dev = libusb_get_device(h);
-  struct libusb_config_descriptor *cfg = NULL;
-  if (libusb_get_active_config_descriptor(dev, &cfg) == 0) {
-    for (int i = 0; i < cfg->bNumInterfaces; i++)
-      for (int a = 0; a < cfg->interface[i].num_altsetting; a++) {
-        const struct libusb_interface_descriptor *d = &cfg->interface[i].altsetting[a];
-        if (d->bInterfaceNumber != iface || d->bAlternateSetting != alt) continue;
-        for (int e = 0; e < d->bNumEndpoints; e++)
-          if (d->endpoint[e].bEndpointAddress == ep) interval = d->endpoint[e].bInterval;
-      }
-    libusb_free_config_descriptor(cfg);
+  if ((rc = libusb_init(&g_ctx)) != 0) { snprintf(err, sizeof err, "libusb_init: %s", libusb_error_name(rc)); g_ctx = NULL; goto fail; }
+  if ((rc = libusb_wrap_sys_device(g_ctx, (intptr_t)fd, &g_h)) != 0) {
+    snprintf(err, sizeof err, "wrap_sys_device: %s", libusb_error_name(rc));
+    g_h = NULL;
+    goto fail;
   }
   /* O snd-usb-audio do Android fica preso às interfaces 1/2: o Kotlin toma a interface à força antes
    * (claimInterface(force) no mesmo fd), e aqui o CLAIMINTERFACE vê que já é nossa. NÃO usar o auto-detach
    * da libusb: o DISCONNECT_CLAIM dela exclui o driver "usbfs" e devolve EBUSY se já tomamos a interface. */
-  if ((rc = libusb_claim_interface(h, iface)) != 0) { snprintf(err, sizeof err, "claim %d: %s", iface, libusb_error_name(rc)); goto done; }
-  claimed = 1;
-  if ((rc = libusb_set_interface_alt_setting(h, iface, alt)) != 0) {
-    snprintf(err, sizeof err, "alt %d: %s", alt, libusb_error_name(rc)); goto done;
+  if ((rc = libusb_claim_interface(g_h, iface)) != 0) { snprintf(err, sizeof err, "claim %d: %s", iface, libusb_error_name(rc)); goto fail; }
+  g_claimed = 1;
+  if ((rc = libusb_set_interface_alt_setting(g_h, iface, alt)) != 0) {
+    snprintf(err, sizeof err, "alt %d: %s", alt, libusb_error_name(rc));
+    goto fail;
   }
-  maxp = libusb_get_max_alt_packet_size(dev, iface, alt, ep);
-  if (maxp <= 0) { snprintf(err, sizeof err, "maxPacket: %s", libusb_error_name(maxp)); goto done; }
-
-  r.f = fopen(path, "wb");
-  if (!r.f) { snprintf(err, sizeof err, "não abriu %s", path); goto done; }
+  int maxp = libusb_get_max_alt_packet_size(libusb_get_device(g_h), iface, alt, (unsigned char)ep);
+  if (maxp <= 0) { snprintf(err, sizeof err, "maxPacket: %s", libusb_error_name(maxp)); goto fail; }
 
   for (int i = 0; i < NXFER; i++) {
-    xf[i] = libusb_alloc_transfer(NPKT);
+    g_xf[i] = libusb_alloc_transfer(NPKT);
     unsigned char *buf = (unsigned char *)malloc((size_t)maxp * NPKT);
-    libusb_fill_iso_transfer(xf[i], h, (unsigned char)ep, buf, maxp * NPKT, NPKT, on_xfer, &r, 1000);
-    xf[i]->flags = LIBUSB_TRANSFER_FREE_BUFFER;
-    libusb_set_iso_packet_lengths(xf[i], maxp);
-    if ((rc = libusb_submit_transfer(xf[i])) != 0) {
+    if (!g_xf[i] || !buf) { free(buf); snprintf(err, sizeof err, "sem memória"); goto fail; }
+    libusb_fill_iso_transfer(g_xf[i], g_h, (unsigned char)ep, buf, maxp * NPKT, NPKT, on_xfer, NULL, 1000);
+    g_xf[i]->flags = LIBUSB_TRANSFER_FREE_BUFFER;
+    libusb_set_iso_packet_lengths(g_xf[i], (unsigned)maxp);
+    if ((rc = libusb_submit_transfer(g_xf[i])) != 0) {
       snprintf(err, sizeof err, "submit %d: %s", i, libusb_error_name(rc));
-      break;
+      goto fail;
     }
-    r.inflight++;
+    g_inflight++;
   }
+  if (pthread_create(&g_wrThr, NULL, writer_thread, NULL) != 0) { snprintf(err, sizeof err, "thread de escrita"); goto fail; }
+  g_wrStarted = 1;
+  if (pthread_create(&g_usbThr, NULL, usb_thread, NULL) != 0) { snprintf(err, sizeof err, "thread USB"); goto fail; }
+  g_usbStarted = 1;
+  g_running = 1;
+  LOGI("captura ligada: interface %d alt %d ep 0x%02X, maxPacket %d, %d×%d em voo", iface, alt, ep, maxp, NXFER, NPKT);
+  goto out;
 
-  r.t0 = now();
-  while (!err[0] && !g_stop && now() - r.t0 < seconds) {
-    struct timeval tv = {0, 100000};
-    rc = libusb_handle_events_timeout_completed(ctx, &tv, NULL);
-    if (rc != 0 && rc != LIBUSB_ERROR_INTERRUPTED) { snprintf(err, sizeof err, "eventos: %s", libusb_error_name(rc)); break; }
-    if (r.inflight == 0) { snprintf(err, sizeof err, "todas as transferências pararam (status %d)", r.lastXferStatus); break; }
+fail:
+  LOGW("startCapture: %s", err);
+  stop_threads();
+  teardown();
+out:
+  pthread_mutex_unlock(&g_ctl);
+  return (*env)->NewStringUTF(env, err);
+}
+
+/* Desliga a captura (fecha a gravação ativa, se houver, com motivo "capture" ou "device"). */
+JNIEXPORT void JNICALL Java_expo_modules_katanausb_KatanaAudio_nativeStopCapture(JNIEnv *env, jclass cls) {
+  pthread_mutex_lock(&g_ctl);
+  if (g_running) {
+    stop_threads();
+    teardown();
+    g_running = 0;
+    LOGI("captura desligada");
   }
-  r.stopping = 1;
-  for (int i = 0; i < NXFER; i++) if (xf[i]) libusb_cancel_transfer(xf[i]);
-  double tc = now();
-  while (r.inflight > 0 && now() - tc < 3) {
-    struct timeval tv = {0, 100000};
-    libusb_handle_events_timeout_completed(ctx, &tv, NULL);
-  }
-  if (r.inflight == 0) {
-    for (int i = 0; i < NXFER; i++) if (xf[i]) libusb_free_transfer(xf[i]);
+  pthread_mutex_unlock(&g_ctl);
+}
+
+/* Começa a gravar. path1 = arquivo do seco (só no layout 1) ou null. Devolve "" ou o erro. */
+JNIEXPORT jstring JNICALL Java_expo_modules_katanausb_KatanaAudio_nativeStartRecording(
+    JNIEnv *env, jclass cls, jstring jpath0, jstring jpath1, jint layout, jint fadeMs) {
+  char err[300] = "";
+  const char *p0 = (*env)->GetStringUTFChars(env, jpath0, NULL);
+  const char *p1 = jpath1 ? (*env)->GetStringUTFChars(env, jpath1, NULL) : NULL;
+  pthread_mutex_lock(&g_ctl);
+  if (!g_running) snprintf(err, sizeof err, "a captura não está ligada");
+  else ac_engine_start_recording(&g_e, p0, p1, layout, fadeMs, err, sizeof err);
+  pthread_mutex_unlock(&g_ctl);
+  (*env)->ReleaseStringUTFChars(env, jpath0, p0);
+  if (p1) (*env)->ReleaseStringUTFChars(env, jpath1, p1);
+  return (*env)->NewStringUTF(env, err);
+}
+
+/* Para de gravar e espera o WAV fechar. JSON {"rc":0|1|-1,"result":{...}} (1 = não estava gravando,
+ * result = última gravação; -1 = tempo esgotado). */
+JNIEXPORT jstring JNICALL Java_expo_modules_katanausb_KatanaAudio_nativeStopRecording(JNIEnv *env, jclass cls, jint timeoutMs) {
+  char res[2048], out[2200];
+  ac_result r;
+  int rc;
+  pthread_mutex_lock(&g_ctl);
+  if (g_running) rc = ac_engine_stop_recording(&g_e, timeoutMs, &r);
+  else { rc = 1; r = g_saved; }
+  pthread_mutex_unlock(&g_ctl);
+  ac_result_json(&r, res, sizeof res);
+  snprintf(out, sizeof out, "{\"rc\":%d,\"result\":%s}", rc, res);
+  return (*env)->NewStringUTF(env, out);
+}
+
+JNIEXPORT jstring JNICALL Java_expo_modules_katanausb_KatanaAudio_nativeLastResult(JNIEnv *env, jclass cls) {
+  char res[2048];
+  ac_result r;
+  pthread_mutex_lock(&g_ctl);
+  if (g_running) ac_engine_last_result(&g_e, &r);
+  else r = g_saved;
+  pthread_mutex_unlock(&g_ctl);
+  ac_result_json(&r, res, sizeof res);
+  return (*env)->NewStringUTF(env, res);
+}
+
+/* Preenche out (S_TOTAL valores) e zera a janela do medidor. */
+JNIEXPORT void JNICALL Java_expo_modules_katanausb_KatanaAudio_nativeStatus(JNIEnv *env, jclass cls, jdoubleArray jout) {
+  double o[S_TOTAL];
+  memset(o, 0, sizeof o);
+  pthread_mutex_lock(&g_ctl);
+  if (g_running) {
+    ac_engine_status(&g_e, o);
+    o[AC_S_RESULT_SEQ] += g_seqBase;
   } else {
-    LOGW("%d transferências não terminaram; vazando para não corromper memória", r.inflight);
+    o[AC_S_RESULT_SEQ] = g_seqBase;
+    for (int c = 0; c < AC_CH; c++) o[AC_S_PEAK + c] = o[AC_S_RMS + c] = -150;
   }
+  o[S_RUNNING] = g_running;
+  o[S_CPU_USB_MS] = atomic_load(&g_cpuUsbMs);
+  o[S_CPU_WRITER_MS] = atomic_load(&g_cpuWriterMs);
+  pthread_mutex_unlock(&g_ctl);
+  jsize n = (*env)->GetArrayLength(env, jout);
+  (*env)->SetDoubleArrayRegion(env, jout, 0, n < S_TOTAL ? n : S_TOTAL, o);
+}
 
-done:
-  if (r.f) fclose(r.f);
-  if (h && claimed) {
-    libusb_set_interface_alt_setting(h, iface, 0);
-    libusb_release_interface(h, iface);
-  }
-  if (h) libusb_close(h); /* fd é do Kotlin: a libusb não fecha fds embrulhados */
-  if (ctx && r.inflight == 0) libusb_exit(ctx);
-  (*env)->ReleaseStringUTFChars(env, jpath, path);
+JNIEXPORT jstring JNICALL Java_expo_modules_katanausb_KatanaAudio_nativeError(JNIEnv *env, jclass cls) {
+  char e[256];
+  pthread_mutex_lock(&g_errMu);
+  snprintf(e, sizeof e, "%s", g_err);
+  pthread_mutex_unlock(&g_errMu);
+  return (*env)->NewStringUTF(env, e);
+}
 
-  double secs = (r.tLast > r.tFirst) ? r.tLast - r.tFirst : 0;
-  long long frames = r.bytes / FRAME;
-  snprintf(out, sizeof out,
-           "{\"ok\":%s,\"error\":\"%s\",\"maxPacket\":%d,\"interval\":%d,\"requested\":%d,\"stopped\":%s,"
-           "\"bytes\":%lld,\"frames\":%lld,\"seconds\":%.3f,\"rate\":%.1f,\"packets\":%lld,\"empty\":%lld,"
-           "\"errors\":%lld,\"firstErr\":%d,\"xferErrors\":%d,\"misaligned\":%lld,\"absurd\":%lld,"
-           "\"writeErrors\":%lld,\"minLen\":%d,\"maxLen\":%d,\"peakDb\":[%.1f,%.1f,%.1f,%.1f]}",
-           err[0] ? "false" : "true", err, maxp, interval, seconds, g_stop ? "true" : "false",
-           r.bytes, frames, secs, secs > 0 ? frames / secs : 0.0, r.packets, r.empty, r.errors, r.firstErr,
-           r.xferErrors, r.misaligned, r.absurd, r.writeErrors, r.minLen == (1 << 30) ? 0 : r.minLen, r.maxLen,
-           db(r.peak[0]), db(r.peak[1]), db(r.peak[2]), db(r.peak[3]));
+/* Lê o cabeçalho de um WAV (e repara um nosso que ficou com o cabeçalho velho). JSON. */
+JNIEXPORT jstring JNICALL Java_expo_modules_katanausb_KatanaAudio_nativeWavInfo(JNIEnv *env, jclass cls, jstring jpath, jboolean repair) {
+  char out[512];
+  ac_wav_info w;
+  const char *p = (*env)->GetStringUTFChars(env, jpath, NULL);
+  ac_wav_inspect(p, repair ? 1 : 0, &w);
+  (*env)->ReleaseStringUTFChars(env, jpath, p);
+  ac_wav_info_json(&w, out, sizeof out);
   return (*env)->NewStringUTF(env, out);
 }
