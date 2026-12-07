@@ -1,0 +1,479 @@
+{
+ "BOOSTER_TYPE": [
+  {
+   "value": 0,
+   "name": "MID BOOST",
+   "ref": null,
+   "color": "#339bb1",
+   "icon": "booster-mid-boost"
+  },
+  {
+   "value": 1,
+   "name": "CLEAN BOOST",
+   "ref": null,
+   "color": "#b13378",
+   "icon": "booster-clean-boost"
+  },
+  {
+   "value": 2,
+   "name": "TREBLE BOOST",
+   "ref": null,
+   "color": "#33b14c",
+   "icon": "booster-treble-boost"
+  },
+  {
+   "value": 3,
+   "name": "CRUNCH OD",
+   "ref": null,
+   "color": "#71b133",
+   "icon": "booster-crunch-od"
+  },
+  {
+   "value": 4,
+   "name": "NATURAL OD",
+   "ref": null,
+   "color": "#33b186",
+   "icon": "booster-natural-od"
+  },
+  {
+   "value": 5,
+   "name": "WARM OD",
+   "ref": null,
+   "color": "#a6b133",
+   "icon": "booster-warm-od"
+  },
+  {
+   "value": 6,
+   "name": "FAT DS",
+   "ref": null,
+   "color": "#b1335f",
+   "icon": "booster-fat-ds"
+  },
+  {
+   "value": 7,
+   "name": "METAL DS",
+   "ref": null,
+   "color": "#8333b1",
+   "icon": "booster-metal-ds"
+  },
+  {
+   "value": 8,
+   "name": "OCT FUZZ",
+   "ref": null,
+   "color": "#b16c33",
+   "icon": "booster-oct-fuzz"
+  },
+  {
+   "value": 9,
+   "name": "BLUES DRIVE",
+   "ref": "BOSS BD-2 Blues Driver",
+   "color": "#1f5fbf",
+   "icon": "booster-blues-drive"
+  },
+  {
+   "value": 10,
+   "name": "OVERDRIVE",
+   "ref": "BOSS OD-1 / SD-1",
+   "color": "#f2c400",
+   "icon": "booster-overdrive"
+  },
+  {
+   "value": 11,
+   "name": "T-SCREAM",
+   "ref": "Ibanez Tube Screamer",
+   "color": "#2f9e4f",
+   "icon": "booster-t-scream"
+  },
+  {
+   "value": 12,
+   "name": "TURBO OD",
+   "ref": "BOSS OD-2 Turbo OverDrive",
+   "color": "#9133b1",
+   "icon": "booster-turbo-od"
+  },
+  {
+   "value": 13,
+   "name": "DISTORTION",
+   "ref": "BOSS DS-1 Distortion",
+   "color": "#f26b1d",
+   "icon": "booster-distortion"
+  },
+  {
+   "value": 14,
+   "name": "RAT",
+   "ref": "ProCo RAT",
+   "color": "#151515",
+   "icon": "booster-rat"
+  },
+  {
+   "value": 15,
+   "name": "GUV DS",
+   "ref": "Marshall Guv'nor",
+   "color": "#34302c",
+   "icon": "booster-guv-ds"
+  },
+  {
+   "value": 16,
+   "name": "DST+",
+   "ref": "MXR Distortion+",
+   "color": "#f5d000",
+   "icon": "booster-dst"
+  },
+  {
+   "value": 17,
+   "name": "METAL ZONE",
+   "ref": "BOSS MT-2 Metal Zone",
+   "color": "#2b2b2b",
+   "icon": "booster-metal-zone"
+  },
+  {
+   "value": 18,
+   "name": "'60S FUZZ",
+   "ref": "Dallas Arbiter Fuzz Face (estilo)",
+   "color": "#b8322a",
+   "icon": "booster-60s-fuzz"
+  },
+  {
+   "value": 19,
+   "name": "MUFF FUZZ",
+   "ref": "Electro-Harmonix Big Muff",
+   "color": "#c9c9c9",
+   "icon": "booster-muff-fuzz"
+  },
+  {
+   "value": 20,
+   "name": "HM-2",
+   "ref": "BOSS HM-2 Heavy Metal",
+   "color": "#1a1a1a",
+   "icon": "booster-hm-2"
+  },
+  {
+   "value": 21,
+   "name": "METAL CORE",
+   "ref": "BOSS ML-2 Metal Core",
+   "color": "#262626",
+   "icon": "booster-metal-core"
+  },
+  {
+   "value": 22,
+   "name": "CENTA OD",
+   "ref": "Klon Centaur",
+   "color": "#c9a54a",
+   "icon": "booster-centa-od"
+  }
+ ],
+ "FX_TYPE": [
+  {
+   "value": 0,
+   "name": "T.WAH",
+   "ref": "BOSS TW-1 Touch Wah",
+   "color": "#4333b1",
+   "icon": "fx-t-wah"
+  },
+  {
+   "value": 1,
+   "name": "AUTO WAH",
+   "ref": null,
+   "color": "#b16433",
+   "icon": "fx-auto-wah"
+  },
+  {
+   "value": 2,
+   "name": "PEDAL WAH",
+   "ref": null,
+   "color": "#2a2a2a",
+   "icon": "fx-pedal-wah"
+  },
+  {
+   "value": 3,
+   "name": "COMP",
+   "ref": null,
+   "color": "#33a1b1",
+   "icon": "fx-comp"
+  },
+  {
+   "value": 4,
+   "name": "LIMITER",
+   "ref": null,
+   "color": "#75b133",
+   "icon": "fx-limiter"
+  },
+  {
+   "value": 5,
+   "name": "GRAPHIC EQ",
+   "ref": null,
+   "color": "#b13359",
+   "icon": "fx-graphic-eq"
+  },
+  {
+   "value": 6,
+   "name": "PARAMETRIC EQ",
+   "ref": null,
+   "color": "#b1338a",
+   "icon": "fx-parametric-eq"
+  },
+  {
+   "value": 7,
+   "name": "GUITAR SIM",
+   "ref": null,
+   "color": "#4533b1",
+   "icon": "fx-guitar-sim"
+  },
+  {
+   "value": 8,
+   "name": "SLOW GEAR",
+   "ref": "BOSS SG-1 Slow Gear",
+   "color": "#b13392",
+   "icon": "fx-slow-gear"
+  },
+  {
+   "value": 9,
+   "name": "WAVE SYNTH",
+   "ref": null,
+   "color": "#a3b133",
+   "icon": "fx-wave-synth"
+  },
+  {
+   "value": 10,
+   "name": "OCTAVE",
+   "ref": null,
+   "color": "#336fb1",
+   "icon": "fx-octave"
+  },
+  {
+   "value": 11,
+   "name": "PITCH SHIFTER",
+   "ref": null,
+   "color": "#b15133",
+   "icon": "fx-pitch-shifter"
+  },
+  {
+   "value": 12,
+   "name": "HARMONIST",
+   "ref": null,
+   "color": "#336bb1",
+   "icon": "fx-harmonist"
+  },
+  {
+   "value": 13,
+   "name": "AC.PROCESSOR",
+   "ref": null,
+   "color": "#b1a433",
+   "icon": "fx-ac-processor"
+  },
+  {
+   "value": 14,
+   "name": "PHASER",
+   "ref": null,
+   "color": "#b13345",
+   "icon": "fx-phaser"
+  },
+  {
+   "value": 15,
+   "name": "FLANGER",
+   "ref": null,
+   "color": "#4033b1",
+   "icon": "fx-flanger"
+  },
+  {
+   "value": 16,
+   "name": "TREMOLO",
+   "ref": "BOSS TR-2 Tremolo",
+   "color": "#3aa57a",
+   "icon": "fx-tremolo"
+  },
+  {
+   "value": 17,
+   "name": "ROTARY",
+   "ref": "BOSS RT-20 Rotary Ensemble",
+   "color": "#33b14c",
+   "icon": "fx-rotary"
+  },
+  {
+   "value": 18,
+   "name": "UNI-V",
+   "ref": "Shin-ei Uni-Vibe",
+   "color": "#b14e33",
+   "icon": "fx-uni-v"
+  },
+  {
+   "value": 19,
+   "name": "SLICER",
+   "ref": "BOSS SL-20 Slicer",
+   "color": "#33b138",
+   "icon": "fx-slicer"
+  },
+  {
+   "value": 20,
+   "name": "VIBRATO",
+   "ref": "BOSS VB-2 Vibrato",
+   "color": "#8533b1",
+   "icon": "fx-vibrato"
+  },
+  {
+   "value": 21,
+   "name": "RING MOD",
+   "ref": null,
+   "color": "#337fb1",
+   "icon": "fx-ring-mod"
+  },
+  {
+   "value": 22,
+   "name": "HUMANIZER",
+   "ref": null,
+   "color": "#8a33b1",
+   "icon": "fx-humanizer"
+  },
+  {
+   "value": 23,
+   "name": "CHORUS",
+   "ref": null,
+   "color": "#33b184",
+   "icon": "fx-chorus"
+  },
+  {
+   "value": 24,
+   "name": "AC.GUITAR SIM",
+   "ref": "BOSS AC-2 Acoustic Simulator",
+   "color": "#33b1a5",
+   "icon": "fx-ac-guitar-sim"
+  },
+  {
+   "value": 25,
+   "name": "PHASER 90E",
+   "ref": "MXR Phase 90",
+   "color": "#f07a1a",
+   "icon": "fx-phaser-90e"
+  },
+  {
+   "value": 26,
+   "name": "FLANGER 117E",
+   "ref": "MXR M117 Flanger",
+   "color": "#8a8f96",
+   "icon": "fx-flanger-117e"
+  },
+  {
+   "value": 27,
+   "name": "WAH 95E",
+   "ref": "Dunlop Cry Baby 95Q",
+   "color": "#141414",
+   "icon": "fx-wah-95e"
+  },
+  {
+   "value": 28,
+   "name": "DC-30",
+   "ref": "Roland DC-30 Chorus Echo",
+   "color": "#6d7177",
+   "icon": "fx-dc-30"
+  },
+  {
+   "value": 29,
+   "name": "HEAVY OCTAVE",
+   "ref": null,
+   "color": "#abb133",
+   "icon": "fx-heavy-octave"
+  },
+  {
+   "value": 30,
+   "name": "PEDAL BEND",
+   "ref": null,
+   "color": "#2a2a2a",
+   "icon": "fx-pedal-bend"
+  }
+ ],
+ "DELAY_TYPE": [
+  {
+   "value": 0,
+   "name": "DIGITAL",
+   "ref": null,
+   "color": "#33b17b",
+   "icon": "delay-digital"
+  },
+  {
+   "value": 1,
+   "name": "PAN",
+   "ref": null,
+   "color": "#b133ac",
+   "icon": "delay-pan"
+  },
+  {
+   "value": 2,
+   "name": "STEREO",
+   "ref": null,
+   "color": "#33a8b1",
+   "icon": "delay-stereo"
+  },
+  {
+   "value": 3,
+   "name": "ANALOG",
+   "ref": "BOSS DM-2 Delay",
+   "color": "#d6337a",
+   "icon": "delay-analog"
+  },
+  {
+   "value": 4,
+   "name": "TAPE ECHO",
+   "ref": "Roland RE-201 Space Echo",
+   "color": "#2d3a2f",
+   "icon": "delay-tape-echo"
+  },
+  {
+   "value": 5,
+   "name": "REVERSE",
+   "ref": null,
+   "color": "#33b15f",
+   "icon": "delay-reverse"
+  },
+  {
+   "value": 6,
+   "name": "MODULATE",
+   "ref": null,
+   "color": "#9a33b1",
+   "icon": "delay-modulate"
+  },
+  {
+   "value": 7,
+   "name": "SDE-3000",
+   "ref": "Roland SDE-3000",
+   "color": "#1d1d1f",
+   "icon": "delay-sde-3000"
+  }
+ ],
+ "REVERB_TYPE": [
+  {
+   "value": 0,
+   "name": "PLATE",
+   "ref": null,
+   "color": "#b13365",
+   "icon": "reverb-plate"
+  },
+  {
+   "value": 1,
+   "name": "ROOM",
+   "ref": null,
+   "color": "#b13383",
+   "icon": "reverb-room"
+  },
+  {
+   "value": 2,
+   "name": "HALL",
+   "ref": null,
+   "color": "#4433b1",
+   "icon": "reverb-hall"
+  },
+  {
+   "value": 3,
+   "name": "SPRING",
+   "ref": null,
+   "color": "#a7b133",
+   "icon": "reverb-spring"
+  },
+  {
+   "value": 4,
+   "name": "MODULATE",
+   "ref": null,
+   "color": "#9a33b1",
+   "icon": "reverb-modulate"
+  }
+ ]
+}

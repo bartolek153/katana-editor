@@ -1,0 +1,7 @@
+{
+  "name": "katana-usb",
+  "version": "0.1.0",
+  "description": "USB do BOSS Katana Gen 3 (interface 3, bulk 0x03/0x84, pacotes USB-MIDI) para o app",
+  "main": "index.ts",
+  "private": true
+}

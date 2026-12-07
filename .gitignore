@@ -1,0 +1,34 @@
+# Software da BOSS/Roland (copyright: não redistribuir)
+bts_files/
+bts_extract/
+
+# Gravações de teste (grandes e pessoais)
+audio_teste/
+*.wav
+*.raw
+
+# Python
+__pycache__/
+*.pyc
+
+# Expo / Node
+.expo/
+node_modules/
+
+# Builds do módulo nativo (app/android já é ignorado em app/.gitignore)
+app/modules/katana-usb/android/build/
+app/modules/katana-usb/android/.cxx/
+app/modules/katana-usb/android/.gradle/
+*.apk
+*.aab
+
+# Segredos (por precaução)
+.env
+.env.*
+*.keystore
+*.jks
+
+# Opcional: derivados do BTS (dá para gerar de novo com gen_map.py / gen_ui.py)
+# katana_map.json
+# katana_ui.json
+# app/src/data/ui.json

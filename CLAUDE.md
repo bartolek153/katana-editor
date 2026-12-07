@@ -1,0 +1,265 @@
+# Projeto: editor mobile para BOSS Katana Gen 3 (engenharia reversa do protocolo)
+
+Objetivo: criar um app de celular que edita os efeitos/parâmetros de um BOSS Katana Gen 3,
+substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
+
+## Hardware e ambiente
+- Amp: BOSS Katana Gen 3, USB `0582:02f0` ("KATANA3"), firmware reportado `05 00 00 00`.
+- A VM `windows10` tem filtro USB para o KATANA3: quando ela está ligada, pode capturar o amp de novo
+  (some do `amidi -l`). Liberar pelo menu USB da VM.
+- Usuário tem Linux e Windows. Não tem o adaptador BT-DUAL (caro).
+- Linux: o kernel reconhece o amp sem driver (snd-usb-audio tem suporte ao formato Roland).
+  Porta aparece em `amidi -l` como `KATANA3 MIDI 1`. O número da placa muda entre boots:
+  `hw:N,0,0` = `/dev/snd/midiCND0` (já foi N=2, depois N=0).
+- Windows: precisa do driver da BOSS. BTS: `C:\Program Files (x86)\BOSS\BOSS TONE STUDIO for KATANA Gen 3\` (32 bits, usa WINMM).
+
+## Descobertas
+### USB
+- Classe do dispositivo `FF` (vendor-specific), NÃO é USB-MIDI class compliant.
+- Interface 3 = MIDI (formato Roland): bulk OUT `0x03`, bulk IN `0x84` (alt 0);
+  alt 1 usa interrupt `0x03` / `0x85`.
+- **Empacotamento confirmado (usbmon)**: eventos USB-MIDI padrão de 4 bytes, cabo 0, nos endpoints
+  bulk 0x03/0x84 (CIN 4 = SysEx continua, 5/6/7 = termina com 1/2/3 bytes). Ex.: identity request
+  = `04 F0 7E 7F 07 06 01 F7`. Só o descritor é vendor-specific; os dados são USB-MIDI comuns.
+- Implicação: o MIDI nativo do Android provavelmente não reconhece o amp (classe FF), mas
+  WebUSB / Android USB Host só precisa empacotar em USB-MIDI e mandar no bulk 0x03.
+
+### MIDI / SysEx (CONFIRMADO por captura usbmon do BTS, `cap.pcap` / `cap_sysex.txt`)
+- Identity Request `F0 7E 7F 06 01 F7` → resposta `F0 7E 10 06 02 41 07 05 00 00 05 00 00 00 F7`.
+- **Model ID = `01 05 07`** (3 bytes). Endereço 4 bytes, tamanho 4 bytes:
+  RQ1 `F0 41 10 01 05 07 11 [a a a a] [s s s s] cs F7`, DT1 `F0 41 10 01 05 07 12 [a a a a] [dados] cs F7`.
+  Checksum Roland: `(128 - sum(endereço+dados) % 128) % 128`.
+- Sequência do BTS ao conectar: identity → RQ1 `7F 01 02 02` (1 byte, veio 00) → RQ1 `7F 00 00 00`
+  (veio 01) → **DT1 `7F 00 00 01` = `01` (ativa modo editor)** → leitura dos nomes → RQ1
+  `00 00 00 00` (2 bytes, patch atual) → dump do patch atual (`20 00 ..`) → região `10 00 ..` → `30 00 ..`.
+  BTS não mandou nada ao fechar (ou o usuário fechou depois de parar a captura).
+- Com modo editor ativo, o amp notifica sozinho (DT1 IN) mudanças no painel e troca de patch.
+
+### Mapa de endereços (parcial)
+- `00 00 00 00` (2 bytes): número do patch atual (`00 01`, `00 02`, `00 05`...). Amp também
+  notifica aqui ao trocar.
+- `7F 00 01 00` (2 bytes): **trocar de patch** (DT1 do BTS: `00 02`, `00 05`). Amp ecoa e
+  depois manda `7F 01 01 01..05` (variação de cada seção de efeito, ver abaixo).
+- Nomes dos patches (16 ASCII): `20 10 00 00` + n×`00 10 00 00` (endereço 7 bits), n=0..8
+  (0 = PANEL?, 1–4 = A1–A4?, 5–8 = B1–B4?; confirmado: patch 2 = `20 30` "Base", patch 5 = `20 60`
+  "KATANA"). `21 20 00 00` = "PREVIEW".
+- Patch atual (temporário) em `20 00 xx 00`, lido em blocos pares (`20 00 00 00` nome 16 bytes,
+  `20 00 02 00` 3 bytes, `04` 5, `06` 10, `08` 6, `0A/0C/0E` 8, `10..1A` 1, `1C` 128, `1D` 97,
+  `1E` 128, `1F` 97, ... até `20 01 1E 00`).
+- Seção AMP `20 00 06 00` (10 bytes): `00` GAIN, `01` VOLUME, `02` BASS, `03` MIDDLE, `04` TREBLE,
+  `07` **tipo de amp** (valores vistos 03–05), `09` **variação do amp** (0/1). `05,06,08` a identificar.
+  (confirmado girando o painel com `katana.py listen`, `listen1.txt` / `listen2.txt`)
+- MASTER não gera notificação nenhuma (provavelmente global e fora do patch).
+- **Liga/desliga dos efeitos: `20 00 08 xx`** = BOOSTER `00`, MOD `01`, FX `02`, DELAY `03`, DELAY2 `04`
+  (delay do solo), REVERB `05` (pelo mapa do BTS; antes eu achava que REVERB era `04`). Testado com
+  `katana.py fx booster` (LED acende, som muda).
+- Seções de efeito: botão = `20 00 04 0n` (n: 0 BOOSTER, 1 MOD, 2 FX, 3 DELAY, 4 REVERB; valor 0–2 =
+  variação/cor), espelhado em `7F 01 01 0(n+1)` (LEDs). Knob = `20 01 1C 0n` (posição gravada no
+  patch), espelhado em `30 00 02 0n`, e mexe em parâmetros reais do efeito da variação ativa (v):
+  - BOOSTER: bloco `20 00 0A+2v 00` (8 bytes; knob mexeu `01` e `06`)
+  - MOD: bloco `20 00 1C+2v 00` (128 bytes) + `20 00 1D+2v 00` (97 bytes) (knob: `1D 37`/`1D 3B` com
+    v=0, `1F 45` com v=1 — depende do tipo de efeito)
+  - FX: `20 00 22+2v` / `23+2v` (knob: `23 19` com v=0, `27 5A` com v=2)
+  - DELAY: `20 00 28+2v 00` (knob: `05` e `07`)
+  - REVERB: `20 00 34+2v 00` (knob: `0A`)
+  O knob de efeito é uma "macro": um giro mexe 1–2 parâmetros do efeito.
+- Cores das variações: 0 verde, 1 vermelho, 2 amarelo (confirmado pelo usuário).
+- Tipo de efeito em cada cor v (0 verde, 1 vermelho, 2 amarelo), pelo mapa do BTS:
+  BOOSTER `20 00 0A+2v 00` (23 tipos), MOD `20 00 10+2v 00` e FX `20 00 16+2v 00` (mesma lista de
+  31 tipos; MOD = FX(1–3), FX = FX(4–6)), DELAY `20 00 28+2v 00` (8), REVERB `20 00 34+2v 00` (5).
+  Parâmetros detalhados de MOD/FX em `FX_DETAIL(1–6)` = `20 00 1C..26`. Escrita testada: booster
+  vermelho → T-SCREAM (releitura ok).
+
+- DELAY 2 (segundo delay): `20 00 08 04` liga; tipo/parâmetros em `DELAY(4..6)` = `20 00 2E/30/32`.
+  Suposição: usa a cor do DELAY (`20 00 04 03`), não há COLOR próprio — a confirmar.
+- CHAIN: `20 00 02 00` (0–8). Ordem dos blocos em cada valor: `katana_ui.json` → `chain_orders`.
+
+### Mapa oficial do BTS (fonte principal daqui pra frente)
+- O `.exe` do BTS tem um ZIP embutido com a interface HTML/JS: `unzip` extrai para `bts_extract/`
+  (cópia da pasta do BTS em `bts_files/`). `html/js/config/address_map.js` = TODOS os parâmetros
+  (nome, endereço, tamanho, min/max/ofs); `resource.js` = listas de nomes (tipos de efeito etc.).
+- Endereços no JS já estão no formato de bytes de 7 bits; `converter.js` `nibble()` converte para linear.
+- `gen_map.py` gera `katana_map.json` (2463 parâmetros do patch temporário `20 00..`, SYSTEM
+  `10 00..`, SETUP, TEMP `30 00..`, COMMAND `7F 00..`, + enums). Patches gravados 1–10 têm o mesmo
+  layout em `20 10..`, `20 20..` … `21 20..`.
+- Comandos (`7F 00 ..`): `00 00` EDITOR_LEVEL, `00 01` EDITOR_MODE, `00 02` RUNNING_MODE,
+  `01 00` PATCH_SELECT (2 bytes), **`01 04` PATCH_WRITE (salvar patch, 2 bytes — não testado)**,
+  `01 06` PATCH_INIT, `01 0E` PATCH_CLEAR, `7F 01 01 01..09` CMDID_SW_* (estado dos botões/tap).
+- Valores com `display_offset`: valor guardado = valor mostrado + ofs (ex. BOOSTER_BOTTOM −50..50, ofs 50).
+- `10 00 xx 00` (`00`–`28`): provavelmente configurações de sistema. `30 00 02 0n`: espelho das posições dos knobs de efeito.
+
+### Áudio USB (06/12, `lsusb -v` + `arecord`)
+- Interfaces 1 (playback, iso OUT `0x0D`) e 2 (captura, iso IN `0x8E`), alt 1, **classe FF** (não é USB Audio
+  class) → Android não vê como placa de som; precisa de driver próprio (libusb/NDK, isócrono). No Linux o
+  snd-usb-audio reconhece: `arecord -D hw:N,0 -f FLOAT_LE -c 4 -r 48000`.
+- Formato: **4 canais, 48 kHz, float 32**, implicit feedback (sync = o endpoint oposto).
+- Captura: **canais 1/2 = som processado estéreo** (com efeitos; caudas de delay/reverb aparecem com a
+  guitarra muda; 1≠2 com efeito estéreo), **canais 3/4 = guitarra seca (DI), mono duplicado**, ~18 dB
+  abaixo. Exemplos em `audio_teste/`. Playback de 4 canais: função de 3/4 (re-amp?) não testada.
+
+### Modo USB "Generic" (firmware 1.07; testado 07/12)
+- Ligar segurando [MOD] = Generic; segurando [BOOSTER] = driver BOSS (vendor). Fica gravado no amp.
+  Versão do firmware: ligar segurando [REVERB] (1.07 = BOOSTER verde, MOD/FX apagados, DELAY verde, REVERB laranja).
+- No Generic o amp vira `0582:02f1`, **USB 1.1 full speed, USB Audio Class 1**, só 2 canais 16 bits 48 kHz
+  (captura e playback), **SEM interface MIDI** (`amidi -l` vazio) → não dá para editar nada nesse modo,
+  e a guitarra seca (canais 3/4) some. Inútil para o app editor; só serviria para gravar áudio sem editar.
+  Captura funciona (`arecord -D hw:N,0 -f S16_LE -c 2 -r 48000`).
+
+### Tentativas de captura que falharam
+- Wireshark + USBPcap no Windows: só capturou descritores do Katana, nenhum dado
+  (amp atrás de hubs ASMedia/Genesys + driver da Roland; causa exata desconhecida).
+- API Monitor (rohitab, x86): gravou as estruturas MIDIHDR (tamanhos), mas não os bytes de lpData.
+
+## Ferramentas
+- `katana.py`: cliente Linux (raw MIDI, acha o KATANA3 sozinho): `info`, `read ADDR N`, `listen`
+  (liga modo editor e mostra notificações), `write ADDR XX` (só endereços confirmados), `patch N`,
+  `fx` (estado + tipos por cor), `fx booster` (alterna), `fx mod on|off`, `fx delay verde|vermelho|amarelo`,
+  `fx booster tipos`, `fx booster tipo t-scream [cor]`. Usa `katana_map.json` para nomes e permissão de escrita.
+  Mensagens geradas conferem byte a byte com as do BTS na captura. Ainda não testado no amp.
+- `katana_probe.py`: varre Model IDs de 3 bytes com RQ1 (só leitura), direto em
+  `/dev/snd/midiCND0`, sem dependências. `--dev`, `--model "00 00 xx"`, `--deep` (00 xx yy).
+  Etapas `00 00 xx` e `--deep` (`00 xx yy`, só 3 endereços) **não responderam**.
+  Padrão `--dev` desatualizado (C2D0); hoje o amp está em `/dev/snd/midiC0D0`.
+- `katana_gui.py`: GUI Tkinter de teste (usa katana.py + katana_map.json + katana_ui.json). Abas:
+  Painel (canal, AMP, 5 efeitos: liga, cor ativa, tipo por cor), Efeitos (todos os subparâmetros de
+  BOOSTER, MOD, FX, DELAY, DELAY 2, REVERB, PEDAL FX, EQ 1/2, NS, SOLO, CONTOUR, SEND/RETURN, conforme
+  o tipo escolhido) e Chain (9 ordens). Liga o modo editor e acompanha o painel pelas notificações.
+  Passada só-leitura por todas as seções no amp real: todos os parâmetros lidos (06/12). Tipos de amp (ordem do layout do BTS, provável):
+  ACOUSTIC, CLEAN, PUSHED, CRUNCH, LEAD, BROWN. Só uma ferramenta por vez abre o raw MIDI.
+- `gen_ui.py` → `katana_ui.json`: modelo de edição do BTS extraído de `bts_extract/html/export/item.json`
+  (controle ↔ parâmetro: `pid` = "PATCH%GRUPO(n)%deslocamento LINEAR no grupo") e `layout.div`
+  (rótulos, opções de select, listas/fórmulas de exibição "stringer"). Cada tipo de efeito tem uma
+  página (`modfx-twah-page`, `delay-sde3000-page`…); o select de tipo tem `order` = tipo → página.
+  Grupos-modelo (ex. `FX_DETAIL(1)`) são trocados pela instância da seção/cor (`subst`).
+  Codificação: INTEGER1x7 = 1 byte; 2x7 = 2 bytes de 7 bits; 4x4 = 4 bytes de 4 bits (ex. DELAY TIME);
+  valor guardado = valor mostrado + ofs. Também extrai as 9 ordens de CHAIN do `chain_config.js`.
+- `usbmon_sysex.py`: lê captura usbmon (pcap clássico, link type 189/220), extrai SysEx
+  OUT ep 0x03 / IN ep 0x84/0x85, detecta empacotamento USB-MIDI (4 bytes) ou cru, e acha o
+  tamanho do Model ID pelo checksum. Funcionou na captura real: `python3 usbmon_sysex.py cap.pcap --devnum 6`.
+- `cap.pcap` / `cap_sysex.txt`: captura de 06/12/2026 (BTS conecta, GAIN no BTS, troca para
+  patch 2 e 5, knob VOLUME físico).
+- Captura no host (sem sudo depois da preparação): `sudo modprobe usbmon`,
+  `sudo setfacl -m u:bartolek:r /dev/usbmon1` (some no reboot), usuário no grupo `wireshark`
+  (sem `sg` no Manjaro: `echo 'exec dumpcap -i usbmon1 -F pcap -w cap.pcap' | newgrp wireshark`).
+
+## Próximos passos
+1. ~~Model ID~~ (feito: `01 05 07`) e ~~empacotamento USB~~ (feito: USB-MIDI 4 bytes).
+2. Confirmar no Linux sem BTS: devolver o amp ao host (desligar USB na VM), ler nome do patch
+   com RQ1, ativar modo editor, ver notificações dos knobs.
+3. Mapear endereços: notificações do painel com modo editor, diff de dumps do patch, arquivos .tsl.
+4. ~~Escrever parâmetros~~: DT1 do katana.py em GAIN `20 00 06 00` funcionou (3E→30 e alternando 05/50, releitura confirmou e o som muda,
+   06/12). Amp não ecoa a própria escrita. Falta: como salvar o patch temporário num canal.
+5. App: Android → página WebUSB no Chrome via OTG; iPhone → precisa BT-DUAL ou ponte (ESP32/Raspberry Pi).
+   Usuário ainda não disse se o celular é Android ou iPhone.
+
+## App: preferências de UI do usuário
+- **Expo** (06/12): usuário não quer instalar Android Studio por enquanto. UI pode rodar no Expo Go; o USB
+  (módulo nativo) exige *development build* — compilar na nuvem com EAS Build (precisa conta Expo) ou local só
+  com JDK + Android SDK command-line tools. Máquina: Node 20 (nodejs-lts-iron) com npm 12 incompatível →
+  atualizar para `nodejs-lts-krypton` (Node 24). JDK 21 e `adb` já instalados; sem Android SDK.
+- **Projeto `app/`** (06/12, Expo SDK 58, RN 0.88, TypeScript, Node 24): `npm test` (node:test via tsx),
+  `npm run typecheck`, `npx expo start` (Expo Go). Sem Expo Router por enquanto (uma tela).
+  - `src/protocol/`: `sysex.ts` (RQ1/DT1/checksum/decode), `usbMidi.ts` (pacotes de 4 bytes + parser),
+    `params.ts` (modelo do BTS via `src/data/ui.json`: endereço por cor, encode/decode, stringers),
+    `katana.ts` (endereços confirmados, canais visíveis). Testes conferem com bytes da captura do BTS.
+  - `src/transport/`: interface `Transport` (SysEx completos) + `MockTransport` (amp simulado em memória).
+    `UsbTransport` (`src/transport/usb.ts`) usa o módulo local `modules/katana-usb` (Kotlin, ainda **não
+    compilado/testado**): acha 0582:02F0, pede permissão, interface 3 alt 0, bulk OUT/IN, thread de leitura
+    → evento `onData`; `write` recebe bytes já empacotados. `onStatus` avisa ligar/desligar do amp.
+    `App.tsx`: USB se o módulo existe e o amp está ligado, senão simulado; tela de erro com "Tentar de novo".
+    `plugins/withKatanaUsb.js`: intent-filter USB_DEVICE_ATTACHED + `res/xml/katana_device_filter.xml`
+    (vendor 1410, product 752); conferido com `expo prebuild`. `expo-dev-client` instalado.
+    **Testado no amp (06/12): conecta e funciona (USB verde).** Problema: depois de um tempo o
+    bulk OUT passa a devolver −1 (log "bulkTransfer enviou -1 de 8 bytes"), mesmo fechando/reabrindo;
+    só tirar o cabo resolve. O BTS não manda keep-alive (conferido no JS). Defesas no app: escrita com
+    prazo (fila não trava), vigia (`ping` = RQ1 do patch atual após 5 s de silêncio e ao voltar do
+    segundo plano) → reconecta sozinho (indicador "RECONECTANDO"); no nativo, ao falhar a escrita:
+    CLEAR_FEATURE(ENDPOINT_HALT) nos dois endpoints + alt 1 → alt 0 e repete; erro traz diagnóstico
+    (tempo da falha, último dado recebido, leitura viva). Causa ainda desconhecida.
+  - `src/amp/`: `client.ts` (fila de leituras, conexão como o BTS, notificações), `state.ts` (hook
+    `useKatana`: lê o painel, escreve na hora, knobs limitados a 1 escrita/40 ms por endereço), `effects.ts`.
+  - `src/screens/PedalsScreen.tsx`: aba Pedais (chain lida do amp, seletor com blur, knobs da página do BTS).
+    Salvar mostra aviso (PATCH_WRITE não testado). Abas Pedais e **EQ e mais** funcionam (deslizam na
+    direção da navegação); Presets e Gravar aparecem apagadas.
+  - `src/screens/EqTab.tsx` + `src/amp/eqModel.ts` (testado): EQ 1/2 (`20 00 4C/4E` SW/POS/TIPO, PEQ
+    `50/52`, GE-10 `54/56` em sliders verticais), NS `58`, SOLO (`3A` com, `3C` EQ, `3E` delay do solo com
+    SW próprio), CONTOUR (`40` ativo OFF/1–3, curvas `42/44/46`), SEND/RETURN `5A`. Lê tudo de uma vez.
+  - **Aba Presets** (06/12, `src/screens/PresetsTab.tsx`, ainda não testada no celular): preset = patch
+    inteiro (86 blocos, 2649 bytes, `src/amp/patch.ts` + `src/data/patch_blocks.json` de `gen_app_data.py`).
+    Tocar = `writeTemp` (DT1 no patch temporário, canais não mudam); segurar = renomear/apagar (Desfazer);
+    "Guardar som atual" = `readPatch`; seta ↓ = copiar os 4 canais (só leitura, backup); blocos ou lista
+    (lembrado). Arquivo `presets.json` via `expo-file-system` (**precisa recompilar o APK**).
+    `AmpClient` agora espaça os envios no USB como o BTS (bytes/3125 s + 20 ms) — possível causa do travamento.
+    `src/amp/panel.ts` = `loadPanel`/`readControls` sem React (testes).
+  - `src/ui/`: `Knob` (normal e `compact`), `VSlider`, `EditableValue` (tocar no número para digitar).
+    Botão **Reverter** (ícone, à esquerda do Salvar, só ativo com alterações, pede confirmação) = PATCH_SELECT
+    do próprio canal atual. **A confirmar no amp** que re-selecionar o mesmo patch descarta as edições.
+    Transições com Reanimated 4 (`src/ui/motion.ts`): pedais/itens em cascata, seletor sobe, menu de canal
+    cai, knobs trocam com fade, arco do knob anima (exceto arrastando), LED com transição de cor.
+    **Tela cheia** (06/12): celular do usuário tem tela "infinita" com câmera na tela. App sem SafeAreaView
+    global; topo e painel de knobs usam a largura toda; só a pedalboard e o seletor somam `insets` laterais.
+    **Blur no Android** (expo-blur 58): padrão é `blurMethod: 'none'` (só translúcido). Precisa envolver o
+    conteúdo de trás em `<BlurTargetView ref>` e passar `blurTarget={ref}` + `blurMethod="dimezisBlurView"`.
+  - Ícone do app: `assets/icones/logo.jpg` (kanji 刀 branco, do usuário) → `gen_app_icon.py` gera
+    `app/assets/icon.png` e o ícone adaptativo (kanji a 48% no adaptativo e 64% no icon.png — `FG_SCALE`/`ICON_SCALE`; fundo `#141518`). Ícones só
+    entram no APK depois de `npx expo prebuild -p android` + nova compilação.
+  - `gen_app_data.py` (raiz) gera `app/src/data/` (ui.json, effects.json, icons.ts). Rodar de novo se
+    `katana_ui.json`, `pedais.json` ou os ícones mudarem.
+- **App Android em React Native** (decidido 06/12). USB: o Android não vê o amp como MIDI (classe FF) →
+  módulo nativo Kotlin com UsbManager, interface 3, bulk OUT 0x03 / IN 0x84, pacotes USB-MIDI de 4 bytes.
+- Processo de UI/UX combinado: contexto/tarefas → organização das telas → protótipo clicável (HTML com
+  dados reais) → design system → teste com a guitarra → só então RN.
+- Decisões (06/12): uso **em casa criando timbres** e **estudando/tocando junto** (não palco);
+  tela principal = **pedalboard** (pedais na ordem da chain; toque liga/desliga, segurar abre os knobs;
+  faixa do AMP embaixo; canal + Salvar no topo); estilo **misto** (pedais realistas na pedalboard, telas
+  de ajuste limpas); orientação **paisagem**.
+- **Amp do usuário = Katana-50 Gen 3: só 4 canais** (A: CH1, A: CH2, B: CH1, B: CH2 = patches 1, 2, 5, 6)
+  + PANEL. CH3/CH4 (patches 3, 4, 7, 8) existem na memória mas ficam **ocultos** no app.
+- Protótipo clicável (artifact de design, privado): https://claude.ai/artifact/LFxZwS9g728SeNDKtRdiLc
+  — 844×390, abas no topo: **Pedais** (pedalboard na ordem da chain 3; toque no ícone = ajustar, botão
+  embaixo = liga/desliga — aprovado), **EQ e mais** (EQ 1, EQ 2 [paramétrico ou GE-10 com sliders
+  verticais], NS, SOLO [EQ/delay do solo], CONTOUR [OFF/1/2/3], SEND/RETURN), **Presets** (biblioteca no
+  celular: buscar, filtrar por estilo, "Guardar som atual", tocar = carregar no amp, "Gravar em canal").
+  Salvar (topo) grava no canal atual. DELAY 2 fica de fora por enquanto.
+  Aba **Studio** (antiga Gravar, 06/12): faixa da música (LED liga/desliga, saída "Fone BT · atraso" →
+  calibração tocando junto 8 vezes, Loop A–B, velocidade 50–150%, tom ±6, clique), forma de onda da
+  música + da tomada, prévia da câmera (botão Vídeo/Só áudio), afinador (guitarra seca 3/4), lista
+  Tomadas | Músicas (música lembra o timbre; tocar = carrega o timbre), "Adicionar música" (arquivo,
+  link do YouTube, Compartilhar de outro app), exportar WAV/MP3/Vídeo com opção de misturar a música.
+  Antes: que sai do amp pelo USB; contagem (Direto/Contar 4), base para tocar
+  junto, forma de onda + medidor, lista de tomadas; cada tomada guarda o timbre usado ("Usar este timbre"),
+  exportar WAV, apagar com Desfazer. Seletor de pedal tem switch "Nome do Katana" / "Pedal real".
+  Tocar num pedal já selecionado abre o seletor de tipo.
+  Transições (06/12): abas deslizam na direção da navegação, pedais/cards entram em cascata, seletor sobe
+  de baixo, diálogos com zoom, knobs/LEDs/forma de onda animam; tudo curto (~0,2 s) e desligado com
+  "reduzir movimento". Driver de áudio USB: **adiado** (usuário não quer fazer agora).
+  **A confirmar**: o áudio USB do Katana também deve ser classe FF → no Android o áudio provavelmente
+  precisa de módulo nativo (libusb/NDK com o fd do UsbManager, transferências isócronas), não da API de áudio.
+- Ajustes (06/12): sem efeito de "afundar" nos botões; seleção da cor = sombra brilhante da própria cor (sem
+  borda branca), botões de cor empilhados na vertical na extrema direita do painel; seletor de pedal = fundo com blur, item escolhido com sombra da cor do pedal (cores de
+  `gen_icons.py`; pedais escuros clareados); todos os 67 ícones no protótipo; tipos de AMP com desenho de amp;
+  botões EQ 1/EQ 2 sem subtítulo (truncava); indicador de "alteração não salva" = bolinha azul sobreposta ao
+  canto do botão do canal (nada pode deslocar o layout ao mudar de estado); valor do knob: toque → digita (Enter confirma, Esc cancela; aceita "1.3k", "2,5" etc., limita ao mín/máx).
+- Cor de destaque: **azul** (#1F6FEB preenchimentos, #58A6FF texto/traços). Fundo escuro.
+- Na UI, o pedal de referência aparece sem "(provável)" (a certeza continua só em `pedais.json`).
+- Quer **ícones com imagens dos pedais oficiais** em que cada tipo de efeito se inspira
+  (ex. BLUES DRIVE → BOSS BD-2, T-SCREAM → Ibanez Tube Screamer).
+- `pedais.json`: os 67 tipos (booster, MOD/FX, delay, reverb) com pedal de referência, marca, certeza
+  (29 têm referência; o resto é genérico BOSS) e nome de arquivo esperado em `assets/pedais/<slug>.png`.
+  Referências vêm de conhecimento geral, não do BTS; as "prováveis" precisam de conferência.
+- O BTS não tem fotos de pedais (só ícones de botão/cadeia em `bts_extract/html/images/`).
+- Decisão (06/12): **desenhos próprios + fotos opcionais do usuário**. `gen_icons.py` gera 67 SVG em
+  `assets/icones/<secao>-<slug>.svg` (formato de pedal, cor aproximada do pedal de referência, nome do
+  Katana, sem logos) e `assets/galeria.html`. Se existir `assets/pedais/<mesmo nome>.png`, usar a foto.
+  Não baixar fotos oficiais em massa (direitos das marcas); fotos são trazidas pelo usuário, uso pessoal.
+
+## Gravação (planejada)
+- Plano e etapas de validação em `PLANO_GRAVACAO.md` (etapas 0–3 antes de construir). **07/12: etapas 0–3
+  feitas, captura no celular via libusb FUNCIONA** (48 kHz, float32 × 4, 0 erros; 10 min com o editor em uso sem perdas).
+  `analisa_captura.py` analisa a captura crua (Python puro, `--wav` exporta). Decidido (06/12):
+  backing track no fone Bluetooth, guitarra no alto-falante do amp, USB só captura; app só para uso pessoal.
+
+## Regras
+- Só enviar escritas (DT1) ao amp depois de confirmar endereço; preferir leituras (RQ1) na exploração.
+  O mapa oficial do BTS (`katana_map.json`) conta como confirmação; `katana.py write` bloqueia o resto.
+- Não testar PATCH_WRITE / PATCH_INIT / PATCH_CLEAR sem o usuário pedir (sobrescrevem canais salvos).

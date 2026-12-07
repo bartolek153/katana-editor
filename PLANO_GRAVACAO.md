@@ -1,0 +1,105 @@
+# Plano: módulo de gravação (aba Gravar)
+
+Objetivo: gravar o som que sai do Katana pelo USB enquanto toca junto com uma backing track, com
+opção de filmar com a câmera do celular. Uso pessoal (app não vai para a Play Store).
+
+## Decisões
+- **Backing track sai no fone Bluetooth** (ou alto-falante do celular); a **guitarra sai no alto-falante
+  do amp**. Não dá para ouvir a guitarra pelo fone Bluetooth (atraso de ~150–300 ms).
+- O áudio USB do amp só precisa **capturar** (não tocar nada pelo amp).
+- A gravação é desalinhada da música pelo atraso do fone; o app compensa:
+  - atraso informado pelo Android (`AudioTrack.getTimestamp`, costuma incluir o do Bluetooth);
+  - calibração opcional: tocar junto com um clique e medir o atraso (mediana).
+- Celular do usuário: Galaxy A55, **uma única porta USB-C** (fica com o amp). Consequências:
+  - `adb` precisa ser pelo Wi-Fi durante os testes (`adb tcpip 5555` com cabo, depois `adb connect IP:5555`);
+  - o celular não carrega enquanto o amp está ligado nele (sessões longas gastam bateria).
+
+## O que o áudio USB do Katana é (já sabido, ver CLAUDE.md)
+- Interfaces 1 (playback, iso OUT `0x0D`) e 2 (captura, iso IN `0x8E`), alt 1, **classe FF**: o Android
+  não oferece como placa de som. A API USB Java/Kotlin não faz transferência isócrona → precisa de
+  **NDK + libusb** usando o fd do `UsbManager` (`libusb_wrap_sys_device`).
+- Captura: 4 canais, float32, 48 kHz. Canais 1/2 = som processado estéreo; 3/4 = guitarra seca (mono duplicado, ~18 dB abaixo).
+- MIDI (interface 3) e áudio (interfaces 1/2) dividem a mesma conexão USB → o mesmo módulo nativo
+  (ou o mesmo fd) cuida dos dois.
+
+## Resultados (07/12)
+- **Etapa 0**: o Android NÃO oferece o amp como áudio (só o microfone interno nas entradas). O kernel do A55
+  tem `snd-usb-audio` e ele se prende às interfaces 1/2 (e à 3 até o app tomá-la); quando o app toma a 3,
+  a placa ALSA some, mas o driver continua preso às 1/2.
+- **Etapa 1**: interfaces 1/2 tomadas com `claimInterface(force=true)` (solta o snd-usb-audio). Endpoints iso
+  `0x0D`/`0x8E`, 132 bytes, intervalo 1 (a cada microframe, 8000/s).
+- **Etapa 2: PASSOU.** libusb 1.0.30 (`modules/katana-usb/android/src/main/cpp/`) com o fd do Kotlin
+  (`libusb_wrap_sys_device`, sem descoberta). Armadilha: NÃO usar o auto-detach da libusb (o DISCONNECT_CLAIM
+  dela exclui o driver "usbfs" → EBUSY se o Kotlin já tomou). 10 s: 480 002 quadros (48 024 Hz), 80 000
+  pacotes de 96–112 bytes (6–7 quadros), 0 erros, float32 × 4 canais confirmado, 1≠2 (estéreo), 3=4 (seco
+  ~9 dB abaixo no pico), sem buracos nem saltos (`analisa_captura.py`). MIDI funcionando ao mesmo tempo.
+  Arquivos em `audio_teste/android/`. Aba Studio provisória: `src/screens/StudioTestTab.tsx`.
+- `adb` pelo Wi-Fi cai quando a tela apaga (economia do Wi-Fi): manter a tela ligada ou usar o cabo para `pull`.
+- **Etapa 3: PASSOU (captura).** 10 min com o editor em uso: 28 800 137 quadros em 599,997 s (48 000,5 Hz),
+  4 800 000 pacotes, 0 erros, sem buracos nem saltos. MIDI sem nenhuma falha durante a gravação.
+  **Usuário ouviu os WAV: áudio muito bom.** Bateria/CPU não medidos. Uma falha de MIDI às 08:24 (antes da gravação) foi com o celular recém-voltado do
+  cabo do PC para o amp: escrita −1 em 0 ms, destravar todo −1 (fd morto), último dado 7 min antes →
+  conexão velha de um amp que foi desconectado (o DETACHED provavelmente não chegou com o app em 2º plano);
+  o vigia reconectou sozinho. Não parece ser o travamento antigo (aquele não voltava reabrindo).
+
+## Validação antes de construir (em ordem; cada etapa descarta um risco)
+
+### Etapa 0 — o que o Android vê (sem código, ~5 min)
+Amp ligado no celular, `adb` pelo Wi-Fi.
+```
+adb shell cat /proc/asound/cards      # o kernel criou placa de som para o KATANA3?
+adb shell dumpsys usb                 # interfaces/endpoints que o Android vê
+adb shell dumpsys audio | grep -i usb # o Android oferece o amp como dispositivo de áudio?
+```
+- Se o Android oferecer o amp como áudio USB (improvável): gravação pela API normal (`AudioRecord`), sem NDK.
+- Senão: seguir para a etapa 1.
+
+### Etapa 1 — tomar as interfaces de áudio (Kotlin, 1 compilação)
+Função de diagnóstico no módulo `katana-usb`: listar interfaces 1/2 com todos os alt settings,
+endpoints (endereço, tipo, `maxPacketSize`, intervalo) e tentar `claimInterface` (force) em 1 e 2.
+- **Passa se:** as duas interfaces podem ser tomadas, e os endpoints `0x0D`/`0x8E` (iso) aparecem no alt 1.
+
+### Etapa 2 — prova de conceito da captura (C + libusb, a etapa decisiva)
+Função de teste `recordTest(segundos)`: libusb com o fd do app, interface 2 alt 1, transferências
+isócronas em `0x8E` (várias em voo), grava os bytes crus num arquivo do app. Sem tela.
+Puxar com `adb pull` e analisar no computador (script Python):
+- **Taxa:** 10 s → ~480 000 quadros (4 canais × float32). Faltando = pacotes perdidos.
+- **Cortes:** tocar uma nota longa; procurar buracos/descontinuidades.
+- **Comparação:** a mesma coisa gravada no Linux (`arecord -D hw:N,0 -f FLOAT_LE -c 4 -r 48000`):
+  canais 1/2 processados, 3/4 secos, mesmos níveis.
+- **Passa se:** taxa correta, nenhum corte audível ou detectável, sinal igual ao do Linux.
+
+### Etapa 3 — estabilidade (10 min)
+Gravar 10 minutos com o editor em uso (mexer em knobs, trocar canal durante a gravação).
+- MIDI e áudio juntos não podem travar um ao outro.
+- Ver se o travamento do MIDI já observado (bulk OUT devolve −1 depois de um tempo) tem relação
+  com o tempo de uso / com o áudio.
+- Medir consumo de bateria e CPU.
+- **Passa se:** 10 min sem perda de amostras e com o editor respondendo o tempo todo.
+
+## Depois da validação (construção)
+1. Módulo nativo de captura de verdade: grava WAV (24 bits ou float) em segundo plano, manda nível
+   para o medidor (evento a cada ~50 ms), início/parada sem cortes.
+2. Tocar a backing track (fone Bluetooth) e gravar junto, com compensação de atraso + calibração.
+3. Importar backing track (ver "Backing track do YouTube" abaixo); decodificar e converter para
+   48 kHz com `MediaExtractor` + `MediaCodec`.
+4. Câmera: `react-native-vision-camera` grava vídeo + microfone do celular (só como referência).
+   Alinhar com o áudio USB por correlação cruzada do áudio do microfone com o do USB.
+   Vídeo final com **Media3 Transformer** (ffmpeg-kit foi descontinuado). Manter a tela ligada.
+5. Aba Gravar (protótipo já aprovado): contagem, forma de onda, medidor, tomadas, apagar com
+   Desfazer, **"Usar este timbre"** (guarda a leitura do patch temporário com a tomada; só leitura),
+   exportar WAV/MP3/vídeo.
+
+## Backing track do YouTube (a decidir)
+Baixar do YouTube vai contra os termos de uso do YouTube, mesmo para uso pessoal; a decisão é do
+usuário. Opções:
+- **A. App pronto + "Compartilhar"** (menos trabalho): baixar com um app que usa yt-dlp (ex.: Seal,
+  NewPipe) e compartilhar o arquivo com o Katana Editor. Nosso app só precisa importar arquivos.
+- **B. yt-dlp dentro do app** (`youtubedl-android`, embute Python + yt-dlp): colar o link e baixar.
+  APK bem maior, e o yt-dlp precisa de atualização frequente (quebra quando o YouTube muda).
+- **C. Computador baixa, celular recebe:** yt-dlp no PC e envia pelo `adb push` ou pasta compartilhada.
+
+## Riscos em aberto
+- Isócrono via libusb no kernel do A55 (etapa 2 responde).
+- Travamento do MIDI após um tempo de uso (ainda sem causa; etapa 3 ajuda).
+- Bateria: o celular não carrega com o amp ligado.

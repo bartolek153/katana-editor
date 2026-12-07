@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.katanausb'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.katanausb"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  // captura de áudio (C + libusb): isócrono não existe na API USB Java
+  externalNativeBuild {
+    cmake {
+      path "CMakeLists.txt"
+      version "3.22.1"
+    }
+  }
+}

@@ -1,0 +1,596 @@
+{
+ "_info": "Tipos de efeito do Katana Gen 3 (nomes do BTS) e pedal em que provavelmente se inspiram. Referência vem do conhecimento geral, não dos arquivos do BTS. 'imagem' = arquivo esperado em assets/pedais/ (foto opcional; sem foto usa assets/icones/<mesmo nome>.svg).",
+ "secoes": {
+  "BOOSTER_TYPE": {
+   "usado_em": [
+    "booster"
+   ],
+   "tipos": [
+    {
+     "valor": 0,
+     "nome": "MID BOOST",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "booster-mid-boost.png"
+    },
+    {
+     "valor": 1,
+     "nome": "CLEAN BOOST",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "booster-clean-boost.png"
+    },
+    {
+     "valor": 2,
+     "nome": "TREBLE BOOST",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "booster-treble-boost.png"
+    },
+    {
+     "valor": 3,
+     "nome": "CRUNCH OD",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "booster-crunch-od.png"
+    },
+    {
+     "valor": 4,
+     "nome": "NATURAL OD",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "booster-natural-od.png"
+    },
+    {
+     "valor": 5,
+     "nome": "WARM OD",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "booster-warm-od.png"
+    },
+    {
+     "valor": 6,
+     "nome": "FAT DS",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "booster-fat-ds.png"
+    },
+    {
+     "valor": 7,
+     "nome": "METAL DS",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "booster-metal-ds.png"
+    },
+    {
+     "valor": 8,
+     "nome": "OCT FUZZ",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "booster-oct-fuzz.png"
+    },
+    {
+     "valor": 9,
+     "nome": "BLUES DRIVE",
+     "pedal": "BD-2 Blues Driver",
+     "marca": "BOSS",
+     "certeza": "certo",
+     "imagem": "booster-blues-drive.png"
+    },
+    {
+     "valor": 10,
+     "nome": "OVERDRIVE",
+     "pedal": "OD-1 / SD-1",
+     "marca": "BOSS",
+     "certeza": "provável",
+     "imagem": "booster-overdrive.png"
+    },
+    {
+     "valor": 11,
+     "nome": "T-SCREAM",
+     "pedal": "Tube Screamer",
+     "marca": "Ibanez",
+     "certeza": "certo",
+     "imagem": "booster-t-scream.png"
+    },
+    {
+     "valor": 12,
+     "nome": "TURBO OD",
+     "pedal": "OD-2 Turbo OverDrive",
+     "marca": "BOSS",
+     "certeza": "certo",
+     "imagem": "booster-turbo-od.png"
+    },
+    {
+     "valor": 13,
+     "nome": "DISTORTION",
+     "pedal": "DS-1 Distortion",
+     "marca": "BOSS",
+     "certeza": "certo",
+     "imagem": "booster-distortion.png"
+    },
+    {
+     "valor": 14,
+     "nome": "RAT",
+     "pedal": "RAT",
+     "marca": "ProCo",
+     "certeza": "certo",
+     "imagem": "booster-rat.png"
+    },
+    {
+     "valor": 15,
+     "nome": "GUV DS",
+     "pedal": "Guv'nor",
+     "marca": "Marshall",
+     "certeza": "certo",
+     "imagem": "booster-guv-ds.png"
+    },
+    {
+     "valor": 16,
+     "nome": "DST+",
+     "pedal": "Distortion+",
+     "marca": "MXR",
+     "certeza": "certo",
+     "imagem": "booster-dst.png"
+    },
+    {
+     "valor": 17,
+     "nome": "METAL ZONE",
+     "pedal": "MT-2 Metal Zone",
+     "marca": "BOSS",
+     "certeza": "certo",
+     "imagem": "booster-metal-zone.png"
+    },
+    {
+     "valor": 18,
+     "nome": "'60S FUZZ",
+     "pedal": "Fuzz Face (estilo)",
+     "marca": "Dallas Arbiter",
+     "certeza": "provável",
+     "imagem": "booster-60s-fuzz.png"
+    },
+    {
+     "valor": 19,
+     "nome": "MUFF FUZZ",
+     "pedal": "Big Muff",
+     "marca": "Electro-Harmonix",
+     "certeza": "certo",
+     "imagem": "booster-muff-fuzz.png"
+    },
+    {
+     "valor": 20,
+     "nome": "HM-2",
+     "pedal": "HM-2 Heavy Metal",
+     "marca": "BOSS",
+     "certeza": "certo",
+     "imagem": "booster-hm-2.png"
+    },
+    {
+     "valor": 21,
+     "nome": "METAL CORE",
+     "pedal": "ML-2 Metal Core",
+     "marca": "BOSS",
+     "certeza": "certo",
+     "imagem": "booster-metal-core.png"
+    },
+    {
+     "valor": 22,
+     "nome": "CENTA OD",
+     "pedal": "Centaur",
+     "marca": "Klon",
+     "certeza": "certo",
+     "imagem": "booster-centa-od.png"
+    }
+   ]
+  },
+  "FX_TYPE": {
+   "usado_em": [
+    "mod",
+    "fx"
+   ],
+   "tipos": [
+    {
+     "valor": 0,
+     "nome": "T.WAH",
+     "pedal": "TW-1 Touch Wah",
+     "marca": "BOSS",
+     "certeza": "provável",
+     "imagem": "fx-t-wah.png"
+    },
+    {
+     "valor": 1,
+     "nome": "AUTO WAH",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "fx-auto-wah.png"
+    },
+    {
+     "valor": 2,
+     "nome": "PEDAL WAH",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "fx-pedal-wah.png"
+    },
+    {
+     "valor": 3,
+     "nome": "COMP",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "fx-comp.png"
+    },
+    {
+     "valor": 4,
+     "nome": "LIMITER",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "fx-limiter.png"
+    },
+    {
+     "valor": 5,
+     "nome": "GRAPHIC EQ",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "fx-graphic-eq.png"
+    },
+    {
+     "valor": 6,
+     "nome": "PARAMETRIC EQ",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "fx-parametric-eq.png"
+    },
+    {
+     "valor": 7,
+     "nome": "GUITAR SIM",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "fx-guitar-sim.png"
+    },
+    {
+     "valor": 8,
+     "nome": "SLOW GEAR",
+     "pedal": "SG-1 Slow Gear",
+     "marca": "BOSS",
+     "certeza": "certo",
+     "imagem": "fx-slow-gear.png"
+    },
+    {
+     "valor": 9,
+     "nome": "WAVE SYNTH",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "fx-wave-synth.png"
+    },
+    {
+     "valor": 10,
+     "nome": "OCTAVE",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "fx-octave.png"
+    },
+    {
+     "valor": 11,
+     "nome": "PITCH SHIFTER",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "fx-pitch-shifter.png"
+    },
+    {
+     "valor": 12,
+     "nome": "HARMONIST",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "fx-harmonist.png"
+    },
+    {
+     "valor": 13,
+     "nome": "AC.PROCESSOR",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "fx-ac-processor.png"
+    },
+    {
+     "valor": 14,
+     "nome": "PHASER",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "fx-phaser.png"
+    },
+    {
+     "valor": 15,
+     "nome": "FLANGER",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "fx-flanger.png"
+    },
+    {
+     "valor": 16,
+     "nome": "TREMOLO",
+     "pedal": "TR-2 Tremolo",
+     "marca": "BOSS",
+     "certeza": "provável",
+     "imagem": "fx-tremolo.png"
+    },
+    {
+     "valor": 17,
+     "nome": "ROTARY",
+     "pedal": "RT-20 Rotary Ensemble",
+     "marca": "BOSS",
+     "certeza": "provável",
+     "imagem": "fx-rotary.png"
+    },
+    {
+     "valor": 18,
+     "nome": "UNI-V",
+     "pedal": "Uni-Vibe",
+     "marca": "Shin-ei",
+     "certeza": "certo",
+     "imagem": "fx-uni-v.png"
+    },
+    {
+     "valor": 19,
+     "nome": "SLICER",
+     "pedal": "SL-20 Slicer",
+     "marca": "BOSS",
+     "certeza": "provável",
+     "imagem": "fx-slicer.png"
+    },
+    {
+     "valor": 20,
+     "nome": "VIBRATO",
+     "pedal": "VB-2 Vibrato",
+     "marca": "BOSS",
+     "certeza": "provável",
+     "imagem": "fx-vibrato.png"
+    },
+    {
+     "valor": 21,
+     "nome": "RING MOD",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "fx-ring-mod.png"
+    },
+    {
+     "valor": 22,
+     "nome": "HUMANIZER",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "fx-humanizer.png"
+    },
+    {
+     "valor": 23,
+     "nome": "CHORUS",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "fx-chorus.png"
+    },
+    {
+     "valor": 24,
+     "nome": "AC.GUITAR SIM",
+     "pedal": "AC-2 Acoustic Simulator",
+     "marca": "BOSS",
+     "certeza": "provável",
+     "imagem": "fx-ac-guitar-sim.png"
+    },
+    {
+     "valor": 25,
+     "nome": "PHASER 90E",
+     "pedal": "Phase 90",
+     "marca": "MXR",
+     "certeza": "certo",
+     "imagem": "fx-phaser-90e.png"
+    },
+    {
+     "valor": 26,
+     "nome": "FLANGER 117E",
+     "pedal": "M117 Flanger",
+     "marca": "MXR",
+     "certeza": "certo",
+     "imagem": "fx-flanger-117e.png"
+    },
+    {
+     "valor": 27,
+     "nome": "WAH 95E",
+     "pedal": "Cry Baby 95Q",
+     "marca": "Dunlop",
+     "certeza": "provável",
+     "imagem": "fx-wah-95e.png"
+    },
+    {
+     "valor": 28,
+     "nome": "DC-30",
+     "pedal": "DC-30 Chorus Echo",
+     "marca": "Roland",
+     "certeza": "certo",
+     "imagem": "fx-dc-30.png"
+    },
+    {
+     "valor": 29,
+     "nome": "HEAVY OCTAVE",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "fx-heavy-octave.png"
+    },
+    {
+     "valor": 30,
+     "nome": "PEDAL BEND",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "fx-pedal-bend.png"
+    }
+   ]
+  },
+  "DELAY_TYPE": {
+   "usado_em": [
+    "delay"
+   ],
+   "tipos": [
+    {
+     "valor": 0,
+     "nome": "DIGITAL",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "delay-digital.png"
+    },
+    {
+     "valor": 1,
+     "nome": "PAN",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "delay-pan.png"
+    },
+    {
+     "valor": 2,
+     "nome": "STEREO",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "delay-stereo.png"
+    },
+    {
+     "valor": 3,
+     "nome": "ANALOG",
+     "pedal": "DM-2 Delay",
+     "marca": "BOSS",
+     "certeza": "provável",
+     "imagem": "delay-analog.png"
+    },
+    {
+     "valor": 4,
+     "nome": "TAPE ECHO",
+     "pedal": "RE-201 Space Echo",
+     "marca": "Roland",
+     "certeza": "certo",
+     "imagem": "delay-tape-echo.png"
+    },
+    {
+     "valor": 5,
+     "nome": "REVERSE",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "delay-reverse.png"
+    },
+    {
+     "valor": 6,
+     "nome": "MODULATE",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "delay-modulate.png"
+    },
+    {
+     "valor": 7,
+     "nome": "SDE-3000",
+     "pedal": "SDE-3000",
+     "marca": "Roland",
+     "certeza": "certo",
+     "imagem": "delay-sde-3000.png"
+    }
+   ]
+  },
+  "REVERB_TYPE": {
+   "usado_em": [
+    "reverb"
+   ],
+   "tipos": [
+    {
+     "valor": 0,
+     "nome": "PLATE",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "reverb-plate.png"
+    },
+    {
+     "valor": 1,
+     "nome": "ROOM",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "reverb-room.png"
+    },
+    {
+     "valor": 2,
+     "nome": "HALL",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "reverb-hall.png"
+    },
+    {
+     "valor": 3,
+     "nome": "SPRING",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "reverb-spring.png"
+    },
+    {
+     "valor": 4,
+     "nome": "MODULATE",
+     "pedal": null,
+     "marca": "BOSS (genérico)",
+     "certeza": null,
+     "imagem": "reverb-modulate.png"
+    }
+   ]
+  }
+ },
+ "subtipos_comp_limiter": [
+  {
+   "nome": "ORANGE",
+   "pedal": "Orange Squeezer",
+   "marca": "Dan Armstrong",
+   "certeza": "certo"
+  },
+  {
+   "nome": "D-COMP",
+   "pedal": "Dyna Comp",
+   "marca": "MXR",
+   "certeza": "certo"
+  },
+  {
+   "nome": "RACK 160D",
+   "pedal": "dbx 160",
+   "marca": "dbx",
+   "certeza": "certo"
+  },
+  {
+   "nome": "VTG RACK U",
+   "pedal": "1176",
+   "marca": "Urei",
+   "certeza": "certo"
+  }
+ ]
+}
