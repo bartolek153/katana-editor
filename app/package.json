@@ -29,7 +29,8 @@
     "web": "expo start --web",
     "test": "tsx --test src/**/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "test:native": "sh modules/katana-usb/android/src/main/cpp/test/run.sh"
+    "test:native": "sh modules/katana-usb/android/src/main/cpp/test/run.sh",
+    "test:tuner": "make -C native/tuner test"
   },
   "private": true
 }

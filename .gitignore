@@ -32,3 +32,6 @@ app/modules/katana-usb/android/.gradle/
 # katana_map.json
 # katana_ui.json
 # app/src/data/ui.json
+
+# Testes do afinador no host
+app/native/tuner/build/

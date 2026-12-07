@@ -308,6 +308,28 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   (50 ms, com CPU/bateria) / `onAudioStatus`. Aba provisória `StudioTestTab.tsx` (+ `src/audio/`).
   Detalhes e roteiro de teste em `PLANO_GRAVACAO.md`.
 
+## Afinador (07/12, branch `feature/afinador`; ainda não ligado à captura nem às abas)
+- **Motor em C** `app/native/tuner/` (`tuner.h`/`tuner.c`, C99, sem alocação, `tuner_t` ≈ 74 KB): roda na thread
+  da captura USB, só o resultado vai ao JS (~31 eventos/s). Usa o **canal 3** (seco): `tuner_push(&t, buf + 2,
+  quadros, 4)` → se > 0, `tuner_result(&t, &r)` (`active`, `hz`, `midi`, `cents`, `confidence`, `level_db`,
+  `string_index`/`string_cents`). `tuner_set_reference` (A4 430–450), `tuner_set_tuning` (cordas em MIDI; 0 = cromático).
+  `CMakeLists.txt` = lib estática `katana_tuner` para o NDK (o merge decide onde ligar; não está no `katana-usb`).
+- Algoritmo: DC + passa-baixa 2 kHz → YIN em 12 kHz (quadro 60 ms, 50–1400 Hz) → refinamento em 48 kHz com
+  passa-baixa em 1,25×f0 (sem ele a inarmonicidade da corda grave puxa ~7 cents para cima) → gate −65 dBFS
+  com histerese (ruído do canal seco ~−90; notas −35 a −50) → confirmação em 2 análises, suavização adaptativa
+  em cents, nota com histerese. Detalhes no topo de `tuner.c`.
+- Testes: `make -C app/native/tuner test` (= `npm run test:tuner`): 90 notas sintéticas (cordas soltas ±45 c,
+  casas 0–12 da 1ª e 6ª, Drop D/C, B1, A1, A4 430–450, fundamental fraca, inarmônica, zumbido 60 Hz): erro máx
+  0,77 cent em regime, nenhum erro de oitava, ±3 c em ~113 ms (pior 220), ±1 c em ~230 ms; silêncio/ruído nunca ativa.
+- `build/tuner_wav arquivo.wav|.raw [-v]` roda sobre gravações (segmentos de nota). Nas gravações reais: nota
+  solta sustentada lê estável (A2 +4,8 c, tremor 0,2 c); **power chord lê a periodicidade comum, uma oitava abaixo
+  da tônica** (A5 → A1, D5 → D2) e acorde de cordas soltas lê E2 oscilando — esperado num afinador monofônico.
+  600 s de áudio em ~1 s de CPU no PC.
+- JS: `src/tuner/notes.ts` (notas, afinações, corda mais próxima, `fromNative`), `src/ui/Tuner.tsx` (props
+  `{hz, note, cents, confidence, active, tuning?, a4?}`), `src/screens/TunerDemo.tsx` (leituras simuladas).
+  Ao escolher uma afinação, recriar o motor com `fmin` = `tuningFmin()` (4 semitons abaixo da corda mais grave):
+  no trecho de power chord (A5) a leitura passa de A1 para A2 (`tuner_wav --fmin 65.4`).
+
 ## Regras
 - Só enviar escritas (DT1) ao amp depois de confirmar endereço; preferir leituras (RQ1) na exploração.
   O mapa oficial do BTS (`katana_map.json`) conta como confirmação; `katana.py write` bloqueia o resto.
