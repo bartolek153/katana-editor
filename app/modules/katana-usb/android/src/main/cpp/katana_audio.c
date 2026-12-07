@@ -176,7 +176,7 @@ static void teardown(void) {
   if (g_ctx && g_inflight == 0) libusb_exit(g_ctx);
   g_ctx = NULL;
   g_inflight = 0;
-  ac_engine_last_result(&g_e, &g_saved);
+  if (g_e.resultSeq) ac_engine_last_result(&g_e, &g_saved); /* senão mantém a de uma captura anterior */
   g_seqBase += g_e.resultSeq;
   ac_engine_free(&g_e);
 }

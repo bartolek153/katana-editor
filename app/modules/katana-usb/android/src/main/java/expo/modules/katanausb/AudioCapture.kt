@@ -313,8 +313,8 @@ class AudioCapture(
       "cpuWriter" to (wr - winWr) / dt * 100,
       "rate" to (frames - winFrames) / dt * 1000,
       "battery" to bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 },
-      // µA (negativo = descarregando, na maioria dos aparelhos)
-      "batteryCurrentMa" to cur.takeIf { it != Int.MIN_VALUE && it != 0 }?.let { it / 1000.0 },
+      // o padrão é µA (negativo = descarregando, na maioria dos aparelhos); alguns aparelhos já mandam mA
+      "batteryCurrentMa" to cur.takeIf { it != Int.MIN_VALUE && it != 0 }?.let { if (kotlin.math.abs(it) < 20000) it.toDouble() else it / 1000.0 },
     )
     winT = t; winCpu = cpu; winUsb = usb; winWr = wr; winFrames = frames
   }

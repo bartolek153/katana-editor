@@ -49,7 +49,7 @@ class KatanaUsbModule : Module() {
   private val openLock = Any() // open/close nunca ao mesmo tempo
   @Volatile private var lastRx = 0L // quando chegou o último dado do amp (elapsedRealtime)
   private var device: UsbDevice? = null
-  private val audio = AudioCapture({ context }, { appContext.currentActivity }, { name, body -> sendEvent(name, body) })
+  private val audio = AudioCapture({ context }, { appContext.currentActivity }, { name, body -> runCatching { sendEvent(name, body) } })
 
   private val context: Context
     get() = appContext.reactContext ?: throw CodedException("NO_CONTEXT", "Contexto do Android indisponível", null)
