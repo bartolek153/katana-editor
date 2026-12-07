@@ -5,6 +5,9 @@ export const ADDR = {
   currentPatch: [0x00, 0x00, 0x00, 0x00] as Addr, // 2 bytes: 00 nn
   editorMode: [0x7f, 0x00, 0x00, 0x01] as Addr, // DT1 01 = liga (amp passa a notificar o painel)
   patchSelect: [0x7f, 0x00, 0x01, 0x00] as Addr, // DT1 00 nn = troca de patch
+  patchWrite: [0x7f, 0x00, 0x01, 0x04] as Addr, // DT1 00 nn = grava o patch temporário no patch nn (CMDID_PATCH_WRITE)
+  previewMute: [0x7f, 0x01, 0x01, 0x09] as Addr, // DT1 01 = muta durante a gravação (CMDID_PREVIEW_MUTE)
+  exportCmd: [0x7f, 0x01, 0x01, 0x0a] as Addr, // DT1 40 nn = conclui a gravação do patch nn e desmuta (CMDID_EXPORT)
   tempName: [0x20, 0x00, 0x00, 0x00] as Addr, // 16 ASCII do patch temporário
   chain: [0x20, 0x00, 0x02, 0x00] as Addr, // 0..8
   colors: [0x20, 0x00, 0x04, 0x00] as Addr, // 5 bytes: BOOSTER MOD FX DELAY REVERB (0 verde 1 vermelho 2 amarelo)
@@ -27,6 +30,28 @@ export const CHANNELS = [
   { patch: 5, label: 'B: CH1' },
   { patch: 6, label: 'B: CH2' },
 ] as const;
+
+/**
+ * Interruptor geral do "Salvar no canal" (PATCH_WRITE). Se der problema no amp, mude para false:
+ * os botões de gravar passam a só mostrar um aviso.
+ */
+export const PATCH_WRITE_ENABLED = true;
+
+/**
+ * Canais em que o app grava: os 4 visíveis. O BTS também deixa gravar no PANEL (patch 0, ele aparece na
+ * lista do diálogo WRITE), mas o PANEL segue os knobs físicos; o app fica de fora até testar no amp.
+ */
+export const WRITABLE_PATCHES: readonly number[] = CHANNELS.filter((c) => c.patch !== 0).map((c) => c.patch);
+
+export function channelLabel(patch: number): string {
+  return CHANNELS.find((c) => c.patch === patch)?.label ?? `PATCH ${patch}`;
+}
+
+/** Nome como o BTS manda (sendPatchName): só ASCII 20..7E, 16 caracteres, completado com espaços. */
+export function nameToBytes(name: string): number[] {
+  const ascii = [...name].filter((ch) => ch >= ' ' && ch <= '~').join('').slice(0, NAME_LEN).padEnd(NAME_LEN, ' ');
+  return [...ascii].map((ch) => ch.charCodeAt(0));
+}
 
 export const AMP_TYPES = ['ACOUSTIC', 'CLEAN', 'PUSHED', 'CRUNCH', 'LEAD', 'BROWN'];
 /** offsets dentro de ADDR.amp */

@@ -39,6 +39,8 @@ export class AmpClient {
   private pending: Pending | null = null;
   private identity: ((m: number[]) => void) | null = null;
   private listeners = new Set<Notify>();
+  /** Esperando um DT1 do amp num endereço (resposta de comando, ex. PATCH_WRITE). */
+  private waiters: { addr: number; resolve: (d: number[]) => void }[] = [];
   private off: () => void;
   /** Próximo envio permitido (ms): o amp é espaçado como o BTS faz, ver send(). */
   private nextAt = 0;
@@ -68,8 +70,11 @@ export class AmpClient {
     }
     const d = decode(m);
     if (!d || d.cmd !== CMD_DT1) return;
+    const a = nibble(d.addr);
+    const w = this.waiters.findIndex((x) => x.addr === a);
+    if (w >= 0) this.waiters.splice(w, 1)[0].resolve(d.data);
     const p = this.pending;
-    if (p && nibble(d.addr) === p.start + p.out.length) {
+    if (p && a === p.start + p.out.length) {
       p.out.push(...d.data);
       if (p.out.length >= p.size) {
         clearTimeout(p.timer);
@@ -150,6 +155,41 @@ export class AmpClient {
   /** DT1. Entra na mesma fila das leituras, para não cruzar com uma resposta pendente. */
   write(addr: Addr, data: readonly number[], timeoutMs = 1500): Promise<void> {
     const job = () => withTimeout(this.send(dt1(addr, data)), timeoutMs, 'escrita no amp');
+    const r = this.queue.then(job, job);
+    this.queue = r.catch(() => undefined);
+    return r;
+  }
+
+  /**
+   * DT1 de comando e espera o amp responder com um DT1 no mesmo endereço (como o util.waitForDT1Reply
+   * do BTS, usado no PATCH_WRITE e no CMDID_EXPORT). Devolve os dados da resposta. A resposta também
+   * vai para quem escuta as notificações.
+   */
+  writeAndWait(addr: Addr, data: readonly number[], timeoutMs: number): Promise<number[]> {
+    const job = () =>
+      new Promise<number[]>((resolve, reject) => {
+        const waiter = {
+          addr: nibble(addr),
+          resolve: (d: number[]) => {
+            clearTimeout(timer);
+            resolve(d);
+          },
+        };
+        const drop = () => {
+          const i = this.waiters.indexOf(waiter);
+          if (i >= 0) this.waiters.splice(i, 1);
+        };
+        const timer = setTimeout(() => {
+          drop();
+          reject(new Error('o amp não respondeu ao comando ' + addr.map((x) => x.toString(16).padStart(2, '0')).join(' ')));
+        }, timeoutMs);
+        this.waiters.push(waiter);
+        withTimeout(this.send(dt1(addr, data)), 1500, 'escrita no amp').catch((e) => {
+          clearTimeout(timer);
+          drop();
+          reject(e);
+        });
+      });
     const r = this.queue.then(job, job);
     this.queue = r.catch(() => undefined);
     return r;
