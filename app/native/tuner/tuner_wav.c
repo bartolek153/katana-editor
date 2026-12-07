@@ -3,7 +3,7 @@
  *
  *   make -C app/native/tuner tuner_wav
  *   app/native/tuner/build/tuner_wav arquivo.wav|arquivo.raw [--canal N] [--a4 440] [--gate -65]
- *                                     [--de S] [--ate S] [-v]
+ *                                     [--fmin 50] [--de S] [--ate S] [-v]
  *
  * WAV: PCM 16 bits ou float 32 bits, qualquer número de canais (padrão: canal 1; 4 canais → canal 3).
  * .raw: captura crua do app (float32 × 4 canais intercalados, 48 kHz; padrão canal 3 = guitarra seca).
@@ -134,19 +134,20 @@ static void flush(seg_t *g, float hop_s) {
 int main(int argc, char **argv) {
     const char *path = NULL;
     int canal = 0, verbose = 0;
-    float a4 = 440.0f, gate = -65.0f;
+    float a4 = 440.0f, gate = -65.0f, fmin = 0.0f;
     double de = 0.0, ate = 1e12;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--canal") && i + 1 < argc) canal = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--a4") && i + 1 < argc) a4 = (float)atof(argv[++i]);
         else if (!strcmp(argv[i], "--gate") && i + 1 < argc) gate = (float)atof(argv[++i]);
+        else if (!strcmp(argv[i], "--fmin") && i + 1 < argc) fmin = (float)atof(argv[++i]);
         else if (!strcmp(argv[i], "--de") && i + 1 < argc) de = atof(argv[++i]);
         else if (!strcmp(argv[i], "--ate") && i + 1 < argc) ate = atof(argv[++i]);
         else if (!strcmp(argv[i], "-v")) verbose = 1;
         else path = argv[i];
     }
     if (!path) {
-        fprintf(stderr, "uso: tuner_wav arquivo.wav|.raw [--canal N] [--a4 440] [--gate -65] [--de S] [--ate S] [-v]\n");
+        fprintf(stderr, "uso: tuner_wav arquivo.wav|.raw [--canal N] [--a4 440] [--gate -65] [--fmin 50] [--de S] [--ate S] [-v]\n");
         return 2;
     }
     src_t s = {0};
@@ -178,11 +179,12 @@ int main(int argc, char **argv) {
     cfg.sample_rate = s.rate;
     cfg.a4 = a4;
     cfg.gate_db = gate;
+    if (fmin > 0.0f) cfg.fmin = fmin;
     if (tuner_init(&t, &cfg)) {
         fprintf(stderr, "configuração inválida\n");
         return 1;
     }
-    printf("%s: %d canais, %.0f Hz, canal %d, A4 = %.1f, gate %.0f dBFS\n", path, s.channels, s.rate, canal, a4, gate);
+    printf("%s: %d canais, %.0f Hz, canal %d, A4 = %.1f, gate %.0f dBFS, fmin %.1f Hz\n", path, s.channels, s.rate, canal, a4, gate, cfg.fmin);
     static float buf[4096 * 8];
     static seg_t g;
     long pos = 0;

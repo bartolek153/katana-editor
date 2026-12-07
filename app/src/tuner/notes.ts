@@ -97,10 +97,14 @@ export function tuningById(id: string): Tuning {
   return TUNINGS.find((t) => t.id === id) ?? CHROMATIC;
 }
 
-/** Frequência mais baixa que o motor deve procurar nesta afinação (fmin do tuner_config_t). */
+/**
+ * Frequência mais baixa que o motor deve procurar nesta afinação (fmin do tuner_config_t; trocar de
+ * afinação = tuner_init de novo): 4 semitons abaixo da corda mais grave. Sem isso, um power chord
+ * (tônica + quinta) lê a periodicidade comum uma oitava abaixo da tônica (A5 → A1).
+ */
 export function tuningFmin(t: Tuning, a4 = A4_DEFAULT): number {
   if (!t.strings.length) return 50;
-  return Math.min(50, midiToHz(Math.min(...t.strings) - 4, a4));
+  return Math.max(40, midiToHz(Math.min(...t.strings) - 4, a4));
 }
 
 /**

@@ -269,7 +269,7 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   passa-baixa em 1,25×f0 (sem ele a inarmonicidade da corda grave puxa ~7 cents para cima) → gate −65 dBFS
   com histerese (ruído do canal seco ~−90; notas −35 a −50) → confirmação em 2 análises, suavização adaptativa
   em cents, nota com histerese. Detalhes no topo de `tuner.c`.
-- Testes: `make -C app/native/tuner test` (= `npm run test:tuner`): 84 notas sintéticas (cordas soltas ±45 c,
+- Testes: `make -C app/native/tuner test` (= `npm run test:tuner`): 90 notas sintéticas (cordas soltas ±45 c,
   casas 0–12 da 1ª e 6ª, Drop D/C, B1, A1, A4 430–450, fundamental fraca, inarmônica, zumbido 60 Hz): erro máx
   0,77 cent em regime, nenhum erro de oitava, ±3 c em ~113 ms (pior 220), ±1 c em ~230 ms; silêncio/ruído nunca ativa.
 - `build/tuner_wav arquivo.wav|.raw [-v]` roda sobre gravações (segmentos de nota). Nas gravações reais: nota
@@ -278,7 +278,8 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   600 s de áudio em ~1 s de CPU no PC.
 - JS: `src/tuner/notes.ts` (notas, afinações, corda mais próxima, `fromNative`), `src/ui/Tuner.tsx` (props
   `{hz, note, cents, confidence, active, tuning?, a4?}`), `src/screens/TunerDemo.tsx` (leituras simuladas).
-  Na afinação escolhida, passar `fmin` = `tuningFmin()` ao motor ajuda a evitar leituras abaixo da corda mais grave.
+  Ao escolher uma afinação, recriar o motor com `fmin` = `tuningFmin()` (4 semitons abaixo da corda mais grave):
+  no trecho de power chord (A5) a leitura passa de A1 para A2 (`tuner_wav --fmin 65.4`).
 
 ## Regras
 - Só enviar escritas (DT1) ao amp depois de confirmar endereço; preferir leituras (RQ1) na exploração.

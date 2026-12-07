@@ -96,10 +96,13 @@ static stats_t run(const float *x, long n, double m_true, int expect_midi, doubl
     return s;
 }
 
+static float cfg_fmin = 0.0f; /* 0 = padrão do motor (50 Hz) */
+
 static void init_default(float a4) {
     tuner_config_t c;
     tuner_default_config(&c);
     c.a4 = a4;
+    if (cfg_fmin > 0.0f) c.fmin = cfg_fmin;
     if (tuner_init(&T, &c) != 0) {
         printf("tuner_init falhou\n");
         exit(1);
@@ -170,6 +173,18 @@ static void test_open_strings(void) {
             expect_good(lb, &sy, 440.0f, 1234u + i * 7 + d, 1.0);
         }
     }
+}
+
+/* Afinação padrão escolhida: o app recria o motor com fmin = 4 semitons abaixo do E2 (C2). */
+static void test_fmin_standard(void) {
+    printf("Afinação padrão com fmin = C2 (65,4 Hz):\n");
+    cfg_fmin = 65.41f;
+    for (int i = 0; i < 6; i++) {
+        synth_t sy;
+        synth_default(&sy, tuner_midi_to_hz(STD_MIDI[i] - 0.17f, 440.0f));
+        expect_good(STD_NAMES[i], &sy, 440.0f, 700u + i, 1.0);
+    }
+    cfg_fmin = 0.0f;
 }
 
 static void test_low_tunings(void) {
@@ -450,6 +465,7 @@ int main(int argc, char **argv) {
     }
     printf("tuner_t ocupa %zu bytes\n", sizeof(tuner_t));
     test_open_strings();
+    test_fmin_standard();
     test_low_tunings();
     test_frets();
     test_reference();

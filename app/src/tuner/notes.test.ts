@@ -73,8 +73,10 @@ test('lista de afinações: 6 cordas, da grave para a aguda, cromático primeiro
   assert.deepEqual(tuningById('drop-c').strings.map(noteName), ['C2', 'G2', 'C3', 'F3', 'A3', 'D4']);
   assert.deepEqual(tuningById('eb').strings.map(noteName), ['D#2', 'G#2', 'C#3', 'F#3', 'A#3', 'D#4']);
   assert.equal(tuningById('nao-existe').id, 'chromatic');
-  // Drop C precisa procurar abaixo de 65 Hz; o padrão do motor (50 Hz) já cobre
-  assert.ok(tuningFmin(tuningById('drop-c')) <= 50);
+  // procura até 4 semitons abaixo da corda mais grave (padrão: C2; Drop C: G#1); cromático = 50 Hz
+  close(tuningFmin(tuningById('standard')), midiToHz(36), 1e-9);
+  close(tuningFmin(tuningById('drop-c')), midiToHz(32), 1e-9);
+  assert.equal(tuningFmin(CHROMATIC), 50);
 });
 
 test('leitura nativa e estado da agulha', () => {
