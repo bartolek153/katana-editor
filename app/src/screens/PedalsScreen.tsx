@@ -6,6 +6,8 @@ import { dropIn, dropOut, enterItem, fadeIn, reorder, sheetIn, sheetOut, tabIn }
 import { EqTab } from './EqTab';
 import { PresetsTab } from './PresetsTab';
 import { StudioTestTab } from './StudioTestTab';
+import { SettingsButton } from './SettingsScreen';
+import { usePref } from '../prefs/store';
 import { usePresets } from '../amp/presetStore';
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -37,7 +39,7 @@ export function PedalsScreen({ k }: { k: Katana }) {
   const [chanOpen, setChanOpen] = useState(false);
   const [savePick, setSavePick] = useState(false); // PANEL: escolher em que canal gravar
   const [saving, setSaving] = useState(false);
-  const [realNames, setRealNames] = useState(false);
+  const [realNames, setRealNames] = usePref('realNames'); // preferência guardada (Configurações)
   const [tab, setTab] = useState<Tab>('pedais');
   const [tabDir, setTabDir] = useState(1);
   const presets = usePresets();
@@ -187,6 +189,7 @@ function TopBar({ k, tab, goTab, chanOpen, setChanOpen, onSave, saving }: { k: K
           </Pressable>
         ))}
       </View>
+      <SettingsButton k={k} />
       <View style={{ flex: 1 }} />
       <View style={styles.conn}>
         <View style={[styles.connDot, { backgroundColor: k.link === 'reconnecting' ? C.warn : k.kind === 'usb' ? C.ok : C.warn }]} />

@@ -344,6 +344,6 @@ export function useKatana(makeTransport: () => Transport) {
     };
   }, [write, reload, update, settleWrites, readNames]);
 
-  return { status, error, panel, names, dirty, rev, link, kind: ampRef.current?.kind, actions };
+  return { status, error, panel, names, dirty, rev, link, kind: ampRef.current?.kind, actions, ampRef };
 }
 

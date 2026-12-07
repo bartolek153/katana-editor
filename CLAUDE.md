@@ -98,7 +98,18 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
 - **Descartar edições**: o BTS não tem comando (só `PATCH_TEMP_CLEAR 7F 01 00 03` comentado em
   `address_const.js:29`); clicar no patch atual manda PATCH_SELECT de novo. O app faz o mesmo (Reverter).
 - Valores com `display_offset`: valor guardado = valor mostrado + ofs (ex. BOOSTER_BOTTOM −50..50, ofs 50).
-- `10 00 xx 00` (`00`–`28`): provavelmente configurações de sistema. `30 00 02 0n`: espelho das posições dos knobs de efeito.
+- **SYSTEM `10 00 xx 00`** (configurações globais, fora do patch; mapa do BTS, `gen_system.py` → `app/src/data/system.json`):
+  `00` STEREO EXPAND (o BTS não mostra), `02` USB (`00` TO EFFECT LEVEL −20..20 dB ofs 20, `01` EFFECT OUT, `02` MIX,
+  `04` DRY OUT 0–100 = 0–200%, `03` LOOP BACK), `04` GLOBAL EQ (`00` SW, `01` memória 0–2 verde/vermelho/amarelo),
+  memória n=1–3: `06/08/0A` POSITION (INPUT/OUTPUT/LINE OUT/SP OUT) + TYPE (PEQ/GE-10), PEQ `0C/0E/10` (11), GE-10
+  `12/14/16` (11, ±24 = ±12 dB), `18` LINE OUT (`00` CUSTOM M1/M2, `01` AIR FEEL 0 REC/1 LIVE/2 BLEND, `02` SW 0 AIR FEEL/1
+  CUSTOM), `1A/1C` CUSTOM M1/M2 (MIC TYPE, DISTANCE 0–20 cm, POSITION 0–10 cm, AMBIENCE PRE/LEVEL), `1E` POWER AMP IN
+  (HPF TYPE, FREQ 1–100 Hz ofs −1, LEVEL), `20` POWER CONTROL (só Artist), `22` GA-FC (não no 50 Gen 3), `24` MIDI RX CH,
+  `26` RX CC (19; lista CC#1–31, 64–95), `28` RX PC (9; PANEL + A/B CH1–4). DT1 direto, sem comando de gravar (o BTS também
+  não tem). `00 00 00 00` = SETUP (só o número do patch). **Nada disso foi testado no amp ainda.**
+- Identity: byte 10 da resposta = código do modelo (BTS, `model_info.js`): `05` KATANA-50 (50 Gen 3: sem GA-FC, sem POWER
+  CONTROL, 2 canais por banco), `06` 100, `07` 100/212, `08` HEAD, `09` Artist, `0A` 50 EX, `0B` Artist HEAD.
+- `30 00 02 0n`: espelho das posições dos knobs de efeito. `30 00 00 00` INPUT_MODE (2/3 = POWER AMP IN em uso, pelo BTS).
 
 ### Áudio USB (06/12, `lsusb -v` + `arecord`)
 - Interfaces 1 (playback, iso OUT `0x0D`) e 2 (captura, iso IN `0x8E`), alt 1, **classe FF** (não é USB Audio
@@ -226,6 +237,14 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   - Ícone do app: `assets/icones/logo.jpg` (kanji 刀 branco, do usuário) → `gen_app_icon.py` gera
     `app/assets/icon.png` e o ícone adaptativo (kanji a 48% no adaptativo e 64% no icon.png — `FG_SCALE`/`ICON_SCALE`; fundo `#141518`). Ícones só
     entram no APK depois de `npx expo prebuild -p android` + nova compilação.
+  - **Configurações** (07/12, `src/screens/SettingsScreen.tsx`, engrenagem no topo → modal; ainda não testada no celular):
+    navegação lateral: LINE OUT, GLOBAL EQ, USB, POWER AMP IN, MIDI (como a janela SYSTEM do BTS, mesmos rótulos/listas;
+    só o que o 50 Gen 3 mostra), Preferências, Sobre (versão do app + identity). `src/amp/systemModel.ts` (endereço por
+    memória, `when` = controle condicional), `src/amp/system.ts` (`useSystem`: lê os 18 blocos ao abrir, segue notificações
+    `10 00 ..`, escreve na hora, knobs 1/40 ms via `throttle.ts`; não marca o patch como alterado). Mock responde SYSTEM.
+    Preferências em `prefs.json` (`src/prefs/`): reduzir movimento (sistema/reduzir/normal → `MotionPrefs` em `motion.ts`,
+    `ReducedMotionConfig` do Reanimated) e "Nome do Katana / Pedal real" (antes era estado local). `gen_system.py` gera os
+    dados; rodar de novo se o BTS mudar.
   - `gen_app_data.py` (raiz) gera `app/src/data/` (ui.json, effects.json, icons.ts). Rodar de novo se
     `katana_ui.json`, `pedais.json` ou os ícones mudarem.
 - **App Android em React Native** (decidido 06/12). USB: o Android não vê o amp como MIDI (classe FF) →
