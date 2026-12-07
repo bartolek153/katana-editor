@@ -308,7 +308,7 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   (50 ms, com CPU/bateria) / `onAudioStatus`. Aba provisória `StudioTestTab.tsx` (+ `src/audio/`).
   Detalhes e roteiro de teste em `PLANO_GRAVACAO.md`.
 
-## Afinador (07/12; ligado à captura e à aba Studio → Afinador, falta testar no amp)
+## Afinador (07/12; ligado à captura e à aba Studio → Afinador; **testado no amp com a guitarra: OK**)
 - **Ligação (07/12):** `audio_core` ganhou uma derivação `tap` (thread de escrita, quadros já saneados);
   `katana_audio.c` liga `tuner_tap` → `tuner_push(x + 2, n, 4)`; JNI `nativeTunerConfig`/`nativeTunerRead`;
   Kotlin emite `onTuner` (~20/s, no laço do medidor) e `setTuner(on, a4, cordas, fmin)`. CMake do
