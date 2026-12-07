@@ -6,8 +6,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { AmpClient } from './client';
 import { PatchDump, Progress, readPatch, writeTemp } from './patch';
+import { SaveResult, savePatch } from './save';
 import { FxKey } from './effects';
-import { ADDR, AMP, CHANNELS, NAME_LEN, ampAddr, colorAddr, nameFromBytes, patchNameAddr, swAddr } from '../protocol/katana';
+import {
+  ADDR, AMP, CHANNELS, NAME_LEN, PATCH_WRITE_ENABLED, WRITABLE_PATCHES, ampAddr, channelLabel, colorAddr, nameFromBytes,
+  patchNameAddr, swAddr,
+} from '../protocol/katana';
 import { Control, controlAddr, encode, section } from '../protocol/params';
 import { Addr, nibble } from '../protocol/sysex';
 import { Transport } from '../transport/types';
@@ -36,10 +40,12 @@ export function useKatana(makeTransport: () => Transport) {
   const [session, setSession] = useState(0); // muda para reconectar
   const retries = useRef(0);
   const checking = useRef(false);
+  /** Gravando/carregando um patch inteiro: o vigia não pergunta nada (a fila está ocupada de propósito). */
+  const busy = useRef(false);
   const panelRef = useRef<PanelState | null>(null);
   panelRef.current = panel;
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const writeTimers = useRef(new Map<number, { t: ReturnType<typeof setTimeout>; data: number[] }>());
+  const writeTimers = useRef(new Map<number, { t: ReturnType<typeof setTimeout>; addr: Addr; data: number[] }>());
   const lastWrite = useRef(new Map<number, number>());
 
   const reload = useCallback(async () => {
@@ -63,7 +69,7 @@ export function useKatana(makeTransport: () => Transport) {
   const check = useCallback(
     async (force: boolean) => {
       const amp = ampRef.current;
-      if (!amp || checking.current) return;
+      if (!amp || checking.current || busy.current) return;
       if (!force && Date.now() - amp.lastRx < QUIET_MS) return;
       checking.current = true;
       try {
@@ -179,8 +185,27 @@ export function useKatana(makeTransport: () => Transport) {
       lastWrite.current.set(key, Date.now());
       sendWrite(amp, addr, data);
     }, wait);
-    writeTimers.current.set(key, { t, data });
+    writeTimers.current.set(key, { t, addr, data });
   }, [sendWrite]);
+
+  /** Escritas de knob ainda esperando o limite de taxa: manda já (flush) ou descarta. */
+  const settleWrites = useCallback((send: boolean) => {
+    const amp = ampRef.current;
+    for (const [key, pend] of writeTimers.current) {
+      clearTimeout(pend.t);
+      if (send && amp) sendWrite(amp, pend.addr, pend.data);
+      lastWrite.current.set(key, Date.now());
+    }
+    writeTimers.current.clear();
+  }, [sendWrite]);
+
+  const readNames = useCallback(async () => {
+    const amp = ampRef.current;
+    if (!amp) return;
+    const n: Record<number, string> = {};
+    for (const ch of CHANNELS) n[ch.patch] = nameFromBytes(await amp.read(patchNameAddr(ch.patch), NAME_LEN));
+    setNames(n);
+  }, []);
 
   const update = useCallback((next: PanelState) => {
     panelRef.current = next;
@@ -245,9 +270,14 @@ export function useKatana(makeTransport: () => Transport) {
       writeControl(c: Control, addr: Addr, value: number) {
         write(addr, encode(c, value), true);
       },
+      /**
+       * Troca de canal. Selecionar o canal atual de novo = Reverter: o amp recarrega o que está gravado
+       * (o BTS não tem comando de descartar; clicar no patch atual na lista manda o mesmo PATCH_SELECT).
+       */
       async selectPatch(patch: number) {
         const amp = ampRef.current;
         if (!amp) return;
+        settleWrites(false); // knob ainda pendente não pode sujar o canal recém-carregado
         await amp.write(ADDR.patchSelect, [0, patch]);
         setDirty(false);
         // o amp notifica 00 00 00 00 e o reload vem pela notificação; garante mesmo assim
@@ -269,16 +299,50 @@ export function useKatana(makeTransport: () => Transport) {
       async loadDump(dump: PatchDump, onProgress?: Progress) {
         const amp = ampRef.current;
         if (!amp) throw new Error('amp desconectado');
-        await writeTemp(amp, dump, onProgress);
-        setDirty(true);
-        await reload();
+        settleWrites(false);
+        setDirty(true); // antes: se falhar no meio, o som atual já mudou em parte
+        busy.current = true;
+        try {
+          await writeTemp(amp, dump, onProgress);
+        } finally {
+          busy.current = false;
+          amp.lastRx = Date.now();
+          await reload();
+        }
+      },
+      /**
+       * Grava o som atual (patch temporário) no canal `patch` com o nome `name` (padrão: o nome atual),
+       * como o WRITE do BTS, e seleciona esse canal. Ver save.ts.
+       */
+      async savePatch(patch: number, name?: string): Promise<SaveResult> {
+        const amp = ampRef.current;
+        if (!amp) throw new Error('amp desconectado');
+        if (!PATCH_WRITE_ENABLED) throw new Error('Gravar no canal está desligado (PATCH_WRITE_ENABLED).');
+        if (!WRITABLE_PATCHES.includes(patch)) throw new Error(`Não dá para gravar em ${channelLabel(patch)}.`);
+        settleWrites(true); // o que o usuário acabou de mexer entra na gravação
+        busy.current = true;
+        let res: SaveResult;
+        try {
+          res = await savePatch(amp, patch, name ?? cur()?.name ?? '');
+        } finally {
+          busy.current = false;
+          amp.lastRx = Date.now();
+        }
+        setNames((n) => ({ ...n, [patch]: res.name }));
+        setDirty(false);
+        // como o BTS: 500 ms depois relê os nomes e o patch atual
+        setTimeout(() => {
+          readNames().catch((e) => console.log(`[amp] relendo nomes: ${e}`));
+          reload();
+        }, 500);
+        return res;
       },
       readControls(ctls: { c: Control; addr: Addr }[]) {
         const amp = ampRef.current;
         return amp ? readControls(amp, ctls) : Promise.resolve(ctls.map(() => 0));
       },
     };
-  }, [write, reload, update]);
+  }, [write, reload, update, settleWrites, readNames]);
 
   return { status, error, panel, names, dirty, rev, link, kind: ampRef.current?.kind, actions };
 }

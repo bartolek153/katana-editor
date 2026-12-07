@@ -11,7 +11,8 @@ import { BlurTargetView, BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PedalKey, SECTION_LABEL, CHAIN_BLOCK, FxKey, typeOf, typesOf } from '../amp/effects';
 import { PanelState, useKatana } from '../amp/state';
-import { AMP, AMP_KNOBS, AMP_TYPES, CHANNELS, COLORS } from '../protocol/katana';
+import { AMP, AMP_KNOBS, AMP_TYPES, CHANNELS, COLORS, WRITABLE_PATCHES, channelLabel } from '../protocol/katana';
+import { ChannelPicker, confirmWrite } from './ChannelPicker';
 import { Control, UI, controlAddr, pageControls, section, showValue } from '../protocol/params';
 import { Addr } from '../protocol/sysex';
 import { Knob } from '../ui/Knob';
@@ -34,6 +35,8 @@ export function PedalsScreen({ k }: { k: Katana }) {
   const [sel, setSel] = useState<Block>('booster');
   const [picker, setPicker] = useState(false);
   const [chanOpen, setChanOpen] = useState(false);
+  const [savePick, setSavePick] = useState(false); // PANEL: escolher em que canal gravar
+  const [saving, setSaving] = useState(false);
   const [realNames, setRealNames] = useState(false);
   const [tab, setTab] = useState<Tab>('pedais');
   const [tabDir, setTabDir] = useState(1);
@@ -68,6 +71,29 @@ export function PedalsScreen({ k }: { k: Katana }) {
     .map((n) => CHAIN_BLOCK[n])
     .filter((b): b is Block => !!b);
 
+  /** Grava o som atual no canal (com confirmação). Do PANEL, primeiro escolhe o canal. */
+  const saveTo = async (patch: number) => {
+    setSavePick(false);
+    if (saving || !(await confirmWrite(patch, k.names[patch], 'O som atual'))) return;
+    setSaving(true);
+    try {
+      const r = await k.actions.savePatch(patch);
+      if (!r.verified) {
+        Alert.alert('Gravado, mas a conferência falhou', `O amp confirmou, mas relendo ${channelLabel(patch)} o nome ou o AMP não bateram com o som atual. Confira no amp.`);
+      }
+    } catch (e) {
+      Alert.alert('Não deu para gravar', e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const save = () => {
+    setChanOpen(false);
+    setPicker(false);
+    if (WRITABLE_PATCHES.includes(panel.patch)) saveTo(panel.patch);
+    else setSavePick(true);
+  };
+
   const open = (b: Block) => {
     if (b === sel) setPicker(true);
     else {
@@ -80,7 +106,7 @@ export function PedalsScreen({ k }: { k: Katana }) {
   return (
     <View style={styles.root}>
       <BlurTargetView ref={blurTarget} style={{ flex: 1, backgroundColor: C.bg }}>
-      <TopBar k={k} tab={tab} goTab={goTab} chanOpen={chanOpen} setChanOpen={(v) => { setChanOpen(v); setPicker(false); }} />
+      <TopBar k={k} tab={tab} goTab={goTab} chanOpen={chanOpen} setChanOpen={(v) => { setChanOpen(v); setPicker(false); }} onSave={save} saving={saving} />
       {tab === 'mais' ? (
         <Reanimated.View key="mais" entering={tabIn(tabDir)} style={{ flex: 1 }}>
           <EqTab k={k} insetLeft={insets.left} insetRight={insets.right} />
@@ -114,19 +140,26 @@ export function PedalsScreen({ k }: { k: Katana }) {
         <TypePicker k={k} block={sel} blurTarget={blurTarget} realNames={realNames} setRealNames={setRealNames} onClose={() => setPicker(false)} />
       )}
       {chanOpen && <ChannelMenu k={k} onClose={() => setChanOpen(false)} />}
+      {savePick && (
+        <ChannelPicker
+          title="Gravar o som atual em qual canal?"
+          subtitle="O PANEL segue os knobs do amp; escolha um canal para guardar este som."
+          names={k.names}
+          onPick={saveTo}
+          onClose={() => setSavePick(false)}
+        />
+      )}
     </View>
   );
 }
 
-function TopBar({ k, tab, goTab, chanOpen, setChanOpen }: { k: Katana; tab: Tab; goTab: (t: Tab) => void; chanOpen: boolean; setChanOpen: (v: boolean) => void }) {
+function TopBar({ k, tab, goTab, chanOpen, setChanOpen, onSave, saving }: { k: Katana; tab: Tab; goTab: (t: Tab) => void; chanOpen: boolean; setChanOpen: (v: boolean) => void; onSave: () => void; saving: boolean }) {
   const p = k.panel!;
   const ch = CHANNELS.find((c) => c.patch === p.patch);
-  const save = () =>
-    Alert.alert(
-      'Salvar ainda não está disponível',
-      'Gravar o patch num canal (PATCH_WRITE) ainda não foi testado no amp. Por enquanto as mudanças ficam só no som atual.',
-    );
+  // Do PANEL dá para gravar o som num canal mesmo sem alterações; num canal, só se houver o que salvar.
+  const canSave = !saving && (k.dirty || !WRITABLE_PATCHES.includes(p.patch));
   // Reverter = selecionar de novo o canal atual: o amp recarrega o que está gravado e descarta as edições.
+  // O BTS não tem comando próprio para isso (clicar no patch atual na lista manda o mesmo PATCH_SELECT).
   const revert = () =>
     Alert.alert('Descartar alterações?', `O som volta a ser o que está gravado em ${ch?.label ?? 'este canal'}.`, [
       { text: 'Cancelar', style: 'cancel' },
@@ -161,10 +194,10 @@ function TopBar({ k, tab, goTab, chanOpen, setChanOpen }: { k: Katana; tab: Tab;
       </View>
       <Pressable
         onPress={revert}
-        disabled={!k.dirty}
-        style={[styles.iconBtn, !k.dirty && { opacity: 0.35 }]}
+        disabled={!k.dirty || saving}
+        style={[styles.iconBtn, (!k.dirty || saving) && { opacity: 0.35 }]}
         accessibilityLabel="Reverter alterações"
-        accessibilityState={{ disabled: !k.dirty }}
+        accessibilityState={{ disabled: !k.dirty || saving }}
       >
         <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={C.text} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
           <Path d="M9 14L4 9l5-5" />
@@ -172,11 +205,15 @@ function TopBar({ k, tab, goTab, chanOpen, setChanOpen }: { k: Katana; tab: Tab;
         </Svg>
       </Pressable>
       <Pressable
-        onPress={save}
-        style={[styles.saveBtn, k.dirty ? styles.saveOn : styles.saveOff]}
+        onPress={onSave}
+        disabled={!canSave}
+        style={[styles.saveBtn, k.dirty || saving ? styles.saveOn : styles.saveOff]}
         accessibilityLabel="Salvar no canal"
+        accessibilityState={{ disabled: !canSave, busy: saving }}
       >
-        <Text style={[styles.saveText, { color: k.dirty ? '#FFFFFF' : C.muted }]}>{k.dirty ? 'Salvar' : 'Salvo'}</Text>
+        <Text style={[styles.saveText, { color: k.dirty || saving ? '#FFFFFF' : C.muted }]}>
+          {saving ? 'Gravando…' : k.dirty || !WRITABLE_PATCHES.includes(p.patch) ? 'Salvar' : 'Salvo'}
+        </Text>
       </Pressable>
     </View>
   );
@@ -550,7 +587,8 @@ const styles = StyleSheet.create({
   connDot: { width: 8, height: 8, borderRadius: 4 },
   connText: { fontSize: 12, color: C.muted },
   iconBtn: { width: 44, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.border2 },
-  saveBtn: { minWidth: 84, height: 44, paddingHorizontal: 18, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
+  // minWidth: cabe "Gravando…" sem deslocar o topo
+  saveBtn: { minWidth: 112, height: 44, paddingHorizontal: 18, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   saveOn: { backgroundColor: C.accentFill, borderColor: C.accentFill },
   saveOff: { backgroundColor: 'transparent', borderColor: C.border },
   saveText: { fontSize: 14, fontWeight: '700' },
