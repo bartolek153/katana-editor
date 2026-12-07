@@ -83,6 +83,14 @@ O que vale para qualquer versão:
 - `adb` pelo Wi-Fi: o celular troca entre várias redes salvas da casa e muda de IP (ex.: `.125` → `.171`);
   refazer `adb connect` com o IP novo.
 
+### Teste desta versão no celular (07/12 13:27, APK com todas as branches juntas)
+- Funciona: tomada de 87,3 s íntegra (`audio_teste/android/gravacoes/`), WAV válido, sem buracos/saltos,
+  `lostFrames=0`; terminou com `reason=device` por **queda do USB** (72 pacotes com erro = só o instante).
+- As quedas voltaram (13:28:49 e 13:29:26, mesma assinatura: some e volta em 0,5 s). O Android não registra
+  causa (sem acesso ao log do kernel sem root); descartado: controle térmico (SIOP limita o brilho a cada 10 s,
+  coincidência), troca de rede, atividade do app. Causa em aberto: cabo/conector, reset do USB do amp ou
+  interferência. Próximo passo: mesmo cabo no PC Linux com `dmesg -w` durante uma captura longa.
+
 ### Teste no celular (item 1)
 1. Instalar o APK novo; `adb` pelo Wi-Fi (`adb tcpip 5555` com cabo, depois `adb connect IP:5555`).
 2. Ligar o amp, abrir a aba Studio: "Captura ligada · ~48000 Hz", medidor mexe ao tocar (3/4 = seco).
