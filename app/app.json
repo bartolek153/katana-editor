@@ -24,7 +24,8 @@
     },
     "backgroundColor": "#141518",
     "plugins": [
-      "./plugins/withKatanaUsb"
+      "./plugins/withKatanaUsb",
+      "./plugins/withKatanaPlayer"
     ]
   }
 }
