@@ -49,6 +49,7 @@ class KatanaUsbModule : Module() {
   private val openLock = Any() // open/close nunca ao mesmo tempo
   @Volatile private var lastRx = 0L // quando chegou o último dado do amp (elapsedRealtime)
   private var device: UsbDevice? = null
+  private val audio = AudioCapture({ context }, { appContext.currentActivity }, { name, body -> runCatching { sendEvent(name, body) } })
 
   private val context: Context
     get() = appContext.reactContext ?: throw CodedException("NO_CONTEXT", "Contexto do Android indisponível", null)
@@ -71,7 +72,7 @@ class KatanaUsbModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("KatanaUsb")
 
-    Events("onData", "onStatus")
+    Events("onData", "onStatus", "onAudioLevel", "onAudioStatus")
 
     OnCreate {
       val r = object : BroadcastReceiver() {
@@ -184,7 +185,8 @@ class KatanaUsbModule : Module() {
           },
         )
       }
-      val claims = listOf(AUDIO_OUT_INTERFACE, AUDIO_IN_INTERFACE).associate { id ->
+      // com a captura ligada não testa (soltar a interface 2 derrubaria a captura)
+      val claims = if (audio.capturing) emptyMap() else listOf(AUDIO_OUT_INTERFACE, AUDIO_IN_INTERFACE).associate { id ->
         val i = ifaces.firstOrNull { it.id == id && it.alternateSetting == 0 }
         val ok = i != null && conn.claimInterface(i, true)
         if (ok) conn.releaseInterface(i)
@@ -193,50 +195,45 @@ class KatanaUsbModule : Module() {
       mapOf("interfaces" to list, "claims" to claims)
     }
 
-    /** Etapas 2/3: grava `seconds` s crus do endpoint de captura num arquivo (adb pull). */
-    AsyncFunction("recordTest") { seconds: Int, promise: Promise ->
-      val conn = connection
-      if (conn == null) {
-        promise.reject(CodedException("NOT_OPEN", "USB não está aberto", null))
-        return@AsyncFunction
-      }
-      if (recording) {
-        promise.reject(CodedException("BUSY", "Já está gravando", null))
-        return@AsyncFunction
-      }
-      val dir = context.getExternalFilesDir(null) ?: context.filesDir
-      val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
-      val file = java.io.File(dir, "captura_${stamp}_${seconds}s.raw")
-      // o snd-usb-audio do kernel fica preso às interfaces de áudio: tomar à força solta o driver
-      // (mesmo fd → a libusb vê a interface como já tomada por nós)
-      val dev = device
-      val audioIface = dev?.let { d ->
-        (0 until d.interfaceCount).map { d.getInterface(it) }.firstOrNull { it.id == AUDIO_IN_INTERFACE && it.alternateSetting == 0 }
-      }
-      val forced = audioIface != null && conn.claimInterface(audioIface, true)
-      Log.i(TAG, "recordTest: tomar interface $AUDIO_IN_INTERFACE à força = $forced")
-      recording = true
-      // thread própria: a fila do módulo continua livre para o MIDI (write) durante a gravação
-      Thread({
-        try {
-          val json = KatanaAudio.nativeRecord(conn.fileDescriptor, AUDIO_IN_INTERFACE, 1, AUDIO_IN_EP, seconds, file.absolutePath)
-          Log.i(TAG, "recordTest: $json -> ${file.absolutePath}")
-          promise.resolve(mapOf("summary" to json, "path" to file.absolutePath))
-        } catch (e: Throwable) {
-          promise.reject(CodedException("RECORD_FAILED", e.message ?: e.toString(), e))
-        } finally {
-          if (forced) audioIface?.let { runCatching { conn.releaseInterface(it) } }
-          recording = false
-        }
-      }, "KatanaAudioRec").start()
+    // ---- áudio (captura contínua + gravação em WAV; ver AudioCapture.kt) ----
+
+    /** Liga a captura do áudio USB (precisa do USB aberto). Enquanto ligada, manda onAudioLevel. */
+    AsyncFunction("startCapture") {
+      val dev = device ?: throw CodedException("NOT_OPEN", "USB não está aberto", null)
+      val conn = connection ?: throw CodedException("NOT_OPEN", "USB não está aberto", null)
+      audio.start(dev, conn)
     }
 
-    Function("stopRecordTest") {
-      if (recording) KatanaAudio.nativeStop()
+    AsyncFunction("stopCapture") {
+      audio.stop()
+    }
+
+    /** Começa a gravar (liga a captura se precisar). Opções: layout, fadeMs, name. */
+    AsyncFunction("startRecording") { opts: Map<String, Any?>? ->
+      if (!audio.capturing) {
+        val dev = device ?: throw CodedException("NOT_OPEN", "USB não está aberto", null)
+        val conn = connection ?: throw CodedException("NOT_OPEN", "USB não está aberto", null)
+        audio.start(dev, conn)
+      }
+      audio.startRecording(opts ?: emptyMap())
+    }
+
+    AsyncFunction("stopRecording") {
+      audio.stopRecording()
+    }
+
+    Function("audioState") {
+      audio.state()
+    }
+
+    AsyncFunction("listRecordings") {
+      audio.list()
+    }
+
+    AsyncFunction("deleteRecording") { path: String ->
+      audio.delete(path)
     }
   }
-
-  @Volatile private var recording = false
 
   /** Tenta destravar sem tirar o cabo: limpa o halt dos endpoints e reinicia a interface (alt 1 → alt 0). */
   private fun recover(conn: UsbDeviceConnection): String {
@@ -348,6 +345,7 @@ class KatanaUsbModule : Module() {
   }
 
   private fun closeInternal() = synchronized(openLock) {
+    audio.stop("conexão USB fechada") // antes de fechar o fd que a libusb usa
     reading = false
     readThread?.let { runCatching { it.join(500) } }
     readThread = null

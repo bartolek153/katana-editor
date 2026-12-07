@@ -37,10 +37,49 @@ opção de filmar com a câmera do celular. Uso pessoal (app não vai para a Pla
 - `adb` pelo Wi-Fi cai quando a tela apaga (economia do Wi-Fi): manter a tela ligada ou usar o cabo para `pull`.
 - **Etapa 3: PASSOU (captura).** 10 min com o editor em uso: 28 800 137 quadros em 599,997 s (48 000,5 Hz),
   4 800 000 pacotes, 0 erros, sem buracos nem saltos. MIDI sem nenhuma falha durante a gravação.
-  **Usuário ouviu os WAV: áudio muito bom.** Bateria/CPU não medidos. Uma falha de MIDI às 08:24 (antes da gravação) foi com o celular recém-voltado do
+  **Usuário ouviu os WAV: áudio muito bom.** Bateria/CPU não medidos (o item 1 mostra CPU e bateria na aba Studio). Uma falha de MIDI às 08:24 (antes da gravação) foi com o celular recém-voltado do
   cabo do PC para o amp: escrita −1 em 0 ms, destravar todo −1 (fd morto), último dado 7 min antes →
   conexão velha de um amp que foi desconectado (o DETACHED provavelmente não chegou com o app em 2º plano);
   o vigia reconectou sozinho. Não parece ser o travamento antigo (aquele não voltava reabrindo).
+
+## Construção, item 1: captura de verdade (07/12, compila; falta testar no celular)
+Branch `feature/gravacao`. Precisa de APK novo (`npx expo run:android` ou EAS); nenhuma dependência nova.
+- **C** (`modules/katana-usb/android/src/main/cpp/`): `audio_core.c/h` = núcleo sem libusb/JNI (anel SPSC
+  lock-free de 4 MiB ≈ 5,4 s, medidor, WAV, reparo), testado no PC: `npm run test:native` (gcc/clang com
+  ASan/UBSan; também passou no TSan; `KATANA_RAW=captura.raw` confere que o WAV de 4 canais sai byte a byte
+  igual a uma captura real). `katana_audio.c` = JNI + libusb: thread USB (8 × 32 pacotes em voo, como na
+  etapa 2; prioridade −16 se o sistema deixar) só copia os quadros para o anel; thread de escrita mede o
+  nível e grava. Sem alocação nem IO no callback.
+- **Captura contínua** enquanto a aba Studio está aberta; gravar só liga/desliga a escrita → sem cortes.
+  Começa no próximo bloco depois do toque; ao parar escreve o que já chegou + a rampa. Rampa de 3 ms na
+  entrada e na saída (contra estalo; `fadeMs: 0` desliga). Sair da aba gravando: a gravação continua.
+- **Formato: WAV float 32 bits, 48 kHz** (exatamente as amostras do amp: sem conversão, sem clip, sem
+  dither; 24 bits fica para a exportação). Layouts: `stereo` (1/2), **`stereo+dry` (padrão)** = estéreo +
+  `<nome>_seco.wav` mono (canal 3; o 4 é cópia) para re-amp/edição, `quad` = os 4 canais crus (diagnóstico).
+  ≈ 23 MB/min estéreo, 35 MB/min com seco, 46 MB/min 4 canais. Limite do WAV (4 GB): ~3 h estéreo → para
+  sozinho com motivo `limit`.
+- **Recuperável**: cabeçalho reescrito a cada 1 s gravado (escrita direta no fd, sem buffer do stdio: o que
+  foi escrito sobrevive à morte do app); `listRecordings` repara os WAV com cabeçalho velho (corta o quadro
+  incompleto). Amp desconectado / erro de escrita → fecha o WAV válido (motivo `device`/`io`).
+- **Kotlin** `AudioCapture.kt`: toma a interface 2 à força e chama o C; arquivos em
+  `Android/data/com.katanaeditor.app/files/gravacoes/take_AAAAMMDD_HHMMSS[_seco].wav`; tela ligada durante a
+  gravação (FLAG_KEEP_SCREEN_ON, sem dependência nova); `closeInternal` do MIDI desliga a captura antes de
+  fechar o fd. Eventos: `onAudioLevel` (50 ms: pico/RMS dBFS por canal, tempo, pacotes/erros/perdidos, fila;
+  a cada 1 s CPU do processo e das 2 threads de áudio, taxa medida, bateria % e mA) e `onAudioStatus`.
+- **JS**: API em `modules/katana-usb/index.ts`; `src/audio/meter.ts` (testado) e `useRecorder.ts`;
+  `StudioTestTab.tsx` = Gravar/Parar, formato, medidor dos 4 canais, contadores, CPU/bateria, lista dos WAV.
+- `analisa_captura.py` agora lê também os WAV do app (1/2/4 canais) e avisa cabeçalho desatualizado.
+
+### Teste no celular (item 1)
+1. Instalar o APK novo; `adb` pelo Wi-Fi (`adb tcpip 5555` com cabo, depois `adb connect IP:5555`).
+2. Ligar o amp, abrir a aba Studio: "Captura ligada · ~48000 Hz", medidor mexe ao tocar (3/4 = seco).
+3. Gravar 10 s (Estéreo + seco), parar; gravar de novo; trocar de canal/mexer nos knobs gravando; ir para
+   Pedais gravando e voltar. Conferir "Captura sem perdas" e CPU/bateria.
+4. Testes de erro: tirar o cabo gravando (o WAV deve ficar válido, motivo "amp desconectado").
+5. Puxar e analisar:
+   `adb pull /sdcard/Android/data/com.katanaeditor.app/files/gravacoes/ audio_teste/android/`
+   `python3 analisa_captura.py audio_teste/android/gravacoes/take_XXXX.wav` (e o `_seco.wav`).
+6. Longo: 30 min com "Estéreo + seco" para medir bateria/CPU (anotar % no começo e no fim).
 
 ## Validação antes de construir (em ordem; cada etapa descarta um risco)
 
@@ -78,8 +117,8 @@ Gravar 10 minutos com o editor em uso (mexer em knobs, trocar canal durante a gr
 - **Passa se:** 10 min sem perda de amostras e com o editor respondendo o tempo todo.
 
 ## Depois da validação (construção)
-1. Módulo nativo de captura de verdade: grava WAV (24 bits ou float) em segundo plano, manda nível
-   para o medidor (evento a cada ~50 ms), início/parada sem cortes.
+1. ~~Módulo nativo de captura de verdade~~ (feito 07/12, ver acima; falta o teste no celular).
+   Pendente: gravar com o app em segundo plano/tela apagada precisaria de foreground service.
 2. Tocar a backing track (fone Bluetooth) e gravar junto, com compensação de atraso + calibração.
 3. Importar backing track (ver "Backing track do YouTube" abaixo); decodificar e converter para
    48 kHz com `MediaExtractor` + `MediaCodec`.

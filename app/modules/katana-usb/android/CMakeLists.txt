@@ -7,6 +7,7 @@ set(LIBUSB ${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp/libusb)
 
 add_library(katana_audio SHARED
   src/main/cpp/katana_audio.c
+  src/main/cpp/audio_core.c
   ${LIBUSB}/libusb/core.c
   ${LIBUSB}/libusb/descriptor.c
   ${LIBUSB}/libusb/hotplug.c
@@ -19,5 +20,5 @@ add_library(katana_audio SHARED
   ${LIBUSB}/libusb/os/linux_netlink.c
 )
 target_include_directories(katana_audio PRIVATE ${LIBUSB}/android ${LIBUSB}/libusb ${LIBUSB}/libusb/os)
-target_compile_options(katana_audio PRIVATE -pthread -O2 -Wno-unused-parameter)
+target_compile_options(katana_audio PRIVATE -pthread -O2 -Wall -Wno-unused-parameter)
 target_link_libraries(katana_audio log m)

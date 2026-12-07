@@ -9,6 +9,10 @@ export type UsbInfo = { productName: string | null; out: number | null; in: numb
 type Events = {
   onData(e: { bytes: number[] }): void;
   onStatus(e: { attached: boolean; open: boolean }): void;
+  /** A cada ~50 ms enquanto a captura de áudio está ligada. */
+  onAudioLevel(e: AudioLevel): void;
+  /** Captura ligou/desligou, gravação começou/terminou (inclusive sozinha: amp desconectado, erro). */
+  onAudioStatus(e: AudioStatus): void;
 };
 
 declare class KatanaUsbModule extends NativeModule<Events> {
@@ -17,11 +21,22 @@ declare class KatanaUsbModule extends NativeModule<Events> {
   open(): Promise<UsbInfo>;
   write(bytes: number[]): Promise<void>;
   close(): Promise<void>;
-  /** Teste de gravação, etapa 1: interfaces/endpoints e se as de áudio (1, 2) podem ser tomadas. */
+  /** Diagnóstico: interfaces/endpoints e se as de áudio (1, 2) podem ser tomadas (não testa com a captura ligada). */
   audioInfo(): Promise<AudioInfo>;
-  /** Teste de gravação, etapas 2/3: grava `seconds` s crus (float32 × 4 canais?) num arquivo. */
-  recordTest(seconds: number): Promise<{ summary: string; path: string }>;
-  stopRecordTest(): void;
+
+  /** Liga a captura contínua do áudio USB (interface 2 alt 1, iso 0x8E). Precisa do USB aberto. */
+  startCapture(): Promise<void>;
+  /** Desliga a captura (uma gravação em andamento é fechada com reason "capture"). */
+  stopCapture(): Promise<void>;
+  /** Começa a gravar em WAV (liga a captura se precisar). */
+  startRecording(opts?: RecordingOptions): Promise<{ path: string; dryPath: string | null }>;
+  /** Para e espera o WAV fechar. wasRecording false = não estava gravando (devolve a última gravação). */
+  stopRecording(): Promise<RecordingResult & { wasRecording: boolean }>;
+  audioState(): AudioState;
+  /** Gravações na pasta do app (as com cabeçalho velho, de quando o app morreu gravando, são reparadas). */
+  listRecordings(): Promise<RecordingFile[]>;
+  /** Apaga a gravação (e o arquivo _seco.wav junto). */
+  deleteRecording(path: string): Promise<void>;
 }
 
 export type AudioInfo = {
@@ -32,12 +47,102 @@ export type AudioInfo = {
   claims: Record<string, boolean>;
 };
 
-/** Resumo devolvido pelo C (katana_audio.c). */
-export type RecordSummary = {
-  ok: boolean; error: string; maxPacket: number; interval: number; requested: number; stopped: boolean;
-  bytes: number; frames: number; seconds: number; rate: number; packets: number; empty: number;
-  errors: number; firstErr: number; xferErrors: number; misaligned: number; absurd: number;
-  writeErrors: number; minLen: number; maxLen: number; peakDb: number[];
+/**
+ * Formato do WAV (sempre float 32 bits, 48 kHz — exatamente as amostras que o amp manda):
+ * - stereo: canais 1/2 (som processado);
+ * - stereo+dry: o estéreo + `<nome>_seco.wav` mono com a guitarra seca (canal 3) para re-amp/edição;
+ * - quad: os 4 canais crus num arquivo só (diagnóstico; `analisa_captura.py` lê direto).
+ */
+export type RecordingLayout = 'stereo' | 'stereo+dry' | 'quad';
+
+export type RecordingOptions = {
+  layout?: RecordingLayout; // padrão stereo+dry
+  /** Rampa de entrada/saída em ms (evita estalo ao cortar no meio do som). Padrão 3; 0 = sem. */
+  fadeMs?: number;
+  /** Nome do arquivo (sem .wav); padrão take_AAAAMMDD_HHMMSS. */
+  name?: string;
+};
+
+export type EndReason = 'user' | 'device' | 'io' | 'limit' | 'capture' | 'none';
+
+export type RecordingResult = {
+  path: string | null;
+  dryPath: string | null;
+  channels: number;
+  frames: number;
+  seconds: number;
+  reason: EndReason;
+  error: string | null;
+  /** Quadros descartados porque a escrita não deu conta (anel cheio) durante a gravação. */
+  lostFrames: number;
+  /** Pacotes isócronos com erro durante a gravação. */
+  pktErrors: number;
+};
+
+export type AudioLevel = {
+  /** dBFS por canal (1/2 processado, 3/4 seco) na janela de ~50 ms; −150 = silêncio. */
+  peak: number[];
+  rms: number[];
+  /** Amostras em 0 dBFS ou acima desde que a captura ligou, por canal. */
+  clips: number[];
+  recording: boolean;
+  recSeconds: number;
+  recFrames: number;
+  recLostFrames: number;
+  recPktErrors: number;
+  captureSeconds: number;
+  framesIn: number;
+  packets: number;
+  emptyPackets: number;
+  pktErrors: number;
+  xferErrors: number;
+  /** Quadros descartados (anel cheio) desde que a captura ligou. */
+  lostFrames: number;
+  misaligned: number;
+  absurd: number;
+  /** Atraso atual entre a thread USB e a de escrita. */
+  bufferMs: number;
+  // a cada ~1 s (ausentes no primeiro segundo)
+  /** CPU em % de um núcleo: processo inteiro, thread USB e thread de escrita. */
+  cpuProcess?: number;
+  cpuUsb?: number;
+  cpuWriter?: number;
+  /** Taxa medida (quadros/s), deve dar ~48000. */
+  rate?: number;
+  battery?: number | null;
+  /** Corrente da bateria em mA (negativo = descarregando na maioria dos aparelhos). */
+  batteryCurrentMa?: number | null;
+};
+
+export type AudioStatus =
+  | { type: 'capture'; capturing: boolean; error?: string | null }
+  | { type: 'recording'; recording: true; path: string; dryPath: string | null }
+  | { type: 'recording'; recording: false; result: RecordingResult };
+
+export type AudioState = {
+  capturing: boolean;
+  recording: boolean;
+  recSeconds: number;
+  paths: string[];
+  error: string | null;
+  dir: string;
+};
+
+export type RecordingFile = {
+  path: string;
+  name: string;
+  dryPath: string | null;
+  bytes: number;
+  modified: number;
+  ok: boolean;
+  channels: number;
+  seconds: number;
+  frames: number;
+  /** O cabeçalho estava velho (app morreu gravando) e foi corrigido agora. */
+  repaired: boolean;
+  /** Ainda está sendo gravada. */
+  recording: boolean;
+  error: string | null;
 };
 
 export const KatanaUsb = requireOptionalNativeModule<KatanaUsbModule>('KatanaUsb');

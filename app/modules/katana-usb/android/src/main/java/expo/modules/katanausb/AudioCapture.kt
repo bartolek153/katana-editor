@@ -1,0 +1,321 @@
+package expo.modules.katanausb
+
+import android.app.Activity
+import android.content.Context
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbDeviceConnection
+import android.hardware.usb.UsbInterface
+import android.os.BatteryManager
+import android.os.Process
+import android.os.SystemClock
+import android.util.Log
+import android.view.WindowManager
+import expo.modules.kotlin.exception.CodedException
+import org.json.JSONObject
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Captura contínua do áudio USB (interface 2 alt 1, iso IN 0x8E) e gravação em WAV, por cima do
+ * KatanaAudio (C). A captura fica ligada enquanto a aba Studio está aberta (ou enquanto grava); gravar só
+ * liga/desliga a escrita no C, então começar/parar não corta nem perde quadros.
+ *
+ * Eventos: onAudioLevel (a cada ~50 ms: nível por canal, tempo gravado, contadores, CPU/bateria a cada 1 s)
+ * e onAudioStatus (captura ligou/desligou, gravação começou/terminou, erros).
+ */
+class AudioCapture(
+  private val context: () -> Context,
+  private val activity: () -> Activity?,
+  private val emit: (String, Map<String, Any?>) -> Unit,
+) {
+  companion object {
+    const val TAG = "KatanaAudio"
+    const val AUDIO_IN_INTERFACE = 2
+    const val AUDIO_IN_ALT = 1
+    const val AUDIO_IN_EP = 0x8E
+    const val RATE = 48000.0
+    const val LEVEL_MS = 50L
+    const val DIR = "gravacoes"
+    const val DRY_SUFFIX = "_seco.wav"
+  }
+
+  private val lock = Any()
+  private val resultLock = Any()
+  private var conn: UsbDeviceConnection? = null
+  private var iface: UsbInterface? = null
+  @Volatile var capturing = false
+    private set
+  private var poller: Thread? = null
+  @Volatile private var lastSeq = -1.0
+  @Volatile private var recPaths: Set<String> = emptySet()
+  @Volatile private var recordingNow = false
+
+  // CPU / bateria / taxa (janela de ~1 s, só a thread do medidor mexe)
+  private var winT = 0L
+  private var winCpu = 0L
+  private var winUsb = 0.0
+  private var winWr = 0.0
+  private var winFrames = 0.0
+  private var perf: Map<String, Any?> = emptyMap()
+
+  fun dir(): File {
+    val ctx = context()
+    val d = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, DIR)
+    d.mkdirs()
+    return d
+  }
+
+  /** Liga a captura no fd da conexão MIDI já aberta (mesmo dispositivo). */
+  fun start(dev: UsbDevice, connection: UsbDeviceConnection) {
+    synchronized(lock) {
+      if (capturing) return
+      val i = (0 until dev.interfaceCount).map { dev.getInterface(it) }
+        .firstOrNull { it.id == AUDIO_IN_INTERFACE && it.alternateSetting == 0 }
+        ?: throw CodedException("NO_AUDIO", "Interface de áudio ($AUDIO_IN_INTERFACE) não encontrada", null)
+      // o snd-usb-audio do kernel fica preso às interfaces de áudio: tomar à força solta o driver
+      // (mesmo fd → a libusb vê a interface como já tomada por nós)
+      if (!connection.claimInterface(i, true)) {
+        throw CodedException("CLAIM_FAILED", "Não foi possível tomar a interface de áudio", null)
+      }
+      val err = KatanaAudio.nativeStartCapture(connection.fileDescriptor, AUDIO_IN_INTERFACE, AUDIO_IN_ALT, AUDIO_IN_EP)
+      if (err.isNotEmpty()) {
+        runCatching { connection.releaseInterface(i) }
+        throw CodedException("CAPTURE_FAILED", "Captura: $err", null)
+      }
+      conn = connection
+      iface = i
+      capturing = true
+      synchronized(resultLock) { lastSeq = seqNow() }
+      winT = 0L
+      startPoller()
+    }
+    emit("onAudioStatus", mapOf("type" to "capture", "capturing" to true))
+  }
+
+  /** Desliga a captura (fecha a gravação ativa, se houver). Seguro de chamar de qualquer thread. */
+  fun stop(error: String? = null) {
+    val p: Thread?
+    synchronized(lock) {
+      if (!capturing) return
+      capturing = false
+      KatanaAudio.nativeStopCapture()
+      iface?.let { i -> conn?.let { c -> runCatching { c.releaseInterface(i) } } }
+      iface = null
+      conn = null
+      p = poller
+      poller = null
+    }
+    if (p != null && p != Thread.currentThread()) runCatching { p.join(500) }
+    checkResult()
+    keepScreenOn(false)
+    emit("onAudioStatus", mapOf("type" to "capture", "capturing" to false, "error" to error))
+  }
+
+  fun startRecording(opts: Map<String, Any?>): Map<String, Any?> {
+    if (!capturing) throw CodedException("NOT_CAPTURING", "A captura não está ligada", null)
+    val layout = when (opts["layout"] as? String ?: "stereo+dry") {
+      "stereo" -> KatanaAudio.LAYOUT_STEREO
+      "stereo+dry" -> KatanaAudio.LAYOUT_STEREO_DRY
+      "quad" -> KatanaAudio.LAYOUT_QUAD
+      else -> throw CodedException("BAD_LAYOUT", "layout deve ser stereo, stereo+dry ou quad", null)
+    }
+    val fadeMs = ((opts["fadeMs"] as? Number)?.toInt() ?: 3).coerceIn(0, 100)
+    val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+    val name = (opts["name"] as? String)?.replace(Regex("[^A-Za-z0-9_-]"), "_")?.take(60)?.ifEmpty { null } ?: "take_$stamp"
+    val d = dir()
+    var base = name
+    var n = 2
+    while (File(d, "$base.wav").exists() || File(d, "$base$DRY_SUFFIX").exists()) base = "${name}_${n++}"
+    val main = File(d, "$base.wav").absolutePath
+    val dry = if (layout == KatanaAudio.LAYOUT_STEREO_DRY) File(d, "$base$DRY_SUFFIX").absolutePath else null
+    val err = KatanaAudio.nativeStartRecording(main, dry, layout, fadeMs)
+    if (err.isNotEmpty()) throw CodedException("RECORD_FAILED", "Gravar: $err", null)
+    recPaths = setOfNotNull(main, dry)
+    recordingNow = true
+    keepScreenOn(true)
+    Log.i(TAG, "gravando em $main${dry?.let { " + $it" } ?: ""}")
+    val r = mapOf("path" to main, "dryPath" to dry)
+    emit("onAudioStatus", mapOf("type" to "recording", "recording" to true) + r)
+    return r
+  }
+
+  fun stopRecording(): Map<String, Any?> {
+    val json = JSONObject(KatanaAudio.nativeStopRecording(3000))
+    val rc = json.getInt("rc")
+    if (rc == -1) throw CodedException("STOP_TIMEOUT", "O WAV não fechou a tempo (a captura travou?)", null)
+    checkResult()
+    keepScreenOn(false)
+    return resultMap(json.getJSONObject("result")) + mapOf("wasRecording" to (rc == 0))
+  }
+
+  fun state(): Map<String, Any?> {
+    val s = DoubleArray(KatanaAudio.S_TOTAL).also { KatanaAudio.nativeStatus(it) } // zera a janela do medidor: inofensivo
+    return mapOf(
+      "capturing" to capturing,
+      "recording" to (s[KatanaAudio.S_RECORDING] > 0),
+      "recSeconds" to s[KatanaAudio.S_REC_FRAMES] / RATE,
+      "paths" to recPaths.toList(),
+      "error" to KatanaAudio.nativeError().ifEmpty { null },
+      "dir" to dir().absolutePath,
+    )
+  }
+
+  fun list(): List<Map<String, Any?>> {
+    val busy = if (capturing && recordingNow) recPaths else emptySet()
+    val files = dir().listFiles { f -> f.isFile && f.name.endsWith(".wav") && !f.name.endsWith(DRY_SUFFIX) } ?: return emptyList()
+    return files.sortedByDescending { it.lastModified() }.map { f ->
+      val live = f.absolutePath in busy
+      val info = JSONObject(KatanaAudio.nativeWavInfo(f.absolutePath, !live))
+      val dry = File(f.parentFile, f.name.removeSuffix(".wav") + DRY_SUFFIX).takeIf { it.exists() }
+      if (dry != null && !live) KatanaAudio.nativeWavInfo(dry.absolutePath, true)
+      mapOf(
+        "path" to f.absolutePath,
+        "name" to f.name,
+        "dryPath" to dry?.absolutePath,
+        "bytes" to (f.length() + (dry?.length() ?: 0L)).toDouble(),
+        "modified" to f.lastModified().toDouble(),
+        "ok" to info.optBoolean("ok"),
+        "channels" to info.optInt("channels"),
+        "seconds" to info.optDouble("seconds", 0.0),
+        "frames" to info.optDouble("frames", 0.0),
+        "repaired" to info.optBoolean("repaired"),
+        "recording" to live,
+        "error" to info.optString("error").ifEmpty { null },
+      )
+    }
+  }
+
+  fun delete(path: String) {
+    val d = dir().canonicalFile
+    val f = File(path).canonicalFile
+    if (f.parentFile != d || !f.name.endsWith(".wav")) throw CodedException("BAD_PATH", "Fora da pasta de gravações", null)
+    if (capturing && recordingNow && f.absolutePath in recPaths) {
+      throw CodedException("BUSY", "Esta gravação ainda está em andamento", null)
+    }
+    f.delete()
+    if (!f.name.endsWith(DRY_SUFFIX)) File(d, f.name.removeSuffix(".wav") + DRY_SUFFIX).delete()
+  }
+
+  private fun resultMap(r: JSONObject): Map<String, Any?> = mapOf(
+    "path" to r.optString("path").ifEmpty { null },
+    "dryPath" to r.optString("dryPath").ifEmpty { null },
+    "channels" to r.optInt("channels"),
+    "frames" to r.optDouble("frames", 0.0),
+    "seconds" to r.optDouble("seconds", 0.0),
+    "reason" to r.optString("reason"),
+    "error" to r.optString("error").ifEmpty { null },
+    "lostFrames" to r.optInt("lostFrames"),
+    "pktErrors" to r.optInt("pktErrors"),
+  )
+
+  /** Uma gravação terminou (pelo usuário, amp desconectado, erro...)? Avisa o JS uma vez por gravação. */
+  private fun seqNow(): Double =
+    DoubleArray(KatanaAudio.S_TOTAL).also { KatanaAudio.nativeStatus(it) }[KatanaAudio.S_RESULT_SEQ]
+
+  private fun checkResult(seqKnown: Double? = null) {
+    val seq = seqKnown ?: seqNow()
+    val r: Map<String, Any?>
+    synchronized(resultLock) {
+      if (seq == lastSeq) return
+      lastSeq = seq
+      r = resultMap(JSONObject(KatanaAudio.nativeLastResult()))
+    }
+    recPaths = emptySet()
+    recordingNow = false
+    keepScreenOn(false)
+    Log.i(TAG, "gravação terminou: $r")
+    emit("onAudioStatus", mapOf("type" to "recording", "recording" to false, "result" to r))
+  }
+
+  private fun keepScreenOn(on: Boolean) {
+    val a = activity() ?: return
+    a.runOnUiThread {
+      if (on) a.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+      else a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+  }
+
+  private fun startPoller() {
+    poller = Thread({
+      val s = DoubleArray(KatanaAudio.S_TOTAL)
+      while (capturing) {
+        try {
+          Thread.sleep(LEVEL_MS)
+        } catch (_: InterruptedException) {
+          break
+        }
+        if (!capturing) break
+        try {
+          tick(s)
+        } catch (e: Throwable) {
+          Log.w(TAG, "medidor", e)
+        }
+      }
+    }, "KatanaAudioLevel").apply {
+      isDaemon = true
+      start()
+    }
+  }
+
+  private fun tick(s: DoubleArray) {
+    KatanaAudio.nativeStatus(s)
+    if (s[KatanaAudio.S_RESULT_SEQ] != lastSeq) checkResult(s[KatanaAudio.S_RESULT_SEQ])
+    if (s[KatanaAudio.S_USB_DEAD] > 0) {
+      val err = KatanaAudio.nativeError().ifEmpty { "a captura parou" }
+      Log.w(TAG, "captura morreu: $err")
+      stop(err)
+      return
+    }
+    updatePerf(s)
+    fun four(i: Int) = List(4) { s[i + it] }
+    emit("onAudioLevel", mapOf(
+      "peak" to four(KatanaAudio.S_PEAK),
+      "rms" to four(KatanaAudio.S_RMS),
+      "clips" to four(KatanaAudio.S_CLIPS),
+      "recording" to (s[KatanaAudio.S_RECORDING] > 0),
+      "recSeconds" to s[KatanaAudio.S_REC_FRAMES] / RATE,
+      "recFrames" to s[KatanaAudio.S_REC_FRAMES],
+      "recLostFrames" to s[KatanaAudio.S_REC_LOST],
+      "recPktErrors" to s[KatanaAudio.S_REC_PKT_ERRORS],
+      "captureSeconds" to s[KatanaAudio.S_FRAMES_IN] / RATE,
+      "framesIn" to s[KatanaAudio.S_FRAMES_IN],
+      "packets" to s[KatanaAudio.S_PACKETS],
+      "emptyPackets" to s[KatanaAudio.S_EMPTY],
+      "pktErrors" to s[KatanaAudio.S_PKT_ERRORS],
+      "xferErrors" to s[KatanaAudio.S_XFER_ERRORS],
+      "lostFrames" to s[KatanaAudio.S_OVERRUN],
+      "misaligned" to s[KatanaAudio.S_MISALIGNED],
+      "absurd" to s[KatanaAudio.S_ABSURD],
+      "bufferMs" to s[KatanaAudio.S_RING_FRAMES] / RATE * 1000,
+    ) + perf)
+  }
+
+  /** CPU do processo e das threads de áudio (% de um núcleo), bateria e taxa medida, a cada ~1 s. */
+  private fun updatePerf(s: DoubleArray) {
+    val t = SystemClock.elapsedRealtime()
+    val cpu = Process.getElapsedCpuTime()
+    val usb = s[KatanaAudio.S_CPU_USB_MS]
+    val wr = s[KatanaAudio.S_CPU_WRITER_MS]
+    val frames = s[KatanaAudio.S_FRAMES_IN]
+    if (winT == 0L) {
+      winT = t; winCpu = cpu; winUsb = usb; winWr = wr; winFrames = frames
+      return
+    }
+    val dt = (t - winT).toDouble()
+    if (dt < 1000) return
+    val bm = context().getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+    val cur = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: Int.MIN_VALUE
+    perf = mapOf(
+      "cpuProcess" to (cpu - winCpu) / dt * 100,
+      "cpuUsb" to (usb - winUsb) / dt * 100,
+      "cpuWriter" to (wr - winWr) / dt * 100,
+      "rate" to (frames - winFrames) / dt * 1000,
+      "battery" to bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 },
+      // o padrão é µA (negativo = descarregando, na maioria dos aparelhos); alguns aparelhos já mandam mA
+      "batteryCurrentMa" to cur.takeIf { it != Int.MIN_VALUE && it != 0 }?.let { if (kotlin.math.abs(it) < 20000) it.toDouble() else it / 1000.0 },
+    )
+    winT = t; winCpu = cpu; winUsb = usb; winWr = wr; winFrames = frames
+  }
+}

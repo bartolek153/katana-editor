@@ -28,7 +28,8 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "test": "tsx --test src/**/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:native": "sh modules/katana-usb/android/src/main/cpp/test/run.sh"
   },
   "private": true
 }
