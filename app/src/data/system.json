@@ -1,0 +1,6330 @@
+{
+ "source": "gen_system.py (BTS address_map.js + export/item.json + layout.div)",
+ "groups": {
+  "COM": "10 00 00 00",
+  "USB_COM": "10 00 02 00",
+  "GLOBAL_COM": "10 00 04 00",
+  "GLOBAL_EACH(1)": "10 00 06 00",
+  "GLOBAL_EACH(2)": "10 00 08 00",
+  "GLOBAL_EACH(3)": "10 00 0A 00",
+  "GLOBAL_PEQ(1)": "10 00 0C 00",
+  "GLOBAL_PEQ(2)": "10 00 0E 00",
+  "GLOBAL_PEQ(3)": "10 00 10 00",
+  "GLOBAL_GE10(1)": "10 00 12 00",
+  "GLOBAL_GE10(2)": "10 00 14 00",
+  "GLOBAL_GE10(3)": "10 00 16 00",
+  "LINEOUT_COM": "10 00 18 00",
+  "LINEOUT(1)": "10 00 1A 00",
+  "LINEOUT(2)": "10 00 1C 00",
+  "POWERAMPIN": "10 00 1E 00",
+  "POWERADJUST": "10 00 20 00",
+  "GAFC": "10 00 22 00",
+  "MIDI_COM": "10 00 24 00",
+  "MIDI_CC": "10 00 26 00",
+  "MIDI_PC": "10 00 28 00"
+ },
+ "blocks": [
+  {
+   "group": "USB_COM",
+   "addr": "10 00 02 00",
+   "size": 5
+  },
+  {
+   "group": "GLOBAL_COM",
+   "addr": "10 00 04 00",
+   "size": 2
+  },
+  {
+   "group": "GLOBAL_EACH(1)",
+   "addr": "10 00 06 00",
+   "size": 2
+  },
+  {
+   "group": "GLOBAL_EACH(2)",
+   "addr": "10 00 08 00",
+   "size": 2
+  },
+  {
+   "group": "GLOBAL_EACH(3)",
+   "addr": "10 00 0A 00",
+   "size": 2
+  },
+  {
+   "group": "GLOBAL_PEQ(1)",
+   "addr": "10 00 0C 00",
+   "size": 11
+  },
+  {
+   "group": "GLOBAL_PEQ(2)",
+   "addr": "10 00 0E 00",
+   "size": 11
+  },
+  {
+   "group": "GLOBAL_PEQ(3)",
+   "addr": "10 00 10 00",
+   "size": 11
+  },
+  {
+   "group": "GLOBAL_GE10(1)",
+   "addr": "10 00 12 00",
+   "size": 11
+  },
+  {
+   "group": "GLOBAL_GE10(2)",
+   "addr": "10 00 14 00",
+   "size": 11
+  },
+  {
+   "group": "GLOBAL_GE10(3)",
+   "addr": "10 00 16 00",
+   "size": 11
+  },
+  {
+   "group": "LINEOUT_COM",
+   "addr": "10 00 18 00",
+   "size": 3
+  },
+  {
+   "group": "LINEOUT(1)",
+   "addr": "10 00 1A 00",
+   "size": 5
+  },
+  {
+   "group": "LINEOUT(2)",
+   "addr": "10 00 1C 00",
+   "size": 5
+  },
+  {
+   "group": "POWERAMPIN",
+   "addr": "10 00 1E 00",
+   "size": 3
+  },
+  {
+   "group": "MIDI_COM",
+   "addr": "10 00 24 00",
+   "size": 1
+  },
+  {
+   "group": "MIDI_CC",
+   "addr": "10 00 26 00",
+   "size": 19
+  },
+  {
+   "group": "MIDI_PC",
+   "addr": "10 00 28 00",
+   "size": 9
+  }
+ ],
+ "sections": [
+  {
+   "key": "lineout",
+   "label": "LINE OUT",
+   "bts": "LINE OUT SETTING",
+   "hint": "Som da saída PHONES/LINE OUT (fone, mesa, gravador). AIR FEEL usa um dos 3 ajustes prontos; CUSTOM usa a memória M1 ou M2 com microfone virtual.",
+   "subst": {
+    "LINEOUT": "SYSTEM_LINEOUT_COM_SELECT"
+   },
+   "controls": [
+    {
+     "id": "line-out-sw-btn",
+     "label": "MODO",
+     "group": "LINEOUT_COM",
+     "param": "SYSTEM_LINEOUT_COM_SW",
+     "off": 2,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 1,
+     "ofs": 0,
+     "init": 0,
+     "kind": "switch",
+     "widget": "seg",
+     "options": [
+      [
+       0,
+       "AIR FEEL"
+      ],
+      [
+       1,
+       "CUSTOM"
+      ]
+     ]
+    },
+    {
+     "id": "line-out-setting-line-out-mode-select-box",
+     "label": "LINE OUT AIR FEEL",
+     "group": "LINEOUT_COM",
+     "param": "SYSTEM_LINEOUT_COM_LINEOUT_AIRFEEL_MODE",
+     "off": 1,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 2,
+     "ofs": 0,
+     "init": 0,
+     "kind": "select",
+     "widget": "seg",
+     "options": [
+      [
+       0,
+       "REC"
+      ],
+      [
+       2,
+       "BLEND"
+      ],
+      [
+       1,
+       "LIVE"
+      ]
+     ],
+     "when": [
+      "SYSTEM_LINEOUT_COM_SW",
+      0
+     ]
+    },
+    {
+     "id": "line-custom-select-box",
+     "label": "MEMÓRIA",
+     "group": "LINEOUT_COM",
+     "param": "SYSTEM_LINEOUT_COM_SELECT",
+     "off": 0,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 1,
+     "ofs": 0,
+     "init": 0,
+     "kind": "select",
+     "widget": "seg",
+     "options": [
+      [
+       0,
+       "M1"
+      ],
+      [
+       1,
+       "M2"
+      ]
+     ],
+     "when": [
+      "SYSTEM_LINEOUT_COM_SW",
+      1
+     ]
+    },
+    {
+     "id": "line-custom-m1-mic-type-select-box",
+     "label": "MIC TYPE",
+     "group": "LINEOUT(1)",
+     "param": "SYSTEM_LINEOUT_MIC_TYPE",
+     "off": 0,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 4,
+     "ofs": 0,
+     "init": 2,
+     "kind": "select",
+     "widget": "seg",
+     "options": [
+      [
+       0,
+       "DYN57"
+      ],
+      [
+       1,
+       "DYN421"
+      ],
+      [
+       2,
+       "CND451"
+      ],
+      [
+       3,
+       "CND87"
+      ],
+      [
+       4,
+       "RBN121"
+      ]
+     ],
+     "when": [
+      "SYSTEM_LINEOUT_COM_SW",
+      1
+     ]
+    },
+    {
+     "id": "line-custom-m1-mic-distance-slider",
+     "label": "MIC DISTANCE",
+     "group": "LINEOUT(1)",
+     "param": "SYSTEM_LINEOUT_MIC_DISTANCE",
+     "off": 1,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 20,
+     "ofs": 0,
+     "init": 2,
+     "kind": "dial",
+     "widget": "knob",
+     "fmt": "value + 'cm'",
+     "when": [
+      "SYSTEM_LINEOUT_COM_SW",
+      1
+     ]
+    },
+    {
+     "id": "line-custom-m1-mic-position-slider",
+     "label": "MIC POSITION",
+     "group": "LINEOUT(1)",
+     "param": "SYSTEM_LINEOUT_MIC_POSITION",
+     "off": 2,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 10,
+     "ofs": 0,
+     "init": 2,
+     "kind": "dial",
+     "widget": "knob",
+     "fmt": "value + 'cm'",
+     "when": [
+      "SYSTEM_LINEOUT_COM_SW",
+      1
+     ]
+    },
+    {
+     "id": "line-custom-m1-am-pre-slider",
+     "label": "AMBIENCE PREDELAY",
+     "group": "LINEOUT(1)",
+     "param": "SYSTEM_LINEOUT_AMBIENCE_PRE_DELAY",
+     "off": 3,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 100,
+     "ofs": 0,
+     "init": 0,
+     "kind": "dial",
+     "widget": "knob",
+     "fmt": "value",
+     "when": [
+      "SYSTEM_LINEOUT_COM_SW",
+      1
+     ]
+    },
+    {
+     "id": "line-custom-m1-am-level-slider",
+     "label": "AMBIENCE LEVEL",
+     "group": "LINEOUT(1)",
+     "param": "SYSTEM_LINEOUT_AMBIENCE_LEVEL",
+     "off": 4,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 100,
+     "ofs": 0,
+     "init": 0,
+     "kind": "dial",
+     "widget": "knob",
+     "fmt": "value",
+     "when": [
+      "SYSTEM_LINEOUT_COM_SW",
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "key": "globaleq",
+   "label": "GLOBAL EQ",
+   "bts": "GLOBAL EQ",
+   "hint": "Equalizador que vale para todos os canais (ajusta o amp à sala ou ao fone). Três memórias: verde, vermelho e amarelo.",
+   "subst": {
+    "GLOBAL_EACH": "SYSTEM_GLOBAL_COM_GLOBAL_EQ_SELECT",
+    "GLOBAL_PEQ": "SYSTEM_GLOBAL_COM_GLOBAL_EQ_SELECT",
+    "GLOBAL_GE10": "SYSTEM_GLOBAL_COM_GLOBAL_EQ_SELECT"
+   },
+   "controls": [
+    {
+     "id": "toneshape-sw-btn",
+     "label": "SW",
+     "group": "GLOBAL_COM",
+     "param": "SYSTEM_GLOBAL_COM_GLOBAL_EQ_SW",
+     "off": 0,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 1,
+     "ofs": 0,
+     "init": 0,
+     "kind": "switch",
+     "widget": "seg",
+     "options": [
+      [
+       0,
+       "OFF"
+      ],
+      [
+       1,
+       "ON"
+      ]
+     ]
+    },
+    {
+     "id": "toneshape-switcher",
+     "label": "MEMÓRIA",
+     "group": "GLOBAL_COM",
+     "param": "SYSTEM_GLOBAL_COM_GLOBAL_EQ_SELECT",
+     "off": 1,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 2,
+     "ofs": 0,
+     "init": 0,
+     "kind": "select",
+     "widget": "color",
+     "options": [
+      [
+       0,
+       "VERDE"
+      ],
+      [
+       1,
+       "VERMELHO"
+      ],
+      [
+       2,
+       "AMARELO"
+      ]
+     ]
+    },
+    {
+     "id": "toneshape-position-select-box",
+     "label": "POSITION",
+     "group": "GLOBAL_EACH(1)",
+     "param": "SYSTEM_GLOBAL_EACH_POSITION",
+     "off": 0,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 3,
+     "ofs": 0,
+     "init": 0,
+     "kind": "select",
+     "widget": "seg",
+     "options": [
+      [
+       0,
+       "INPUT"
+      ],
+      [
+       1,
+       "OUTPUT"
+      ],
+      [
+       2,
+       "LINE OUT"
+      ],
+      [
+       3,
+       "SP OUT"
+      ]
+     ]
+    },
+    {
+     "id": "toneshape-type-select-box",
+     "label": "TYPE",
+     "group": "GLOBAL_EACH(1)",
+     "param": "SYSTEM_GLOBAL_EACH_TYPE",
+     "off": 1,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 1,
+     "ofs": 0,
+     "init": 0,
+     "kind": "select",
+     "widget": "seg",
+     "options": [
+      [
+       0,
+       "PARAMETRIC EQ"
+      ],
+      [
+       1,
+       "GE-10"
+      ]
+     ]
+    },
+    {
+     "id": "toneshape-peq-low-cut-dial",
+     "label": "LOW CUT",
+     "group": "GLOBAL_PEQ(1)",
+     "param": "SYSTEM_GLOBAL_PEQ_LOW_CUT",
+     "off": 0,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 17,
+     "ofs": 0,
+     "init": 0,
+     "kind": "dial",
+     "widget": "knob",
+     "values": [
+      "FLAT",
+      "20.0 Hz",
+      "25.0 Hz",
+      "31.5 Hz",
+      "40.0 Hz",
+      "50.0 Hz",
+      "63.0 Hz",
+      "80.0 Hz",
+      "100 Hz",
+      "125 Hz",
+      "160 Hz",
+      "200 Hz",
+      "250 Hz",
+      "315 Hz",
+      "400 Hz",
+      "500 Hz",
+      "630 Hz",
+      "800 Hz"
+     ],
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      0
+     ]
+    },
+    {
+     "id": "toneshape-peq-low-gain-dial",
+     "label": "LOW GAIN",
+     "group": "GLOBAL_PEQ(1)",
+     "param": "SYSTEM_GLOBAL_PEQ_LOW_GAIN",
+     "off": 1,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": -20,
+     "max": 20,
+     "ofs": 20,
+     "init": 0,
+     "kind": "dial",
+     "widget": "knob",
+     "fmt": "((value>0)? '+':'') + value + 'dB'",
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      0
+     ]
+    },
+    {
+     "id": "toneshape-peq-low-mid-freq-dial",
+     "label": "LOW-MID FREQ",
+     "group": "GLOBAL_PEQ(1)",
+     "param": "SYSTEM_GLOBAL_PEQ_LOWMID_FREQ",
+     "off": 2,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 27,
+     "ofs": 0,
+     "init": 14,
+     "kind": "dial",
+     "widget": "knob",
+     "values": [
+      "20.0 Hz",
+      "25.0 Hz",
+      "31.5 Hz",
+      "40.0 Hz",
+      "50.0 Hz",
+      "63.0 Hz",
+      "80.0 Hz",
+      "100 Hz",
+      "125 Hz",
+      "160 Hz",
+      "200 Hz",
+      "250 Hz",
+      "315 Hz",
+      "400 Hz",
+      "500 Hz",
+      "630 Hz",
+      "800 Hz",
+      "1.00 kHz",
+      "1.25 kHz",
+      "1.60 kHz",
+      "2.00 kHz",
+      "2.50 kHz",
+      "3.15 kHz",
+      "4.00 kHz",
+      "5.00 kHz",
+      "6.30 kHz",
+      "8.00 kHz",
+      "10.0 kHz"
+     ],
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      0
+     ]
+    },
+    {
+     "id": "toneshape-peq-low-mid-q-dial",
+     "label": "LOW-MID Q",
+     "group": "GLOBAL_PEQ(1)",
+     "param": "SYSTEM_GLOBAL_PEQ_LOWMID_Q",
+     "off": 3,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 5,
+     "ofs": 0,
+     "init": 1,
+     "kind": "dial",
+     "widget": "knob",
+     "values": [
+      "0.5",
+      "1",
+      "2",
+      "4",
+      "8",
+      "16"
+     ],
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      0
+     ]
+    },
+    {
+     "id": "toneshape-peq-low-mid-gain-dial",
+     "label": "LOW-MID GAIN",
+     "group": "GLOBAL_PEQ(1)",
+     "param": "SYSTEM_GLOBAL_PEQ_LOWMID_GAIN",
+     "off": 4,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": -20,
+     "max": 20,
+     "ofs": 20,
+     "init": 0,
+     "kind": "dial",
+     "widget": "knob",
+     "fmt": "((value>0)? '+':'') + value + 'dB'",
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      0
+     ]
+    },
+    {
+     "id": "toneshape-peq-high-mid-freq-dial",
+     "label": "HIGH-MID FREQ",
+     "group": "GLOBAL_PEQ(1)",
+     "param": "SYSTEM_GLOBAL_PEQ_HIGHMID_FREQ",
+     "off": 5,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 27,
+     "ofs": 0,
+     "init": 23,
+     "kind": "dial",
+     "widget": "knob",
+     "values": [
+      "20.0 Hz",
+      "25.0 Hz",
+      "31.5 Hz",
+      "40.0 Hz",
+      "50.0 Hz",
+      "63.0 Hz",
+      "80.0 Hz",
+      "100 Hz",
+      "125 Hz",
+      "160 Hz",
+      "200 Hz",
+      "250 Hz",
+      "315 Hz",
+      "400 Hz",
+      "500 Hz",
+      "630 Hz",
+      "800 Hz",
+      "1.00 kHz",
+      "1.25 kHz",
+      "1.60 kHz",
+      "2.00 kHz",
+      "2.50 kHz",
+      "3.15 kHz",
+      "4.00 kHz",
+      "5.00 kHz",
+      "6.30 kHz",
+      "8.00 kHz",
+      "10.0 kHz"
+     ],
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      0
+     ]
+    },
+    {
+     "id": "toneshape-peq-high-mid-q-dial",
+     "label": "HIGH-MID Q",
+     "group": "GLOBAL_PEQ(1)",
+     "param": "SYSTEM_GLOBAL_PEQ_HIGHMID_Q",
+     "off": 6,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 5,
+     "ofs": 0,
+     "init": 1,
+     "kind": "dial",
+     "widget": "knob",
+     "values": [
+      "0.5",
+      "1",
+      "2",
+      "4",
+      "8",
+      "16"
+     ],
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      0
+     ]
+    },
+    {
+     "id": "toneshape-peq-high-mid-gain-dial",
+     "label": "HIGH-MID GAIN",
+     "group": "GLOBAL_PEQ(1)",
+     "param": "SYSTEM_GLOBAL_PEQ_HIGHMID_GAIN",
+     "off": 7,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": -20,
+     "max": 20,
+     "ofs": 20,
+     "init": 0,
+     "kind": "dial",
+     "widget": "knob",
+     "fmt": "((value>0)? '+':'') + value + 'dB'",
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      0
+     ]
+    },
+    {
+     "id": "toneshape-peq-high-gain-dial",
+     "label": "HIGH GAIN",
+     "group": "GLOBAL_PEQ(1)",
+     "param": "SYSTEM_GLOBAL_PEQ_HIGH_GAIN",
+     "off": 8,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": -20,
+     "max": 20,
+     "ofs": 20,
+     "init": 0,
+     "kind": "dial",
+     "widget": "knob",
+     "fmt": "((value>0)? '+':'') + value + 'dB'",
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      0
+     ]
+    },
+    {
+     "id": "toneshape-peq-high-cut-dial",
+     "label": "HIGH CUT",
+     "group": "GLOBAL_PEQ(1)",
+     "param": "SYSTEM_GLOBAL_PEQ_HIGH_CUT",
+     "off": 9,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 14,
+     "ofs": 0,
+     "init": 14,
+     "kind": "dial",
+     "widget": "knob",
+     "values": [
+      "630 Hz",
+      "800 Hz",
+      "1.00 kHz",
+      "1.25 kHz",
+      "1.60 kHz",
+      "2.00 kHz",
+      "2.50 kHz",
+      "3.15 kHz",
+      "4.00 kHz",
+      "5.00 kHz",
+      "6.30 kHz",
+      "8.00 kHz",
+      "10.0 kHz",
+      "12.5 kHz",
+      "FLAT"
+     ],
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      0
+     ]
+    },
+    {
+     "id": "toneshape-peq-level-dial",
+     "label": "LEVEL",
+     "group": "GLOBAL_PEQ(1)",
+     "param": "SYSTEM_GLOBAL_PEQ_LEVEL",
+     "off": 10,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": -20,
+     "max": 20,
+     "ofs": 20,
+     "init": 0,
+     "kind": "dial",
+     "widget": "knob",
+     "fmt": "((value>0)? '+':'') + value + 'dB'",
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      0
+     ]
+    },
+    {
+     "id": "toneshape-geq-31hz-slider",
+     "label": "31Hz",
+     "group": "GLOBAL_GE10(1)",
+     "param": "SYSTEM_GLOBAL_GE10_31Hz",
+     "off": 0,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": -24,
+     "max": 24,
+     "ofs": 24,
+     "init": 0,
+     "kind": "dial",
+     "widget": "slider",
+     "fmt": "((value>0)?'+':'')+(value/2)+((value&1)?'':'.0')+'<br>dB'",
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      1
+     ]
+    },
+    {
+     "id": "toneshape-geq-62hz-slider",
+     "label": "62Hz",
+     "group": "GLOBAL_GE10(1)",
+     "param": "SYSTEM_GLOBAL_GE10_62Hz",
+     "off": 1,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": -24,
+     "max": 24,
+     "ofs": 24,
+     "init": 0,
+     "kind": "dial",
+     "widget": "slider",
+     "fmt": "((value>0)?'+':'')+(value/2)+((value&1)?'':'.0')+'<br>dB'",
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      1
+     ]
+    },
+    {
+     "id": "toneshape-geq-125hz-slider",
+     "label": "125Hz",
+     "group": "GLOBAL_GE10(1)",
+     "param": "SYSTEM_GLOBAL_GE10_125Hz",
+     "off": 2,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": -24,
+     "max": 24,
+     "ofs": 24,
+     "init": 0,
+     "kind": "dial",
+     "widget": "slider",
+     "fmt": "((value>0)?'+':'')+(value/2)+((value&1)?'':'.0')+'<br>dB'",
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      1
+     ]
+    },
+    {
+     "id": "toneshape-geq-250hz-slider",
+     "label": "250Hz",
+     "group": "GLOBAL_GE10(1)",
+     "param": "SYSTEM_GLOBAL_GE10_250Hz",
+     "off": 3,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": -24,
+     "max": 24,
+     "ofs": 24,
+     "init": 0,
+     "kind": "dial",
+     "widget": "slider",
+     "fmt": "((value>0)?'+':'')+(value/2)+((value&1)?'':'.0')+'<br>dB'",
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      1
+     ]
+    },
+    {
+     "id": "toneshape-geq-500hz-slider",
+     "label": "500Hz",
+     "group": "GLOBAL_GE10(1)",
+     "param": "SYSTEM_GLOBAL_GE10_500Hz",
+     "off": 4,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": -24,
+     "max": 24,
+     "ofs": 24,
+     "init": 0,
+     "kind": "dial",
+     "widget": "slider",
+     "fmt": "((value>0)?'+':'')+(value/2)+((value&1)?'':'.0')+'<br>dB'",
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      1
+     ]
+    },
+    {
+     "id": "toneshape-geq-1khz-slider",
+     "label": "1kHz",
+     "group": "GLOBAL_GE10(1)",
+     "param": "SYSTEM_GLOBAL_GE10_1kHz",
+     "off": 5,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": -24,
+     "max": 24,
+     "ofs": 24,
+     "init": 0,
+     "kind": "dial",
+     "widget": "slider",
+     "fmt": "((value>0)?'+':'')+(value/2)+((value&1)?'':'.0')+'<br>dB'",
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      1
+     ]
+    },
+    {
+     "id": "toneshape-geq-2khz-slider",
+     "label": "2kHz",
+     "group": "GLOBAL_GE10(1)",
+     "param": "SYSTEM_GLOBAL_GE10_2kHz",
+     "off": 6,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": -24,
+     "max": 24,
+     "ofs": 24,
+     "init": 0,
+     "kind": "dial",
+     "widget": "slider",
+     "fmt": "((value>0)?'+':'')+(value/2)+((value&1)?'':'.0')+'<br>dB'",
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      1
+     ]
+    },
+    {
+     "id": "toneshape-geq-4khz-slider",
+     "label": "4kHz",
+     "group": "GLOBAL_GE10(1)",
+     "param": "SYSTEM_GLOBAL_GE10_4kHz",
+     "off": 7,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": -24,
+     "max": 24,
+     "ofs": 24,
+     "init": 0,
+     "kind": "dial",
+     "widget": "slider",
+     "fmt": "((value>0)?'+':'')+(value/2)+((value&1)?'':'.0')+'<br>dB'",
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      1
+     ]
+    },
+    {
+     "id": "toneshape-geq-8khz-slider",
+     "label": "8kHz",
+     "group": "GLOBAL_GE10(1)",
+     "param": "SYSTEM_GLOBAL_GE10_8kHz",
+     "off": 8,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": -24,
+     "max": 24,
+     "ofs": 24,
+     "init": 0,
+     "kind": "dial",
+     "widget": "slider",
+     "fmt": "((value>0)?'+':'')+(value/2)+((value&1)?'':'.0')+'<br>dB'",
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      1
+     ]
+    },
+    {
+     "id": "toneshape-geq-16khz-slider",
+     "label": "16kHz",
+     "group": "GLOBAL_GE10(1)",
+     "param": "SYSTEM_GLOBAL_GE10_16kHz",
+     "off": 9,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": -24,
+     "max": 24,
+     "ofs": 24,
+     "init": 0,
+     "kind": "dial",
+     "widget": "slider",
+     "fmt": "((value>0)?'+':'')+(value/2)+((value&1)?'':'.0')+'<br>dB'",
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      1
+     ]
+    },
+    {
+     "id": "toneshape-geq-level-slider",
+     "label": "LEVEL",
+     "group": "GLOBAL_GE10(1)",
+     "param": "SYSTEM_GLOBAL_GE10_LEVEL",
+     "off": 10,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": -24,
+     "max": 24,
+     "ofs": 24,
+     "init": 0,
+     "kind": "dial",
+     "widget": "slider",
+     "fmt": "((value>0)?'+':'')+(value/2)+((value&1)?'':'.0')+'<br>dB'",
+     "when": [
+      "SYSTEM_GLOBAL_EACH_TYPE",
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "key": "usb",
+   "label": "USB",
+   "bts": "USB SETTING",
+   "hint": "Áudio pelo cabo USB (gravação no celular/computador).",
+   "controls": [
+    {
+     "id": "usb-setting-mix-level-dial",
+     "label": "MIX LEVEL",
+     "group": "USB_COM",
+     "param": "SYSTEM_USB_COM_MIX_LEV",
+     "off": 2,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 100,
+     "ofs": 0,
+     "init": 25,
+     "kind": "dial",
+     "widget": "knob",
+     "fmt": "(value * 2) + '%'"
+    },
+    {
+     "id": "usb-setting-effect-out-level-dial",
+     "label": "EFFECT OUT LEVEL",
+     "group": "USB_COM",
+     "param": "SYSTEM_USB_COM_OUT_LEV",
+     "off": 1,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 100,
+     "ofs": 0,
+     "init": 50,
+     "kind": "dial",
+     "widget": "knob",
+     "fmt": "(value * 2) + '%'"
+    },
+    {
+     "id": "usb-setting-dry-out-level-dial",
+     "label": "DRY OUT LEVEL",
+     "group": "USB_COM",
+     "param": "SYSTEM_USB_COM_2_OUT_LEV",
+     "off": 4,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 100,
+     "ofs": 0,
+     "init": 50,
+     "kind": "dial",
+     "widget": "knob",
+     "fmt": "(value * 2) + '%'"
+    },
+    {
+     "id": "usb-setting-to-effect-level-dial",
+     "label": "TO EFFECT LEVEL",
+     "group": "USB_COM",
+     "param": "SYSTEM_USB_COM_INPUT_LEVEL",
+     "off": 0,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": -20,
+     "max": 20,
+     "ofs": 20,
+     "init": 0,
+     "kind": "dial",
+     "widget": "knob",
+     "fmt": "((value>0)? '+':'') + value + 'dB'"
+    },
+    {
+     "id": "usb-setting-loop-back-btn",
+     "label": "LOOP BACK",
+     "group": "USB_COM",
+     "param": "SYSTEM_USB_COM_LOOPBACK",
+     "off": 3,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 1,
+     "ofs": 0,
+     "init": 0,
+     "kind": "select",
+     "widget": "seg",
+     "options": [
+      [
+       0,
+       "OFF"
+      ],
+      [
+       1,
+       "ON"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "key": "poweramp",
+   "label": "POWER AMP IN",
+   "bts": "POWER AMP IN SETTING",
+   "hint": "Filtro e nível da entrada POWER AMP IN (só vale com algo ligado nela).",
+   "controls": [
+    {
+     "id": "power-amp-in-setting-cab-eq-type-dial",
+     "label": "HPF TYPE",
+     "group": "POWERAMPIN",
+     "param": "SYSTEM_POWERAMPIN_HPF_TYPE",
+     "off": 0,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 4,
+     "ofs": 0,
+     "init": 0,
+     "kind": "dial",
+     "widget": "knob",
+     "values": [
+      "FLAT",
+      "-6dB /oct",
+      "-12dB /oct",
+      "-18dB /oct",
+      "-24dB /oct"
+     ]
+    },
+    {
+     "id": "power-amp-in-setting-cab-eq-freq-dial",
+     "label": "HPF FREQ",
+     "group": "POWERAMPIN",
+     "param": "SYSTEM_POWERAMPIN_FREQUENCY",
+     "off": 1,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 1,
+     "max": 100,
+     "ofs": -1,
+     "init": 1,
+     "kind": "dial",
+     "widget": "knob",
+     "fmt": "value + 'Hz'"
+    },
+    {
+     "id": "power-amp-in-setting-cab-eq-level-dial",
+     "label": "LEVEL",
+     "group": "POWERAMPIN",
+     "param": "SYSTEM_POWERAMPIN_LEVEL",
+     "off": 2,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": -20,
+     "max": 20,
+     "ofs": 20,
+     "init": 0,
+     "kind": "dial",
+     "widget": "knob",
+     "fmt": "((value>0)? '+':'') + value + 'dB'"
+    }
+   ]
+  },
+  {
+   "key": "midi",
+   "label": "MIDI",
+   "bts": "MIDI SETTING",
+   "hint": "Mensagens MIDI que o amp recebe (pelo USB): canal, Program Change de cada canal e Control Change que liga/desliga cada efeito.",
+   "controls": [
+    {
+     "id": "midi-setting-rx-channel-select-box",
+     "label": "RX CHANNEL",
+     "group": "MIDI_COM",
+     "param": "SYSTEM_MIDI_COM_CHANNEL",
+     "off": 0,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 15,
+     "ofs": 0,
+     "init": 0,
+     "kind": "select",
+     "widget": "select",
+     "options": [
+      [
+       0,
+       "Ch.1"
+      ],
+      [
+       1,
+       "Ch.2"
+      ],
+      [
+       2,
+       "Ch.3"
+      ],
+      [
+       3,
+       "Ch.4"
+      ],
+      [
+       4,
+       "Ch.5"
+      ],
+      [
+       5,
+       "Ch.6"
+      ],
+      [
+       6,
+       "Ch.7"
+      ],
+      [
+       7,
+       "Ch.8"
+      ],
+      [
+       8,
+       "Ch.9"
+      ],
+      [
+       9,
+       "Ch.10"
+      ],
+      [
+       10,
+       "Ch.11"
+      ],
+      [
+       11,
+       "Ch.12"
+      ],
+      [
+       12,
+       "Ch.13"
+      ],
+      [
+       13,
+       "Ch.14"
+      ],
+      [
+       14,
+       "Ch.15"
+      ],
+      [
+       15,
+       "Ch.16"
+      ]
+     ]
+    },
+    {
+     "id": "midi-setting-rx-pc-p0-select-box",
+     "label": "RX PC PANEL",
+     "group": "MIDI_PC",
+     "param": "SYSTEM_MIDI_PC_PANEL",
+     "off": 0,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 127,
+     "ofs": 0,
+     "init": 4,
+     "kind": "select",
+     "widget": "select",
+     "options": [
+      [
+       0,
+       "1"
+      ],
+      [
+       1,
+       "2"
+      ],
+      [
+       2,
+       "3"
+      ],
+      [
+       3,
+       "4"
+      ],
+      [
+       4,
+       "5"
+      ],
+      [
+       5,
+       "6"
+      ],
+      [
+       6,
+       "7"
+      ],
+      [
+       7,
+       "8"
+      ],
+      [
+       8,
+       "9"
+      ],
+      [
+       9,
+       "10"
+      ],
+      [
+       10,
+       "11"
+      ],
+      [
+       11,
+       "12"
+      ],
+      [
+       12,
+       "13"
+      ],
+      [
+       13,
+       "14"
+      ],
+      [
+       14,
+       "15"
+      ],
+      [
+       15,
+       "16"
+      ],
+      [
+       16,
+       "17"
+      ],
+      [
+       17,
+       "18"
+      ],
+      [
+       18,
+       "19"
+      ],
+      [
+       19,
+       "20"
+      ],
+      [
+       20,
+       "21"
+      ],
+      [
+       21,
+       "22"
+      ],
+      [
+       22,
+       "23"
+      ],
+      [
+       23,
+       "24"
+      ],
+      [
+       24,
+       "25"
+      ],
+      [
+       25,
+       "26"
+      ],
+      [
+       26,
+       "27"
+      ],
+      [
+       27,
+       "28"
+      ],
+      [
+       28,
+       "29"
+      ],
+      [
+       29,
+       "30"
+      ],
+      [
+       30,
+       "31"
+      ],
+      [
+       31,
+       "32"
+      ],
+      [
+       32,
+       "33"
+      ],
+      [
+       33,
+       "34"
+      ],
+      [
+       34,
+       "35"
+      ],
+      [
+       35,
+       "36"
+      ],
+      [
+       36,
+       "37"
+      ],
+      [
+       37,
+       "38"
+      ],
+      [
+       38,
+       "39"
+      ],
+      [
+       39,
+       "40"
+      ],
+      [
+       40,
+       "41"
+      ],
+      [
+       41,
+       "42"
+      ],
+      [
+       42,
+       "43"
+      ],
+      [
+       43,
+       "44"
+      ],
+      [
+       44,
+       "45"
+      ],
+      [
+       45,
+       "46"
+      ],
+      [
+       46,
+       "47"
+      ],
+      [
+       47,
+       "48"
+      ],
+      [
+       48,
+       "49"
+      ],
+      [
+       49,
+       "50"
+      ],
+      [
+       50,
+       "51"
+      ],
+      [
+       51,
+       "52"
+      ],
+      [
+       52,
+       "53"
+      ],
+      [
+       53,
+       "54"
+      ],
+      [
+       54,
+       "55"
+      ],
+      [
+       55,
+       "56"
+      ],
+      [
+       56,
+       "57"
+      ],
+      [
+       57,
+       "58"
+      ],
+      [
+       58,
+       "59"
+      ],
+      [
+       59,
+       "60"
+      ],
+      [
+       60,
+       "61"
+      ],
+      [
+       61,
+       "62"
+      ],
+      [
+       62,
+       "63"
+      ],
+      [
+       63,
+       "64"
+      ],
+      [
+       64,
+       "65"
+      ],
+      [
+       65,
+       "66"
+      ],
+      [
+       66,
+       "67"
+      ],
+      [
+       67,
+       "68"
+      ],
+      [
+       68,
+       "69"
+      ],
+      [
+       69,
+       "70"
+      ],
+      [
+       70,
+       "71"
+      ],
+      [
+       71,
+       "72"
+      ],
+      [
+       72,
+       "73"
+      ],
+      [
+       73,
+       "74"
+      ],
+      [
+       74,
+       "75"
+      ],
+      [
+       75,
+       "76"
+      ],
+      [
+       76,
+       "77"
+      ],
+      [
+       77,
+       "78"
+      ],
+      [
+       78,
+       "79"
+      ],
+      [
+       79,
+       "80"
+      ],
+      [
+       80,
+       "81"
+      ],
+      [
+       81,
+       "82"
+      ],
+      [
+       82,
+       "83"
+      ],
+      [
+       83,
+       "84"
+      ],
+      [
+       84,
+       "85"
+      ],
+      [
+       85,
+       "86"
+      ],
+      [
+       86,
+       "87"
+      ],
+      [
+       87,
+       "88"
+      ],
+      [
+       88,
+       "89"
+      ],
+      [
+       89,
+       "90"
+      ],
+      [
+       90,
+       "91"
+      ],
+      [
+       91,
+       "92"
+      ],
+      [
+       92,
+       "93"
+      ],
+      [
+       93,
+       "94"
+      ],
+      [
+       94,
+       "95"
+      ],
+      [
+       95,
+       "96"
+      ],
+      [
+       96,
+       "97"
+      ],
+      [
+       97,
+       "98"
+      ],
+      [
+       98,
+       "99"
+      ],
+      [
+       99,
+       "100"
+      ],
+      [
+       100,
+       "101"
+      ],
+      [
+       101,
+       "102"
+      ],
+      [
+       102,
+       "103"
+      ],
+      [
+       103,
+       "104"
+      ],
+      [
+       104,
+       "105"
+      ],
+      [
+       105,
+       "106"
+      ],
+      [
+       106,
+       "107"
+      ],
+      [
+       107,
+       "108"
+      ],
+      [
+       108,
+       "109"
+      ],
+      [
+       109,
+       "110"
+      ],
+      [
+       110,
+       "111"
+      ],
+      [
+       111,
+       "112"
+      ],
+      [
+       112,
+       "113"
+      ],
+      [
+       113,
+       "114"
+      ],
+      [
+       114,
+       "115"
+      ],
+      [
+       115,
+       "116"
+      ],
+      [
+       116,
+       "117"
+      ],
+      [
+       117,
+       "118"
+      ],
+      [
+       118,
+       "119"
+      ],
+      [
+       119,
+       "120"
+      ],
+      [
+       120,
+       "121"
+      ],
+      [
+       121,
+       "122"
+      ],
+      [
+       122,
+       "123"
+      ],
+      [
+       123,
+       "124"
+      ],
+      [
+       124,
+       "125"
+      ],
+      [
+       125,
+       "126"
+      ],
+      [
+       126,
+       "127"
+      ],
+      [
+       127,
+       "128"
+      ]
+     ]
+    },
+    {
+     "id": "midi-setting-rx-pc-p1-select-box",
+     "label": "RX PC A: CH-1",
+     "group": "MIDI_PC",
+     "param": "SYSTEM_MIDI_PC_CH1A",
+     "off": 1,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 127,
+     "ofs": 0,
+     "init": 0,
+     "kind": "select",
+     "widget": "select",
+     "options": [
+      [
+       0,
+       "1"
+      ],
+      [
+       1,
+       "2"
+      ],
+      [
+       2,
+       "3"
+      ],
+      [
+       3,
+       "4"
+      ],
+      [
+       4,
+       "5"
+      ],
+      [
+       5,
+       "6"
+      ],
+      [
+       6,
+       "7"
+      ],
+      [
+       7,
+       "8"
+      ],
+      [
+       8,
+       "9"
+      ],
+      [
+       9,
+       "10"
+      ],
+      [
+       10,
+       "11"
+      ],
+      [
+       11,
+       "12"
+      ],
+      [
+       12,
+       "13"
+      ],
+      [
+       13,
+       "14"
+      ],
+      [
+       14,
+       "15"
+      ],
+      [
+       15,
+       "16"
+      ],
+      [
+       16,
+       "17"
+      ],
+      [
+       17,
+       "18"
+      ],
+      [
+       18,
+       "19"
+      ],
+      [
+       19,
+       "20"
+      ],
+      [
+       20,
+       "21"
+      ],
+      [
+       21,
+       "22"
+      ],
+      [
+       22,
+       "23"
+      ],
+      [
+       23,
+       "24"
+      ],
+      [
+       24,
+       "25"
+      ],
+      [
+       25,
+       "26"
+      ],
+      [
+       26,
+       "27"
+      ],
+      [
+       27,
+       "28"
+      ],
+      [
+       28,
+       "29"
+      ],
+      [
+       29,
+       "30"
+      ],
+      [
+       30,
+       "31"
+      ],
+      [
+       31,
+       "32"
+      ],
+      [
+       32,
+       "33"
+      ],
+      [
+       33,
+       "34"
+      ],
+      [
+       34,
+       "35"
+      ],
+      [
+       35,
+       "36"
+      ],
+      [
+       36,
+       "37"
+      ],
+      [
+       37,
+       "38"
+      ],
+      [
+       38,
+       "39"
+      ],
+      [
+       39,
+       "40"
+      ],
+      [
+       40,
+       "41"
+      ],
+      [
+       41,
+       "42"
+      ],
+      [
+       42,
+       "43"
+      ],
+      [
+       43,
+       "44"
+      ],
+      [
+       44,
+       "45"
+      ],
+      [
+       45,
+       "46"
+      ],
+      [
+       46,
+       "47"
+      ],
+      [
+       47,
+       "48"
+      ],
+      [
+       48,
+       "49"
+      ],
+      [
+       49,
+       "50"
+      ],
+      [
+       50,
+       "51"
+      ],
+      [
+       51,
+       "52"
+      ],
+      [
+       52,
+       "53"
+      ],
+      [
+       53,
+       "54"
+      ],
+      [
+       54,
+       "55"
+      ],
+      [
+       55,
+       "56"
+      ],
+      [
+       56,
+       "57"
+      ],
+      [
+       57,
+       "58"
+      ],
+      [
+       58,
+       "59"
+      ],
+      [
+       59,
+       "60"
+      ],
+      [
+       60,
+       "61"
+      ],
+      [
+       61,
+       "62"
+      ],
+      [
+       62,
+       "63"
+      ],
+      [
+       63,
+       "64"
+      ],
+      [
+       64,
+       "65"
+      ],
+      [
+       65,
+       "66"
+      ],
+      [
+       66,
+       "67"
+      ],
+      [
+       67,
+       "68"
+      ],
+      [
+       68,
+       "69"
+      ],
+      [
+       69,
+       "70"
+      ],
+      [
+       70,
+       "71"
+      ],
+      [
+       71,
+       "72"
+      ],
+      [
+       72,
+       "73"
+      ],
+      [
+       73,
+       "74"
+      ],
+      [
+       74,
+       "75"
+      ],
+      [
+       75,
+       "76"
+      ],
+      [
+       76,
+       "77"
+      ],
+      [
+       77,
+       "78"
+      ],
+      [
+       78,
+       "79"
+      ],
+      [
+       79,
+       "80"
+      ],
+      [
+       80,
+       "81"
+      ],
+      [
+       81,
+       "82"
+      ],
+      [
+       82,
+       "83"
+      ],
+      [
+       83,
+       "84"
+      ],
+      [
+       84,
+       "85"
+      ],
+      [
+       85,
+       "86"
+      ],
+      [
+       86,
+       "87"
+      ],
+      [
+       87,
+       "88"
+      ],
+      [
+       88,
+       "89"
+      ],
+      [
+       89,
+       "90"
+      ],
+      [
+       90,
+       "91"
+      ],
+      [
+       91,
+       "92"
+      ],
+      [
+       92,
+       "93"
+      ],
+      [
+       93,
+       "94"
+      ],
+      [
+       94,
+       "95"
+      ],
+      [
+       95,
+       "96"
+      ],
+      [
+       96,
+       "97"
+      ],
+      [
+       97,
+       "98"
+      ],
+      [
+       98,
+       "99"
+      ],
+      [
+       99,
+       "100"
+      ],
+      [
+       100,
+       "101"
+      ],
+      [
+       101,
+       "102"
+      ],
+      [
+       102,
+       "103"
+      ],
+      [
+       103,
+       "104"
+      ],
+      [
+       104,
+       "105"
+      ],
+      [
+       105,
+       "106"
+      ],
+      [
+       106,
+       "107"
+      ],
+      [
+       107,
+       "108"
+      ],
+      [
+       108,
+       "109"
+      ],
+      [
+       109,
+       "110"
+      ],
+      [
+       110,
+       "111"
+      ],
+      [
+       111,
+       "112"
+      ],
+      [
+       112,
+       "113"
+      ],
+      [
+       113,
+       "114"
+      ],
+      [
+       114,
+       "115"
+      ],
+      [
+       115,
+       "116"
+      ],
+      [
+       116,
+       "117"
+      ],
+      [
+       117,
+       "118"
+      ],
+      [
+       118,
+       "119"
+      ],
+      [
+       119,
+       "120"
+      ],
+      [
+       120,
+       "121"
+      ],
+      [
+       121,
+       "122"
+      ],
+      [
+       122,
+       "123"
+      ],
+      [
+       123,
+       "124"
+      ],
+      [
+       124,
+       "125"
+      ],
+      [
+       125,
+       "126"
+      ],
+      [
+       126,
+       "127"
+      ],
+      [
+       127,
+       "128"
+      ]
+     ]
+    },
+    {
+     "id": "midi-setting-rx-pc-p2-select-box",
+     "label": "RX PC A: CH-2",
+     "group": "MIDI_PC",
+     "param": "SYSTEM_MIDI_PC_CH2A",
+     "off": 2,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 127,
+     "ofs": 0,
+     "init": 1,
+     "kind": "select",
+     "widget": "select",
+     "options": [
+      [
+       0,
+       "1"
+      ],
+      [
+       1,
+       "2"
+      ],
+      [
+       2,
+       "3"
+      ],
+      [
+       3,
+       "4"
+      ],
+      [
+       4,
+       "5"
+      ],
+      [
+       5,
+       "6"
+      ],
+      [
+       6,
+       "7"
+      ],
+      [
+       7,
+       "8"
+      ],
+      [
+       8,
+       "9"
+      ],
+      [
+       9,
+       "10"
+      ],
+      [
+       10,
+       "11"
+      ],
+      [
+       11,
+       "12"
+      ],
+      [
+       12,
+       "13"
+      ],
+      [
+       13,
+       "14"
+      ],
+      [
+       14,
+       "15"
+      ],
+      [
+       15,
+       "16"
+      ],
+      [
+       16,
+       "17"
+      ],
+      [
+       17,
+       "18"
+      ],
+      [
+       18,
+       "19"
+      ],
+      [
+       19,
+       "20"
+      ],
+      [
+       20,
+       "21"
+      ],
+      [
+       21,
+       "22"
+      ],
+      [
+       22,
+       "23"
+      ],
+      [
+       23,
+       "24"
+      ],
+      [
+       24,
+       "25"
+      ],
+      [
+       25,
+       "26"
+      ],
+      [
+       26,
+       "27"
+      ],
+      [
+       27,
+       "28"
+      ],
+      [
+       28,
+       "29"
+      ],
+      [
+       29,
+       "30"
+      ],
+      [
+       30,
+       "31"
+      ],
+      [
+       31,
+       "32"
+      ],
+      [
+       32,
+       "33"
+      ],
+      [
+       33,
+       "34"
+      ],
+      [
+       34,
+       "35"
+      ],
+      [
+       35,
+       "36"
+      ],
+      [
+       36,
+       "37"
+      ],
+      [
+       37,
+       "38"
+      ],
+      [
+       38,
+       "39"
+      ],
+      [
+       39,
+       "40"
+      ],
+      [
+       40,
+       "41"
+      ],
+      [
+       41,
+       "42"
+      ],
+      [
+       42,
+       "43"
+      ],
+      [
+       43,
+       "44"
+      ],
+      [
+       44,
+       "45"
+      ],
+      [
+       45,
+       "46"
+      ],
+      [
+       46,
+       "47"
+      ],
+      [
+       47,
+       "48"
+      ],
+      [
+       48,
+       "49"
+      ],
+      [
+       49,
+       "50"
+      ],
+      [
+       50,
+       "51"
+      ],
+      [
+       51,
+       "52"
+      ],
+      [
+       52,
+       "53"
+      ],
+      [
+       53,
+       "54"
+      ],
+      [
+       54,
+       "55"
+      ],
+      [
+       55,
+       "56"
+      ],
+      [
+       56,
+       "57"
+      ],
+      [
+       57,
+       "58"
+      ],
+      [
+       58,
+       "59"
+      ],
+      [
+       59,
+       "60"
+      ],
+      [
+       60,
+       "61"
+      ],
+      [
+       61,
+       "62"
+      ],
+      [
+       62,
+       "63"
+      ],
+      [
+       63,
+       "64"
+      ],
+      [
+       64,
+       "65"
+      ],
+      [
+       65,
+       "66"
+      ],
+      [
+       66,
+       "67"
+      ],
+      [
+       67,
+       "68"
+      ],
+      [
+       68,
+       "69"
+      ],
+      [
+       69,
+       "70"
+      ],
+      [
+       70,
+       "71"
+      ],
+      [
+       71,
+       "72"
+      ],
+      [
+       72,
+       "73"
+      ],
+      [
+       73,
+       "74"
+      ],
+      [
+       74,
+       "75"
+      ],
+      [
+       75,
+       "76"
+      ],
+      [
+       76,
+       "77"
+      ],
+      [
+       77,
+       "78"
+      ],
+      [
+       78,
+       "79"
+      ],
+      [
+       79,
+       "80"
+      ],
+      [
+       80,
+       "81"
+      ],
+      [
+       81,
+       "82"
+      ],
+      [
+       82,
+       "83"
+      ],
+      [
+       83,
+       "84"
+      ],
+      [
+       84,
+       "85"
+      ],
+      [
+       85,
+       "86"
+      ],
+      [
+       86,
+       "87"
+      ],
+      [
+       87,
+       "88"
+      ],
+      [
+       88,
+       "89"
+      ],
+      [
+       89,
+       "90"
+      ],
+      [
+       90,
+       "91"
+      ],
+      [
+       91,
+       "92"
+      ],
+      [
+       92,
+       "93"
+      ],
+      [
+       93,
+       "94"
+      ],
+      [
+       94,
+       "95"
+      ],
+      [
+       95,
+       "96"
+      ],
+      [
+       96,
+       "97"
+      ],
+      [
+       97,
+       "98"
+      ],
+      [
+       98,
+       "99"
+      ],
+      [
+       99,
+       "100"
+      ],
+      [
+       100,
+       "101"
+      ],
+      [
+       101,
+       "102"
+      ],
+      [
+       102,
+       "103"
+      ],
+      [
+       103,
+       "104"
+      ],
+      [
+       104,
+       "105"
+      ],
+      [
+       105,
+       "106"
+      ],
+      [
+       106,
+       "107"
+      ],
+      [
+       107,
+       "108"
+      ],
+      [
+       108,
+       "109"
+      ],
+      [
+       109,
+       "110"
+      ],
+      [
+       110,
+       "111"
+      ],
+      [
+       111,
+       "112"
+      ],
+      [
+       112,
+       "113"
+      ],
+      [
+       113,
+       "114"
+      ],
+      [
+       114,
+       "115"
+      ],
+      [
+       115,
+       "116"
+      ],
+      [
+       116,
+       "117"
+      ],
+      [
+       117,
+       "118"
+      ],
+      [
+       118,
+       "119"
+      ],
+      [
+       119,
+       "120"
+      ],
+      [
+       120,
+       "121"
+      ],
+      [
+       121,
+       "122"
+      ],
+      [
+       122,
+       "123"
+      ],
+      [
+       123,
+       "124"
+      ],
+      [
+       124,
+       "125"
+      ],
+      [
+       125,
+       "126"
+      ],
+      [
+       126,
+       "127"
+      ],
+      [
+       127,
+       "128"
+      ]
+     ]
+    },
+    {
+     "id": "midi-setting-rx-pc-p5-select-box",
+     "label": "RX PC B: CH-1",
+     "group": "MIDI_PC",
+     "param": "SYSTEM_MIDI_PC_CH1B",
+     "off": 5,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 127,
+     "ofs": 0,
+     "init": 5,
+     "kind": "select",
+     "widget": "select",
+     "options": [
+      [
+       0,
+       "1"
+      ],
+      [
+       1,
+       "2"
+      ],
+      [
+       2,
+       "3"
+      ],
+      [
+       3,
+       "4"
+      ],
+      [
+       4,
+       "5"
+      ],
+      [
+       5,
+       "6"
+      ],
+      [
+       6,
+       "7"
+      ],
+      [
+       7,
+       "8"
+      ],
+      [
+       8,
+       "9"
+      ],
+      [
+       9,
+       "10"
+      ],
+      [
+       10,
+       "11"
+      ],
+      [
+       11,
+       "12"
+      ],
+      [
+       12,
+       "13"
+      ],
+      [
+       13,
+       "14"
+      ],
+      [
+       14,
+       "15"
+      ],
+      [
+       15,
+       "16"
+      ],
+      [
+       16,
+       "17"
+      ],
+      [
+       17,
+       "18"
+      ],
+      [
+       18,
+       "19"
+      ],
+      [
+       19,
+       "20"
+      ],
+      [
+       20,
+       "21"
+      ],
+      [
+       21,
+       "22"
+      ],
+      [
+       22,
+       "23"
+      ],
+      [
+       23,
+       "24"
+      ],
+      [
+       24,
+       "25"
+      ],
+      [
+       25,
+       "26"
+      ],
+      [
+       26,
+       "27"
+      ],
+      [
+       27,
+       "28"
+      ],
+      [
+       28,
+       "29"
+      ],
+      [
+       29,
+       "30"
+      ],
+      [
+       30,
+       "31"
+      ],
+      [
+       31,
+       "32"
+      ],
+      [
+       32,
+       "33"
+      ],
+      [
+       33,
+       "34"
+      ],
+      [
+       34,
+       "35"
+      ],
+      [
+       35,
+       "36"
+      ],
+      [
+       36,
+       "37"
+      ],
+      [
+       37,
+       "38"
+      ],
+      [
+       38,
+       "39"
+      ],
+      [
+       39,
+       "40"
+      ],
+      [
+       40,
+       "41"
+      ],
+      [
+       41,
+       "42"
+      ],
+      [
+       42,
+       "43"
+      ],
+      [
+       43,
+       "44"
+      ],
+      [
+       44,
+       "45"
+      ],
+      [
+       45,
+       "46"
+      ],
+      [
+       46,
+       "47"
+      ],
+      [
+       47,
+       "48"
+      ],
+      [
+       48,
+       "49"
+      ],
+      [
+       49,
+       "50"
+      ],
+      [
+       50,
+       "51"
+      ],
+      [
+       51,
+       "52"
+      ],
+      [
+       52,
+       "53"
+      ],
+      [
+       53,
+       "54"
+      ],
+      [
+       54,
+       "55"
+      ],
+      [
+       55,
+       "56"
+      ],
+      [
+       56,
+       "57"
+      ],
+      [
+       57,
+       "58"
+      ],
+      [
+       58,
+       "59"
+      ],
+      [
+       59,
+       "60"
+      ],
+      [
+       60,
+       "61"
+      ],
+      [
+       61,
+       "62"
+      ],
+      [
+       62,
+       "63"
+      ],
+      [
+       63,
+       "64"
+      ],
+      [
+       64,
+       "65"
+      ],
+      [
+       65,
+       "66"
+      ],
+      [
+       66,
+       "67"
+      ],
+      [
+       67,
+       "68"
+      ],
+      [
+       68,
+       "69"
+      ],
+      [
+       69,
+       "70"
+      ],
+      [
+       70,
+       "71"
+      ],
+      [
+       71,
+       "72"
+      ],
+      [
+       72,
+       "73"
+      ],
+      [
+       73,
+       "74"
+      ],
+      [
+       74,
+       "75"
+      ],
+      [
+       75,
+       "76"
+      ],
+      [
+       76,
+       "77"
+      ],
+      [
+       77,
+       "78"
+      ],
+      [
+       78,
+       "79"
+      ],
+      [
+       79,
+       "80"
+      ],
+      [
+       80,
+       "81"
+      ],
+      [
+       81,
+       "82"
+      ],
+      [
+       82,
+       "83"
+      ],
+      [
+       83,
+       "84"
+      ],
+      [
+       84,
+       "85"
+      ],
+      [
+       85,
+       "86"
+      ],
+      [
+       86,
+       "87"
+      ],
+      [
+       87,
+       "88"
+      ],
+      [
+       88,
+       "89"
+      ],
+      [
+       89,
+       "90"
+      ],
+      [
+       90,
+       "91"
+      ],
+      [
+       91,
+       "92"
+      ],
+      [
+       92,
+       "93"
+      ],
+      [
+       93,
+       "94"
+      ],
+      [
+       94,
+       "95"
+      ],
+      [
+       95,
+       "96"
+      ],
+      [
+       96,
+       "97"
+      ],
+      [
+       97,
+       "98"
+      ],
+      [
+       98,
+       "99"
+      ],
+      [
+       99,
+       "100"
+      ],
+      [
+       100,
+       "101"
+      ],
+      [
+       101,
+       "102"
+      ],
+      [
+       102,
+       "103"
+      ],
+      [
+       103,
+       "104"
+      ],
+      [
+       104,
+       "105"
+      ],
+      [
+       105,
+       "106"
+      ],
+      [
+       106,
+       "107"
+      ],
+      [
+       107,
+       "108"
+      ],
+      [
+       108,
+       "109"
+      ],
+      [
+       109,
+       "110"
+      ],
+      [
+       110,
+       "111"
+      ],
+      [
+       111,
+       "112"
+      ],
+      [
+       112,
+       "113"
+      ],
+      [
+       113,
+       "114"
+      ],
+      [
+       114,
+       "115"
+      ],
+      [
+       115,
+       "116"
+      ],
+      [
+       116,
+       "117"
+      ],
+      [
+       117,
+       "118"
+      ],
+      [
+       118,
+       "119"
+      ],
+      [
+       119,
+       "120"
+      ],
+      [
+       120,
+       "121"
+      ],
+      [
+       121,
+       "122"
+      ],
+      [
+       122,
+       "123"
+      ],
+      [
+       123,
+       "124"
+      ],
+      [
+       124,
+       "125"
+      ],
+      [
+       125,
+       "126"
+      ],
+      [
+       126,
+       "127"
+      ],
+      [
+       127,
+       "128"
+      ]
+     ]
+    },
+    {
+     "id": "midi-setting-rx-pc-p6-select-box",
+     "label": "RX PC B: CH-2",
+     "group": "MIDI_PC",
+     "param": "SYSTEM_MIDI_PC_CH2B",
+     "off": 6,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 127,
+     "ofs": 0,
+     "init": 6,
+     "kind": "select",
+     "widget": "select",
+     "options": [
+      [
+       0,
+       "1"
+      ],
+      [
+       1,
+       "2"
+      ],
+      [
+       2,
+       "3"
+      ],
+      [
+       3,
+       "4"
+      ],
+      [
+       4,
+       "5"
+      ],
+      [
+       5,
+       "6"
+      ],
+      [
+       6,
+       "7"
+      ],
+      [
+       7,
+       "8"
+      ],
+      [
+       8,
+       "9"
+      ],
+      [
+       9,
+       "10"
+      ],
+      [
+       10,
+       "11"
+      ],
+      [
+       11,
+       "12"
+      ],
+      [
+       12,
+       "13"
+      ],
+      [
+       13,
+       "14"
+      ],
+      [
+       14,
+       "15"
+      ],
+      [
+       15,
+       "16"
+      ],
+      [
+       16,
+       "17"
+      ],
+      [
+       17,
+       "18"
+      ],
+      [
+       18,
+       "19"
+      ],
+      [
+       19,
+       "20"
+      ],
+      [
+       20,
+       "21"
+      ],
+      [
+       21,
+       "22"
+      ],
+      [
+       22,
+       "23"
+      ],
+      [
+       23,
+       "24"
+      ],
+      [
+       24,
+       "25"
+      ],
+      [
+       25,
+       "26"
+      ],
+      [
+       26,
+       "27"
+      ],
+      [
+       27,
+       "28"
+      ],
+      [
+       28,
+       "29"
+      ],
+      [
+       29,
+       "30"
+      ],
+      [
+       30,
+       "31"
+      ],
+      [
+       31,
+       "32"
+      ],
+      [
+       32,
+       "33"
+      ],
+      [
+       33,
+       "34"
+      ],
+      [
+       34,
+       "35"
+      ],
+      [
+       35,
+       "36"
+      ],
+      [
+       36,
+       "37"
+      ],
+      [
+       37,
+       "38"
+      ],
+      [
+       38,
+       "39"
+      ],
+      [
+       39,
+       "40"
+      ],
+      [
+       40,
+       "41"
+      ],
+      [
+       41,
+       "42"
+      ],
+      [
+       42,
+       "43"
+      ],
+      [
+       43,
+       "44"
+      ],
+      [
+       44,
+       "45"
+      ],
+      [
+       45,
+       "46"
+      ],
+      [
+       46,
+       "47"
+      ],
+      [
+       47,
+       "48"
+      ],
+      [
+       48,
+       "49"
+      ],
+      [
+       49,
+       "50"
+      ],
+      [
+       50,
+       "51"
+      ],
+      [
+       51,
+       "52"
+      ],
+      [
+       52,
+       "53"
+      ],
+      [
+       53,
+       "54"
+      ],
+      [
+       54,
+       "55"
+      ],
+      [
+       55,
+       "56"
+      ],
+      [
+       56,
+       "57"
+      ],
+      [
+       57,
+       "58"
+      ],
+      [
+       58,
+       "59"
+      ],
+      [
+       59,
+       "60"
+      ],
+      [
+       60,
+       "61"
+      ],
+      [
+       61,
+       "62"
+      ],
+      [
+       62,
+       "63"
+      ],
+      [
+       63,
+       "64"
+      ],
+      [
+       64,
+       "65"
+      ],
+      [
+       65,
+       "66"
+      ],
+      [
+       66,
+       "67"
+      ],
+      [
+       67,
+       "68"
+      ],
+      [
+       68,
+       "69"
+      ],
+      [
+       69,
+       "70"
+      ],
+      [
+       70,
+       "71"
+      ],
+      [
+       71,
+       "72"
+      ],
+      [
+       72,
+       "73"
+      ],
+      [
+       73,
+       "74"
+      ],
+      [
+       74,
+       "75"
+      ],
+      [
+       75,
+       "76"
+      ],
+      [
+       76,
+       "77"
+      ],
+      [
+       77,
+       "78"
+      ],
+      [
+       78,
+       "79"
+      ],
+      [
+       79,
+       "80"
+      ],
+      [
+       80,
+       "81"
+      ],
+      [
+       81,
+       "82"
+      ],
+      [
+       82,
+       "83"
+      ],
+      [
+       83,
+       "84"
+      ],
+      [
+       84,
+       "85"
+      ],
+      [
+       85,
+       "86"
+      ],
+      [
+       86,
+       "87"
+      ],
+      [
+       87,
+       "88"
+      ],
+      [
+       88,
+       "89"
+      ],
+      [
+       89,
+       "90"
+      ],
+      [
+       90,
+       "91"
+      ],
+      [
+       91,
+       "92"
+      ],
+      [
+       92,
+       "93"
+      ],
+      [
+       93,
+       "94"
+      ],
+      [
+       94,
+       "95"
+      ],
+      [
+       95,
+       "96"
+      ],
+      [
+       96,
+       "97"
+      ],
+      [
+       97,
+       "98"
+      ],
+      [
+       98,
+       "99"
+      ],
+      [
+       99,
+       "100"
+      ],
+      [
+       100,
+       "101"
+      ],
+      [
+       101,
+       "102"
+      ],
+      [
+       102,
+       "103"
+      ],
+      [
+       103,
+       "104"
+      ],
+      [
+       104,
+       "105"
+      ],
+      [
+       105,
+       "106"
+      ],
+      [
+       106,
+       "107"
+      ],
+      [
+       107,
+       "108"
+      ],
+      [
+       108,
+       "109"
+      ],
+      [
+       109,
+       "110"
+      ],
+      [
+       110,
+       "111"
+      ],
+      [
+       111,
+       "112"
+      ],
+      [
+       112,
+       "113"
+      ],
+      [
+       113,
+       "114"
+      ],
+      [
+       114,
+       "115"
+      ],
+      [
+       115,
+       "116"
+      ],
+      [
+       116,
+       "117"
+      ],
+      [
+       117,
+       "118"
+      ],
+      [
+       118,
+       "119"
+      ],
+      [
+       119,
+       "120"
+      ],
+      [
+       120,
+       "121"
+      ],
+      [
+       121,
+       "122"
+      ],
+      [
+       122,
+       "123"
+      ],
+      [
+       123,
+       "124"
+      ],
+      [
+       124,
+       "125"
+      ],
+      [
+       125,
+       "126"
+      ],
+      [
+       126,
+       "127"
+      ],
+      [
+       127,
+       "128"
+      ]
+     ]
+    },
+    {
+     "id": "midi-setting-rx-cc-booster-sw-select-box",
+     "label": "RX CC BOOSTER SW",
+     "group": "MIDI_CC",
+     "param": "SYSTEM_MIDI_CC_BOOSTER",
+     "off": 0,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 62,
+     "ofs": 0,
+     "init": 15,
+     "kind": "select",
+     "widget": "select",
+     "options": [
+      [
+       0,
+       "CC#1"
+      ],
+      [
+       1,
+       "CC#2"
+      ],
+      [
+       2,
+       "CC#3"
+      ],
+      [
+       3,
+       "CC#4"
+      ],
+      [
+       4,
+       "CC#5"
+      ],
+      [
+       5,
+       "CC#6"
+      ],
+      [
+       6,
+       "CC#7"
+      ],
+      [
+       7,
+       "CC#8"
+      ],
+      [
+       8,
+       "CC#9"
+      ],
+      [
+       9,
+       "CC#10"
+      ],
+      [
+       10,
+       "CC#11"
+      ],
+      [
+       11,
+       "CC#12"
+      ],
+      [
+       12,
+       "CC#13"
+      ],
+      [
+       13,
+       "CC#14"
+      ],
+      [
+       14,
+       "CC#15"
+      ],
+      [
+       15,
+       "CC#16"
+      ],
+      [
+       16,
+       "CC#17"
+      ],
+      [
+       17,
+       "CC#18"
+      ],
+      [
+       18,
+       "CC#19"
+      ],
+      [
+       19,
+       "CC#20"
+      ],
+      [
+       20,
+       "CC#21"
+      ],
+      [
+       21,
+       "CC#22"
+      ],
+      [
+       22,
+       "CC#23"
+      ],
+      [
+       23,
+       "CC#24"
+      ],
+      [
+       24,
+       "CC#25"
+      ],
+      [
+       25,
+       "CC#26"
+      ],
+      [
+       26,
+       "CC#27"
+      ],
+      [
+       27,
+       "CC#28"
+      ],
+      [
+       28,
+       "CC#29"
+      ],
+      [
+       29,
+       "CC#30"
+      ],
+      [
+       30,
+       "CC#31"
+      ],
+      [
+       31,
+       "CC#64"
+      ],
+      [
+       32,
+       "CC#65"
+      ],
+      [
+       33,
+       "CC#66"
+      ],
+      [
+       34,
+       "CC#67"
+      ],
+      [
+       35,
+       "CC#68"
+      ],
+      [
+       36,
+       "CC#69"
+      ],
+      [
+       37,
+       "CC#70"
+      ],
+      [
+       38,
+       "CC#71"
+      ],
+      [
+       39,
+       "CC#72"
+      ],
+      [
+       40,
+       "CC#73"
+      ],
+      [
+       41,
+       "CC#74"
+      ],
+      [
+       42,
+       "CC#75"
+      ],
+      [
+       43,
+       "CC#76"
+      ],
+      [
+       44,
+       "CC#77"
+      ],
+      [
+       45,
+       "CC#78"
+      ],
+      [
+       46,
+       "CC#79"
+      ],
+      [
+       47,
+       "CC#80"
+      ],
+      [
+       48,
+       "CC#81"
+      ],
+      [
+       49,
+       "CC#82"
+      ],
+      [
+       50,
+       "CC#83"
+      ],
+      [
+       51,
+       "CC#84"
+      ],
+      [
+       52,
+       "CC#85"
+      ],
+      [
+       53,
+       "CC#86"
+      ],
+      [
+       54,
+       "CC#87"
+      ],
+      [
+       55,
+       "CC#88"
+      ],
+      [
+       56,
+       "CC#89"
+      ],
+      [
+       57,
+       "CC#90"
+      ],
+      [
+       58,
+       "CC#91"
+      ],
+      [
+       59,
+       "CC#92"
+      ],
+      [
+       60,
+       "CC#93"
+      ],
+      [
+       61,
+       "CC#94"
+      ],
+      [
+       62,
+       "CC#95"
+      ]
+     ]
+    },
+    {
+     "id": "midi-setting-rx-cc-mod-sw-select-box",
+     "label": "RX CC MOD SW",
+     "group": "MIDI_CC",
+     "param": "SYSTEM_MIDI_CC_MOD",
+     "off": 1,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 62,
+     "ofs": 0,
+     "init": 16,
+     "kind": "select",
+     "widget": "select",
+     "options": [
+      [
+       0,
+       "CC#1"
+      ],
+      [
+       1,
+       "CC#2"
+      ],
+      [
+       2,
+       "CC#3"
+      ],
+      [
+       3,
+       "CC#4"
+      ],
+      [
+       4,
+       "CC#5"
+      ],
+      [
+       5,
+       "CC#6"
+      ],
+      [
+       6,
+       "CC#7"
+      ],
+      [
+       7,
+       "CC#8"
+      ],
+      [
+       8,
+       "CC#9"
+      ],
+      [
+       9,
+       "CC#10"
+      ],
+      [
+       10,
+       "CC#11"
+      ],
+      [
+       11,
+       "CC#12"
+      ],
+      [
+       12,
+       "CC#13"
+      ],
+      [
+       13,
+       "CC#14"
+      ],
+      [
+       14,
+       "CC#15"
+      ],
+      [
+       15,
+       "CC#16"
+      ],
+      [
+       16,
+       "CC#17"
+      ],
+      [
+       17,
+       "CC#18"
+      ],
+      [
+       18,
+       "CC#19"
+      ],
+      [
+       19,
+       "CC#20"
+      ],
+      [
+       20,
+       "CC#21"
+      ],
+      [
+       21,
+       "CC#22"
+      ],
+      [
+       22,
+       "CC#23"
+      ],
+      [
+       23,
+       "CC#24"
+      ],
+      [
+       24,
+       "CC#25"
+      ],
+      [
+       25,
+       "CC#26"
+      ],
+      [
+       26,
+       "CC#27"
+      ],
+      [
+       27,
+       "CC#28"
+      ],
+      [
+       28,
+       "CC#29"
+      ],
+      [
+       29,
+       "CC#30"
+      ],
+      [
+       30,
+       "CC#31"
+      ],
+      [
+       31,
+       "CC#64"
+      ],
+      [
+       32,
+       "CC#65"
+      ],
+      [
+       33,
+       "CC#66"
+      ],
+      [
+       34,
+       "CC#67"
+      ],
+      [
+       35,
+       "CC#68"
+      ],
+      [
+       36,
+       "CC#69"
+      ],
+      [
+       37,
+       "CC#70"
+      ],
+      [
+       38,
+       "CC#71"
+      ],
+      [
+       39,
+       "CC#72"
+      ],
+      [
+       40,
+       "CC#73"
+      ],
+      [
+       41,
+       "CC#74"
+      ],
+      [
+       42,
+       "CC#75"
+      ],
+      [
+       43,
+       "CC#76"
+      ],
+      [
+       44,
+       "CC#77"
+      ],
+      [
+       45,
+       "CC#78"
+      ],
+      [
+       46,
+       "CC#79"
+      ],
+      [
+       47,
+       "CC#80"
+      ],
+      [
+       48,
+       "CC#81"
+      ],
+      [
+       49,
+       "CC#82"
+      ],
+      [
+       50,
+       "CC#83"
+      ],
+      [
+       51,
+       "CC#84"
+      ],
+      [
+       52,
+       "CC#85"
+      ],
+      [
+       53,
+       "CC#86"
+      ],
+      [
+       54,
+       "CC#87"
+      ],
+      [
+       55,
+       "CC#88"
+      ],
+      [
+       56,
+       "CC#89"
+      ],
+      [
+       57,
+       "CC#90"
+      ],
+      [
+       58,
+       "CC#91"
+      ],
+      [
+       59,
+       "CC#92"
+      ],
+      [
+       60,
+       "CC#93"
+      ],
+      [
+       61,
+       "CC#94"
+      ],
+      [
+       62,
+       "CC#95"
+      ]
+     ]
+    },
+    {
+     "id": "midi-setting-rx-cc-fx-sw-select-box",
+     "label": "RX CC FX SW",
+     "group": "MIDI_CC",
+     "param": "SYSTEM_MIDI_CC_FX",
+     "off": 2,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 62,
+     "ofs": 0,
+     "init": 17,
+     "kind": "select",
+     "widget": "select",
+     "options": [
+      [
+       0,
+       "CC#1"
+      ],
+      [
+       1,
+       "CC#2"
+      ],
+      [
+       2,
+       "CC#3"
+      ],
+      [
+       3,
+       "CC#4"
+      ],
+      [
+       4,
+       "CC#5"
+      ],
+      [
+       5,
+       "CC#6"
+      ],
+      [
+       6,
+       "CC#7"
+      ],
+      [
+       7,
+       "CC#8"
+      ],
+      [
+       8,
+       "CC#9"
+      ],
+      [
+       9,
+       "CC#10"
+      ],
+      [
+       10,
+       "CC#11"
+      ],
+      [
+       11,
+       "CC#12"
+      ],
+      [
+       12,
+       "CC#13"
+      ],
+      [
+       13,
+       "CC#14"
+      ],
+      [
+       14,
+       "CC#15"
+      ],
+      [
+       15,
+       "CC#16"
+      ],
+      [
+       16,
+       "CC#17"
+      ],
+      [
+       17,
+       "CC#18"
+      ],
+      [
+       18,
+       "CC#19"
+      ],
+      [
+       19,
+       "CC#20"
+      ],
+      [
+       20,
+       "CC#21"
+      ],
+      [
+       21,
+       "CC#22"
+      ],
+      [
+       22,
+       "CC#23"
+      ],
+      [
+       23,
+       "CC#24"
+      ],
+      [
+       24,
+       "CC#25"
+      ],
+      [
+       25,
+       "CC#26"
+      ],
+      [
+       26,
+       "CC#27"
+      ],
+      [
+       27,
+       "CC#28"
+      ],
+      [
+       28,
+       "CC#29"
+      ],
+      [
+       29,
+       "CC#30"
+      ],
+      [
+       30,
+       "CC#31"
+      ],
+      [
+       31,
+       "CC#64"
+      ],
+      [
+       32,
+       "CC#65"
+      ],
+      [
+       33,
+       "CC#66"
+      ],
+      [
+       34,
+       "CC#67"
+      ],
+      [
+       35,
+       "CC#68"
+      ],
+      [
+       36,
+       "CC#69"
+      ],
+      [
+       37,
+       "CC#70"
+      ],
+      [
+       38,
+       "CC#71"
+      ],
+      [
+       39,
+       "CC#72"
+      ],
+      [
+       40,
+       "CC#73"
+      ],
+      [
+       41,
+       "CC#74"
+      ],
+      [
+       42,
+       "CC#75"
+      ],
+      [
+       43,
+       "CC#76"
+      ],
+      [
+       44,
+       "CC#77"
+      ],
+      [
+       45,
+       "CC#78"
+      ],
+      [
+       46,
+       "CC#79"
+      ],
+      [
+       47,
+       "CC#80"
+      ],
+      [
+       48,
+       "CC#81"
+      ],
+      [
+       49,
+       "CC#82"
+      ],
+      [
+       50,
+       "CC#83"
+      ],
+      [
+       51,
+       "CC#84"
+      ],
+      [
+       52,
+       "CC#85"
+      ],
+      [
+       53,
+       "CC#86"
+      ],
+      [
+       54,
+       "CC#87"
+      ],
+      [
+       55,
+       "CC#88"
+      ],
+      [
+       56,
+       "CC#89"
+      ],
+      [
+       57,
+       "CC#90"
+      ],
+      [
+       58,
+       "CC#91"
+      ],
+      [
+       59,
+       "CC#92"
+      ],
+      [
+       60,
+       "CC#93"
+      ],
+      [
+       61,
+       "CC#94"
+      ],
+      [
+       62,
+       "CC#95"
+      ]
+     ]
+    },
+    {
+     "id": "midi-setting-rx-cc-delay-sw-select-box",
+     "label": "RX CC DELAY SW",
+     "group": "MIDI_CC",
+     "param": "SYSTEM_MIDI_CC_DELAY",
+     "off": 3,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 62,
+     "ofs": 0,
+     "init": 18,
+     "kind": "select",
+     "widget": "select",
+     "options": [
+      [
+       0,
+       "CC#1"
+      ],
+      [
+       1,
+       "CC#2"
+      ],
+      [
+       2,
+       "CC#3"
+      ],
+      [
+       3,
+       "CC#4"
+      ],
+      [
+       4,
+       "CC#5"
+      ],
+      [
+       5,
+       "CC#6"
+      ],
+      [
+       6,
+       "CC#7"
+      ],
+      [
+       7,
+       "CC#8"
+      ],
+      [
+       8,
+       "CC#9"
+      ],
+      [
+       9,
+       "CC#10"
+      ],
+      [
+       10,
+       "CC#11"
+      ],
+      [
+       11,
+       "CC#12"
+      ],
+      [
+       12,
+       "CC#13"
+      ],
+      [
+       13,
+       "CC#14"
+      ],
+      [
+       14,
+       "CC#15"
+      ],
+      [
+       15,
+       "CC#16"
+      ],
+      [
+       16,
+       "CC#17"
+      ],
+      [
+       17,
+       "CC#18"
+      ],
+      [
+       18,
+       "CC#19"
+      ],
+      [
+       19,
+       "CC#20"
+      ],
+      [
+       20,
+       "CC#21"
+      ],
+      [
+       21,
+       "CC#22"
+      ],
+      [
+       22,
+       "CC#23"
+      ],
+      [
+       23,
+       "CC#24"
+      ],
+      [
+       24,
+       "CC#25"
+      ],
+      [
+       25,
+       "CC#26"
+      ],
+      [
+       26,
+       "CC#27"
+      ],
+      [
+       27,
+       "CC#28"
+      ],
+      [
+       28,
+       "CC#29"
+      ],
+      [
+       29,
+       "CC#30"
+      ],
+      [
+       30,
+       "CC#31"
+      ],
+      [
+       31,
+       "CC#64"
+      ],
+      [
+       32,
+       "CC#65"
+      ],
+      [
+       33,
+       "CC#66"
+      ],
+      [
+       34,
+       "CC#67"
+      ],
+      [
+       35,
+       "CC#68"
+      ],
+      [
+       36,
+       "CC#69"
+      ],
+      [
+       37,
+       "CC#70"
+      ],
+      [
+       38,
+       "CC#71"
+      ],
+      [
+       39,
+       "CC#72"
+      ],
+      [
+       40,
+       "CC#73"
+      ],
+      [
+       41,
+       "CC#74"
+      ],
+      [
+       42,
+       "CC#75"
+      ],
+      [
+       43,
+       "CC#76"
+      ],
+      [
+       44,
+       "CC#77"
+      ],
+      [
+       45,
+       "CC#78"
+      ],
+      [
+       46,
+       "CC#79"
+      ],
+      [
+       47,
+       "CC#80"
+      ],
+      [
+       48,
+       "CC#81"
+      ],
+      [
+       49,
+       "CC#82"
+      ],
+      [
+       50,
+       "CC#83"
+      ],
+      [
+       51,
+       "CC#84"
+      ],
+      [
+       52,
+       "CC#85"
+      ],
+      [
+       53,
+       "CC#86"
+      ],
+      [
+       54,
+       "CC#87"
+      ],
+      [
+       55,
+       "CC#88"
+      ],
+      [
+       56,
+       "CC#89"
+      ],
+      [
+       57,
+       "CC#90"
+      ],
+      [
+       58,
+       "CC#91"
+      ],
+      [
+       59,
+       "CC#92"
+      ],
+      [
+       60,
+       "CC#93"
+      ],
+      [
+       61,
+       "CC#94"
+      ],
+      [
+       62,
+       "CC#95"
+      ]
+     ]
+    },
+    {
+     "id": "midi-setting-rx-cc-reverb-sw-select-box",
+     "label": "RX CC REVERB SW",
+     "group": "MIDI_CC",
+     "param": "SYSTEM_MIDI_CC_REVERB",
+     "off": 4,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 62,
+     "ofs": 0,
+     "init": 19,
+     "kind": "select",
+     "widget": "select",
+     "options": [
+      [
+       0,
+       "CC#1"
+      ],
+      [
+       1,
+       "CC#2"
+      ],
+      [
+       2,
+       "CC#3"
+      ],
+      [
+       3,
+       "CC#4"
+      ],
+      [
+       4,
+       "CC#5"
+      ],
+      [
+       5,
+       "CC#6"
+      ],
+      [
+       6,
+       "CC#7"
+      ],
+      [
+       7,
+       "CC#8"
+      ],
+      [
+       8,
+       "CC#9"
+      ],
+      [
+       9,
+       "CC#10"
+      ],
+      [
+       10,
+       "CC#11"
+      ],
+      [
+       11,
+       "CC#12"
+      ],
+      [
+       12,
+       "CC#13"
+      ],
+      [
+       13,
+       "CC#14"
+      ],
+      [
+       14,
+       "CC#15"
+      ],
+      [
+       15,
+       "CC#16"
+      ],
+      [
+       16,
+       "CC#17"
+      ],
+      [
+       17,
+       "CC#18"
+      ],
+      [
+       18,
+       "CC#19"
+      ],
+      [
+       19,
+       "CC#20"
+      ],
+      [
+       20,
+       "CC#21"
+      ],
+      [
+       21,
+       "CC#22"
+      ],
+      [
+       22,
+       "CC#23"
+      ],
+      [
+       23,
+       "CC#24"
+      ],
+      [
+       24,
+       "CC#25"
+      ],
+      [
+       25,
+       "CC#26"
+      ],
+      [
+       26,
+       "CC#27"
+      ],
+      [
+       27,
+       "CC#28"
+      ],
+      [
+       28,
+       "CC#29"
+      ],
+      [
+       29,
+       "CC#30"
+      ],
+      [
+       30,
+       "CC#31"
+      ],
+      [
+       31,
+       "CC#64"
+      ],
+      [
+       32,
+       "CC#65"
+      ],
+      [
+       33,
+       "CC#66"
+      ],
+      [
+       34,
+       "CC#67"
+      ],
+      [
+       35,
+       "CC#68"
+      ],
+      [
+       36,
+       "CC#69"
+      ],
+      [
+       37,
+       "CC#70"
+      ],
+      [
+       38,
+       "CC#71"
+      ],
+      [
+       39,
+       "CC#72"
+      ],
+      [
+       40,
+       "CC#73"
+      ],
+      [
+       41,
+       "CC#74"
+      ],
+      [
+       42,
+       "CC#75"
+      ],
+      [
+       43,
+       "CC#76"
+      ],
+      [
+       44,
+       "CC#77"
+      ],
+      [
+       45,
+       "CC#78"
+      ],
+      [
+       46,
+       "CC#79"
+      ],
+      [
+       47,
+       "CC#80"
+      ],
+      [
+       48,
+       "CC#81"
+      ],
+      [
+       49,
+       "CC#82"
+      ],
+      [
+       50,
+       "CC#83"
+      ],
+      [
+       51,
+       "CC#84"
+      ],
+      [
+       52,
+       "CC#85"
+      ],
+      [
+       53,
+       "CC#86"
+      ],
+      [
+       54,
+       "CC#87"
+      ],
+      [
+       55,
+       "CC#88"
+      ],
+      [
+       56,
+       "CC#89"
+      ],
+      [
+       57,
+       "CC#90"
+      ],
+      [
+       58,
+       "CC#91"
+      ],
+      [
+       59,
+       "CC#92"
+      ],
+      [
+       60,
+       "CC#93"
+      ],
+      [
+       61,
+       "CC#94"
+      ],
+      [
+       62,
+       "CC#95"
+      ]
+     ]
+    },
+    {
+     "id": "midi-setting-rx-cc-sr-sw-select-box",
+     "label": "RX CC SEND/RETURN SW",
+     "group": "MIDI_CC",
+     "param": "SYSTEM_MIDI_CC_SENDRETURN",
+     "off": 5,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 62,
+     "ofs": 0,
+     "init": 20,
+     "kind": "select",
+     "widget": "select",
+     "options": [
+      [
+       0,
+       "CC#1"
+      ],
+      [
+       1,
+       "CC#2"
+      ],
+      [
+       2,
+       "CC#3"
+      ],
+      [
+       3,
+       "CC#4"
+      ],
+      [
+       4,
+       "CC#5"
+      ],
+      [
+       5,
+       "CC#6"
+      ],
+      [
+       6,
+       "CC#7"
+      ],
+      [
+       7,
+       "CC#8"
+      ],
+      [
+       8,
+       "CC#9"
+      ],
+      [
+       9,
+       "CC#10"
+      ],
+      [
+       10,
+       "CC#11"
+      ],
+      [
+       11,
+       "CC#12"
+      ],
+      [
+       12,
+       "CC#13"
+      ],
+      [
+       13,
+       "CC#14"
+      ],
+      [
+       14,
+       "CC#15"
+      ],
+      [
+       15,
+       "CC#16"
+      ],
+      [
+       16,
+       "CC#17"
+      ],
+      [
+       17,
+       "CC#18"
+      ],
+      [
+       18,
+       "CC#19"
+      ],
+      [
+       19,
+       "CC#20"
+      ],
+      [
+       20,
+       "CC#21"
+      ],
+      [
+       21,
+       "CC#22"
+      ],
+      [
+       22,
+       "CC#23"
+      ],
+      [
+       23,
+       "CC#24"
+      ],
+      [
+       24,
+       "CC#25"
+      ],
+      [
+       25,
+       "CC#26"
+      ],
+      [
+       26,
+       "CC#27"
+      ],
+      [
+       27,
+       "CC#28"
+      ],
+      [
+       28,
+       "CC#29"
+      ],
+      [
+       29,
+       "CC#30"
+      ],
+      [
+       30,
+       "CC#31"
+      ],
+      [
+       31,
+       "CC#64"
+      ],
+      [
+       32,
+       "CC#65"
+      ],
+      [
+       33,
+       "CC#66"
+      ],
+      [
+       34,
+       "CC#67"
+      ],
+      [
+       35,
+       "CC#68"
+      ],
+      [
+       36,
+       "CC#69"
+      ],
+      [
+       37,
+       "CC#70"
+      ],
+      [
+       38,
+       "CC#71"
+      ],
+      [
+       39,
+       "CC#72"
+      ],
+      [
+       40,
+       "CC#73"
+      ],
+      [
+       41,
+       "CC#74"
+      ],
+      [
+       42,
+       "CC#75"
+      ],
+      [
+       43,
+       "CC#76"
+      ],
+      [
+       44,
+       "CC#77"
+      ],
+      [
+       45,
+       "CC#78"
+      ],
+      [
+       46,
+       "CC#79"
+      ],
+      [
+       47,
+       "CC#80"
+      ],
+      [
+       48,
+       "CC#81"
+      ],
+      [
+       49,
+       "CC#82"
+      ],
+      [
+       50,
+       "CC#83"
+      ],
+      [
+       51,
+       "CC#84"
+      ],
+      [
+       52,
+       "CC#85"
+      ],
+      [
+       53,
+       "CC#86"
+      ],
+      [
+       54,
+       "CC#87"
+      ],
+      [
+       55,
+       "CC#88"
+      ],
+      [
+       56,
+       "CC#89"
+      ],
+      [
+       57,
+       "CC#90"
+      ],
+      [
+       58,
+       "CC#91"
+      ],
+      [
+       59,
+       "CC#92"
+      ],
+      [
+       60,
+       "CC#93"
+      ],
+      [
+       61,
+       "CC#94"
+      ],
+      [
+       62,
+       "CC#95"
+      ]
+     ]
+    },
+    {
+     "id": "midi-setting-rx-cc-exp-pedal-select-box",
+     "label": "RX CC EXP PEDAL",
+     "group": "MIDI_CC",
+     "param": "SYSTEM_MIDI_CC_EXPPEDAL",
+     "off": 6,
+     "bytes": 1,
+     "enc": "INTEGER1x7",
+     "min": 0,
+     "max": 62,
+     "ofs": 0,
+     "init": 47,
+     "kind": "select",
+     "widget": "select",
+     "options": [
+      [
+       0,
+       "CC#1"
+      ],
+      [
+       1,
+       "CC#2"
+      ],
+      [
+       2,
+       "CC#3"
+      ],
+      [
+       3,
+       "CC#4"
+      ],
+      [
+       4,
+       "CC#5"
+      ],
+      [
+       5,
+       "CC#6"
+      ],
+      [
+       6,
+       "CC#7"
+      ],
+      [
+       7,
+       "CC#8"
+      ],
+      [
+       8,
+       "CC#9"
+      ],
+      [
+       9,
+       "CC#10"
+      ],
+      [
+       10,
+       "CC#11"
+      ],
+      [
+       11,
+       "CC#12"
+      ],
+      [
+       12,
+       "CC#13"
+      ],
+      [
+       13,
+       "CC#14"
+      ],
+      [
+       14,
+       "CC#15"
+      ],
+      [
+       15,
+       "CC#16"
+      ],
+      [
+       16,
+       "CC#17"
+      ],
+      [
+       17,
+       "CC#18"
+      ],
+      [
+       18,
+       "CC#19"
+      ],
+      [
+       19,
+       "CC#20"
+      ],
+      [
+       20,
+       "CC#21"
+      ],
+      [
+       21,
+       "CC#22"
+      ],
+      [
+       22,
+       "CC#23"
+      ],
+      [
+       23,
+       "CC#24"
+      ],
+      [
+       24,
+       "CC#25"
+      ],
+      [
+       25,
+       "CC#26"
+      ],
+      [
+       26,
+       "CC#27"
+      ],
+      [
+       27,
+       "CC#28"
+      ],
+      [
+       28,
+       "CC#29"
+      ],
+      [
+       29,
+       "CC#30"
+      ],
+      [
+       30,
+       "CC#31"
+      ],
+      [
+       31,
+       "CC#64"
+      ],
+      [
+       32,
+       "CC#65"
+      ],
+      [
+       33,
+       "CC#66"
+      ],
+      [
+       34,
+       "CC#67"
+      ],
+      [
+       35,
+       "CC#68"
+      ],
+      [
+       36,
+       "CC#69"
+      ],
+      [
+       37,
+       "CC#70"
+      ],
+      [
+       38,
+       "CC#71"
+      ],
+      [
+       39,
+       "CC#72"
+      ],
+      [
+       40,
+       "CC#73"
+      ],
+      [
+       41,
+       "CC#74"
+      ],
+      [
+       42,
+       "CC#75"
+      ],
+      [
+       43,
+       "CC#76"
+      ],
+      [
+       44,
+       "CC#77"
+      ],
+      [
+       45,
+       "CC#78"
+      ],
+      [
+       46,
+       "CC#79"
+      ],
+      [
+       47,
+       "CC#80"
+      ],
+      [
+       48,
+       "CC#81"
+      ],
+      [
+       49,
+       "CC#82"
+      ],
+      [
+       50,
+       "CC#83"
+      ],
+      [
+       51,
+       "CC#84"
+      ],
+      [
+       52,
+       "CC#85"
+      ],
+      [
+       53,
+       "CC#86"
+      ],
+      [
+       54,
+       "CC#87"
+      ],
+      [
+       55,
+       "CC#88"
+      ],
+      [
+       56,
+       "CC#89"
+      ],
+      [
+       57,
+       "CC#90"
+      ],
+      [
+       58,
+       "CC#91"
+      ],
+      [
+       59,
+       "CC#92"
+      ],
+      [
+       60,
+       "CC#93"
+      ],
+      [
+       61,
+       "CC#94"
+      ],
+      [
+       62,
+       "CC#95"
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "init": [
+  [
+   "10 00 00 00",
+   0
+  ],
+  [
+   "10 00 02 00",
+   20
+  ],
+  [
+   "10 00 02 01",
+   50
+  ],
+  [
+   "10 00 02 02",
+   25
+  ],
+  [
+   "10 00 02 03",
+   0
+  ],
+  [
+   "10 00 02 04",
+   50
+  ],
+  [
+   "10 00 04 00",
+   0
+  ],
+  [
+   "10 00 04 01",
+   0
+  ],
+  [
+   "10 00 06 00",
+   0
+  ],
+  [
+   "10 00 06 01",
+   0
+  ],
+  [
+   "10 00 08 00",
+   0
+  ],
+  [
+   "10 00 08 01",
+   0
+  ],
+  [
+   "10 00 0A 00",
+   0
+  ],
+  [
+   "10 00 0A 01",
+   0
+  ],
+  [
+   "10 00 0C 00",
+   0
+  ],
+  [
+   "10 00 0C 01",
+   20
+  ],
+  [
+   "10 00 0C 02",
+   14
+  ],
+  [
+   "10 00 0C 03",
+   1
+  ],
+  [
+   "10 00 0C 04",
+   20
+  ],
+  [
+   "10 00 0C 05",
+   23
+  ],
+  [
+   "10 00 0C 06",
+   1
+  ],
+  [
+   "10 00 0C 07",
+   20
+  ],
+  [
+   "10 00 0C 08",
+   20
+  ],
+  [
+   "10 00 0C 09",
+   14
+  ],
+  [
+   "10 00 0C 0A",
+   20
+  ],
+  [
+   "10 00 0E 00",
+   0
+  ],
+  [
+   "10 00 0E 01",
+   20
+  ],
+  [
+   "10 00 0E 02",
+   14
+  ],
+  [
+   "10 00 0E 03",
+   1
+  ],
+  [
+   "10 00 0E 04",
+   20
+  ],
+  [
+   "10 00 0E 05",
+   23
+  ],
+  [
+   "10 00 0E 06",
+   1
+  ],
+  [
+   "10 00 0E 07",
+   20
+  ],
+  [
+   "10 00 0E 08",
+   20
+  ],
+  [
+   "10 00 0E 09",
+   14
+  ],
+  [
+   "10 00 0E 0A",
+   20
+  ],
+  [
+   "10 00 10 00",
+   0
+  ],
+  [
+   "10 00 10 01",
+   20
+  ],
+  [
+   "10 00 10 02",
+   14
+  ],
+  [
+   "10 00 10 03",
+   1
+  ],
+  [
+   "10 00 10 04",
+   20
+  ],
+  [
+   "10 00 10 05",
+   23
+  ],
+  [
+   "10 00 10 06",
+   1
+  ],
+  [
+   "10 00 10 07",
+   20
+  ],
+  [
+   "10 00 10 08",
+   20
+  ],
+  [
+   "10 00 10 09",
+   14
+  ],
+  [
+   "10 00 10 0A",
+   20
+  ],
+  [
+   "10 00 12 00",
+   24
+  ],
+  [
+   "10 00 12 01",
+   24
+  ],
+  [
+   "10 00 12 02",
+   24
+  ],
+  [
+   "10 00 12 03",
+   24
+  ],
+  [
+   "10 00 12 04",
+   24
+  ],
+  [
+   "10 00 12 05",
+   24
+  ],
+  [
+   "10 00 12 06",
+   24
+  ],
+  [
+   "10 00 12 07",
+   24
+  ],
+  [
+   "10 00 12 08",
+   24
+  ],
+  [
+   "10 00 12 09",
+   24
+  ],
+  [
+   "10 00 12 0A",
+   24
+  ],
+  [
+   "10 00 14 00",
+   24
+  ],
+  [
+   "10 00 14 01",
+   24
+  ],
+  [
+   "10 00 14 02",
+   24
+  ],
+  [
+   "10 00 14 03",
+   24
+  ],
+  [
+   "10 00 14 04",
+   24
+  ],
+  [
+   "10 00 14 05",
+   24
+  ],
+  [
+   "10 00 14 06",
+   24
+  ],
+  [
+   "10 00 14 07",
+   24
+  ],
+  [
+   "10 00 14 08",
+   24
+  ],
+  [
+   "10 00 14 09",
+   24
+  ],
+  [
+   "10 00 14 0A",
+   24
+  ],
+  [
+   "10 00 16 00",
+   24
+  ],
+  [
+   "10 00 16 01",
+   24
+  ],
+  [
+   "10 00 16 02",
+   24
+  ],
+  [
+   "10 00 16 03",
+   24
+  ],
+  [
+   "10 00 16 04",
+   24
+  ],
+  [
+   "10 00 16 05",
+   24
+  ],
+  [
+   "10 00 16 06",
+   24
+  ],
+  [
+   "10 00 16 07",
+   24
+  ],
+  [
+   "10 00 16 08",
+   24
+  ],
+  [
+   "10 00 16 09",
+   24
+  ],
+  [
+   "10 00 16 0A",
+   24
+  ],
+  [
+   "10 00 18 00",
+   0
+  ],
+  [
+   "10 00 18 01",
+   0
+  ],
+  [
+   "10 00 18 02",
+   0
+  ],
+  [
+   "10 00 1A 00",
+   2
+  ],
+  [
+   "10 00 1A 01",
+   2
+  ],
+  [
+   "10 00 1A 02",
+   2
+  ],
+  [
+   "10 00 1A 03",
+   0
+  ],
+  [
+   "10 00 1A 04",
+   0
+  ],
+  [
+   "10 00 1C 00",
+   2
+  ],
+  [
+   "10 00 1C 01",
+   2
+  ],
+  [
+   "10 00 1C 02",
+   2
+  ],
+  [
+   "10 00 1C 03",
+   0
+  ],
+  [
+   "10 00 1C 04",
+   0
+  ],
+  [
+   "10 00 1E 00",
+   0
+  ],
+  [
+   "10 00 1E 01",
+   0
+  ],
+  [
+   "10 00 1E 02",
+   20
+  ],
+  [
+   "10 00 20 00",
+   4
+  ],
+  [
+   "10 00 22 00",
+   6
+  ],
+  [
+   "10 00 22 01",
+   1
+  ],
+  [
+   "10 00 22 02",
+   2
+  ],
+  [
+   "10 00 22 03",
+   4
+  ],
+  [
+   "10 00 22 04",
+   5
+  ],
+  [
+   "10 00 24 00",
+   0
+  ],
+  [
+   "10 00 26 00",
+   15
+  ],
+  [
+   "10 00 26 01",
+   16
+  ],
+  [
+   "10 00 26 02",
+   17
+  ],
+  [
+   "10 00 26 03",
+   18
+  ],
+  [
+   "10 00 26 04",
+   19
+  ],
+  [
+   "10 00 26 05",
+   20
+  ],
+  [
+   "10 00 26 06",
+   47
+  ],
+  [
+   "10 00 26 07",
+   48
+  ],
+  [
+   "10 00 26 08",
+   49
+  ],
+  [
+   "10 00 26 09",
+   52
+  ],
+  [
+   "10 00 26 0A",
+   50
+  ],
+  [
+   "10 00 26 0B",
+   51
+  ],
+  [
+   "10 00 26 0C",
+   56
+  ],
+  [
+   "10 00 26 0D",
+   53
+  ],
+  [
+   "10 00 26 0E",
+   54
+  ],
+  [
+   "10 00 26 0F",
+   55
+  ],
+  [
+   "10 00 26 10",
+   57
+  ],
+  [
+   "10 00 26 11",
+   58
+  ],
+  [
+   "10 00 26 12",
+   59
+  ],
+  [
+   "10 00 28 00",
+   4
+  ],
+  [
+   "10 00 28 01",
+   0
+  ],
+  [
+   "10 00 28 02",
+   1
+  ],
+  [
+   "10 00 28 03",
+   2
+  ],
+  [
+   "10 00 28 04",
+   3
+  ],
+  [
+   "10 00 28 05",
+   5
+  ],
+  [
+   "10 00 28 06",
+   6
+  ],
+  [
+   "10 00 28 07",
+   7
+  ],
+  [
+   "10 00 28 08",
+   8
+  ]
+ ],
+ "models": {
+  "05": "KATANA-50",
+  "06": "KATANA-100",
+  "07": "KATANA-100/212",
+  "08": "KATANA-HEAD",
+  "09": "KATANA Artist",
+  "0A": "KATANA-50 EX",
+  "0B": "KATANA Artist HEAD"
+ },
+ "hidden": {
+  "COM": "STEREO EXPAND: não aparece em nenhuma tela do BTS (interno).",
+  "POWERADJUST": "POWER CONTROL: o BTS mascara essa página fora do KATANA Artist (powerctrl=false).",
+  "GAFC": "GA-FC SETTING: o BTS mascara no Katana-50 Gen 3 (gafc=false; sem GA-FC).",
+  "MIDI_CC_GAFC": "RX CC dos pedais/footswitches do GA-FC: escondidos no Katana-50 Gen 3 (gafc=false).",
+  "MIDI_PC_CH34": "RX PC de CH-3/CH-4: canais que o Katana-50 Gen 3 não tem (o BTS esconde).",
+  "GLOBAL_EQ_LEGACY": "global-eq-* (versão antiga da tela GLOBAL EQ): o BTS mostra a versão 'toneshape' nos Gen 3."
+ }
+}
