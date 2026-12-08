@@ -17,19 +17,20 @@ function playingLog(t0: number, f0: number, t1: number, speed = 1, ppm = 0): Clo
   return log;
 }
 
-/** Quadro da música ouvido no quadro i da tomada, pelo mapa (como o Mix.kt faz). */
-function mapAt(map: number[], i: number): number {
+/** Quadro da música ouvido no quadro i da tomada, pelo mapa e velocidades (como o Mix.kt faz). */
+function mapAt(map: number[], i: number, speeds: number[] = []): number {
   let k = 0;
   while (k + 1 < map.length / 2 && map[2 * (k + 1)] <= i) k++;
   const t0 = map[2 * k];
   const m0 = map[2 * k + 1];
   if (m0 < 0) return -1;
+  const sp = speeds.length && speeds[k] > 0 ? speeds[k] : 1;
   if (k + 1 < map.length / 2) {
     const t1 = map[2 * k + 2];
     const m1 = map[2 * k + 3];
-    if (mapContinuous(t0, m0, t1, m1)) return m0 + ((i - t0) * (m1 - m0)) / (t1 - t0);
+    if (mapContinuous(t0, m0, t1, m1, sp)) return m0 + ((i - t0) * (m1 - m0)) / (t1 - t0);
   }
-  return m0 + (i - t0);
+  return m0 + (i - t0) * sp;
 }
 
 test('mapa da tomada: música contínua vira poucos pontos e acerta o quadro', () => {
@@ -50,8 +51,10 @@ test('mapa da tomada: música contínua vira poucos pontos e acerta o quadro', (
     const want = ((start + (i / RATE) * S - delay * 1e6 - t0) / S) * RATE * (1 + 30e-6);
     assert.ok(Math.abs(mapAt(r.map, i) - want) < 1.5, `quadro ${i}: ${mapAt(r.map, i)} vs ${want}`);
   }
+  assert.deepEqual(r.mapSpeeds, r.map.filter((_, k) => k % 2 === 0).map(() => 1));
   assert.equal(mixProblem(r, 0), null);
-  assert.match(mixProblem(r, 2)!, /tom/);
+  assert.equal(mixProblem(r, 2), null); // tom mudado também mistura (Sonic no nativo)
+  assert.match(mixProblem(r, 2, 0)!, /tom/); // mas não se mudou no meio da tomada
 });
 
 test('mapa da tomada: loop (salto) e pausa', () => {
@@ -77,11 +80,19 @@ test('mapa da tomada: loop (salto) e pausa', () => {
   assert.ok(Math.abs(mapAt(r.map, 10 * RATE + 480) - (100000 + 480)) < 250);
 });
 
-test('mapa da tomada: velocidade diferente não mistura', () => {
+test('mapa da tomada: velocidade 0,8 com deriva vira um trecho contínuo e mistura', () => {
   const t0 = 10 * S;
-  const r = takeMap(playingLog(t0, 0, t0 + 20 * S, 0.8), t0 + S, t0 + 11 * S, 10 * RATE, 0);
+  const r = takeMap(playingLog(t0, 0, t0 + 20 * S, 0.8, -40), t0 + S, t0 + 11 * S, 10 * RATE, 120);
   assert.deepEqual(r.speeds, [0.8]);
-  assert.match(mixProblem(r, 0)!, /velocidade/);
+  assert.equal(r.jumps, 0);
+  assert.ok(r.map.length / 2 <= 3, `pontos ${r.map.length / 2}`);
+  assert.ok(r.mapSpeeds.every((v) => v === 0.8));
+  for (const i of [0, 4321, 5 * RATE, 10 * RATE - 1]) {
+    const want = ((S + (i / RATE) * S - 120e6) / S) * RATE * 0.8 * (1 - 40e-6);
+    assert.ok(Math.abs(mapAt(r.map, i, r.mapSpeeds) - want) < 1.5, `quadro ${i}: ${mapAt(r.map, i, r.mapSpeeds)} vs ${want}`);
+  }
+  assert.equal(mixProblem(r, 0), null);
+  assert.equal(mixProblem(r, -3), null);
   const stopped = playingLog(t0, 0, t0 + S);
   stopped.ns.push(t0 + 1.1 * S); stopped.frame.push(1.1 * RATE); stopped.speed.push(0); stopped.flags.push(0);
   assert.match(mixProblem(takeMap(stopped, t0 + 5 * S, t0 + 6 * S, RATE, 0), 0)!, /não tocou/);
@@ -184,4 +195,31 @@ test('relógio por retas: âncoras com ruído de ±3 ms e 1º segundo estimado e
   const clicks = fittedClickTimesNs(segs, 0.5 * RATE, 120, t0, t0 + 10 * S);
   assert.equal(clicks.length, 20); // a grade das batidas também vale antes da batida marcada: 0; 0,5; …; 9,5 s
   assert.ok(Math.abs(clicks[1] - (t0 + 0.5 * S)) < 0.5e6);
+});
+
+test('mapa da tomada: troca de velocidade no meio vira dois trechos, sem contar salto', () => {
+  const t0 = 100 * S;
+  // 1,0× por 5 s, depois 1,25× (mesmo quadro, sem salto)
+  const a = playingLog(t0, 0, t0 + 5 * S);
+  const fEnd = 5 * RATE;
+  const b = playingLog(t0 + 5 * S + S / 30, fEnd + (RATE / 30) * 1.25, t0 + 12 * S, 1.25);
+  const log: ClockLog = {
+    ns: [...a.ns, ...b.ns], frame: [...a.frame, ...b.frame], speed: [...a.speed, ...b.speed], flags: [...a.flags, ...b.flags],
+  };
+  const frames = 10 * RATE;
+  const r = takeMap(log, t0 + S, t0 + 11 * S, frames, 0);
+  assert.equal(r.jumps, 0);
+  assert.deepEqual(r.speeds, [1, 1.25]);
+  assert.ok(r.mapSpeeds.includes(1) && r.mapSpeeds.includes(1.25), `${r.mapSpeeds}`);
+  // antes e depois da troca (perto da troca o relógio é a reta de cada trecho: alguns quadros)
+  assert.ok(Math.abs(mapAt(r.map, 2 * RATE, r.mapSpeeds) - 3 * RATE) < 2);
+  const after = mapAt(r.map, 8 * RATE, r.mapSpeeds);
+  const want = fEnd + (RATE / 30) * 1.25 + (9 - 5 - 1 / 30) * RATE * 1.25;
+  assert.ok(Math.abs(after - want) < 2, `${after} vs ${want}`);
+  // cada ponto tem a velocidade do trecho em que está
+  for (let k = 0; k < r.map.length / 2; k++) {
+    const iTake = r.map[2 * k];
+    assert.equal(r.mapSpeeds[k], iTake < (4 + 1 / 30) * RATE ? 1 : 1.25, `ponto ${k} (quadro ${iTake})`);
+  }
+  assert.equal(mixProblem(r, 0), null);
 });

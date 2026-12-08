@@ -194,7 +194,7 @@ function PlayAlongCard({ p, pa, rec }: { p: Player; pa: PlayAlong; rec: boolean 
             {pa.delay
               ? `atraso ${Math.round(pa.delay.delayMs)} ms (±${Math.round(pa.delay.spreadMs)} ms, calibrado ${pa.delay.mode === 'tocar' ? 'tocando' : pa.delay.mode === 'captador' ? 'no captador' : ''})`
               : 'sem calibração — calibre com o fone que vai usar'}
-            {st && (st.speed !== 1 || st.pitch !== 0) ? ' · velocidade/tom mudados: grava alinhado, mas o mix só com 100 % e tom 0' : ''}
+            {st && (st.speed !== 1 || st.pitch !== 0) ? ' · velocidade/tom mudados: o mix passa a música pelo mesmo processamento' : ''}
           </Text>
         </>
       )}

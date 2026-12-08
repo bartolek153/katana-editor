@@ -14,6 +14,8 @@ import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.records.Field
+import expo.modules.kotlin.records.Record
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -288,9 +290,10 @@ class KatanaPlayerModule : Module() {
 
     /**
      * Mistura uma tomada (WAV float 32, 48 kHz) com a música `songFile` (precisa estar decodificada) em
-     * `outPath` (WAV 16 bits estéreo), seguindo `map` (ver Mix.kt / src/player/takeSync.ts).
+     * `outPath` (WAV 16 bits estéreo), seguindo `map` (ver Mix.kt / src/player/takeSync.ts). `music` (opcional):
+     * `speeds` = velocidade em cada ponto do mapa (vazio = 1), `semis` = tom: a música passa pelo Sonic como tocou.
      */
-    AsyncFunction("mixTake") { takePath: String, songFile: String, map: List<Double>, outPath: String, takeGain: Double, musicGain: Double, promise: Promise ->
+    AsyncFunction("mixTake") { takePath: String, songFile: String, map: List<Double>, outPath: String, takeGain: Double, musicGain: Double, music: MixMusic?, promise: Promise ->
       mixExec.execute {
         try {
           val song = if (songFile.isEmpty()) null else cacheFor(songFile)
@@ -298,9 +301,9 @@ class KatanaPlayerModule : Module() {
           val take = File(takePath)
           if (!take.exists()) throw CodedException("NOT_FOUND", "Tomada não existe", null)
           val t0 = System.nanoTime()
-          val r = Mix.run(take, song, map.toDoubleArray(), File(outPath), takeGain.toFloat(), musicGain.toFloat()) { false }
+          val r = Mix.run(take, song, map.toDoubleArray(), File(outPath), takeGain.toFloat(), musicGain.toFloat(), { false }, music?.speeds?.toDoubleArray() ?: DoubleArray(0), music?.semis ?: 0.0)
           val ms = (System.nanoTime() - t0) / 1e6
-          Log.i(TAG, "mix ${take.name}: ${r.frames} quadros (${r.musicFrames} com música), ${r.clipped} cortadas, ${ms.toInt()} ms")
+          Log.i(TAG, "mix ${take.name}: ${r.frames} quadros (${r.musicFrames} com música), ${r.clipped} cortadas, tom ${music?.semis ?: 0.0}, vel ${music?.speeds?.distinct()}, ${ms.toInt()} ms")
           promise.resolve(mapOf("path" to outPath, "frames" to r.frames.toDouble(), "musicFrames" to r.musicFrames.toDouble(), "clipped" to r.clipped.toDouble(), "ms" to ms))
         } catch (e: CodedException) {
           promise.reject(e)
@@ -430,4 +433,10 @@ class KatanaPlayerModule : Module() {
     i.putExtra(CONSUMED, true)
     return uris.map { u -> mapOf("uri" to u.toString(), "mime" to (runCatching { context.contentResolver.getType(u) }.getOrNull() ?: i.type)) }
   }
+}
+
+/** Como a música tocou na tomada (mixTake): velocidade em cada ponto do mapa e tom em semitons. */
+class MixMusic : Record {
+  @Field val speeds: List<Double>? = null
+  @Field val semis: Double = 0.0
 }

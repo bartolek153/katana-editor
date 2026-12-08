@@ -7,15 +7,16 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.channels.FileChannel
-import kotlin.math.floor
 
 /**
  * Mistura uma tomada (WAV float 32 da gravação USB, 48 kHz) com a música decodificada (cache 16 bits
  * 48 kHz estéreo), seguindo o mapa tomada → música calculado no JS (`src/player/takeSync.ts`):
  * `map` = [quadroDaTomada0, quadroDaMúsica0, quadroDaTomada1, quadroDaMúsica1, …], quadros da tomada
- * crescentes; quadro da música < 0 = a música estava parada ali. Entre dois pontos com a música andando
- * junto (Δmúsica ≈ Δtomada, folga de 0,1 % para a deriva; igual a `mapContinuous`) interpola; senão (salto: loop, seek) segue a velocidade 1 a partir do ponto
- * da esquerda. Só faz sentido com velocidade 100 % e tom 0 (o JS confere).
+ * crescentes; quadro da música < 0 = a música estava parada ali. `speeds[k]` = velocidade da música no
+ * ponto k (vazio = 1 em todos). Entre dois pontos com a música andando junto (Δmúsica ≈ Δtomada·velocidade,
+ * folga de 0,1 % para a deriva; igual a `mapContinuous`) interpola; senão (salto: loop, seek, troca de
+ * velocidade) segue a velocidade do ponto da esquerda a partir dele.
+ * Velocidade ≠ 1 ou tom (`semis`) ≠ 0: a música passa pelo Sonic como no player ([MusicRender]).
  * Saída: WAV 16 bits estéreo 48 kHz (com dither).
  */
 object Mix {
@@ -59,17 +60,22 @@ object Mix {
   }
 
   /** `song` null = só a tomada (vira WAV 16 bits estéreo para ouvir/exportar). */
-  fun run(take: File, song: File?, map: DoubleArray, out: File, takeGain: Float, musicGain: Float, cancelled: () -> Boolean): Result {
+  fun run(
+    take: File, song: File?, map: DoubleArray, out: File, takeGain: Float, musicGain: Float, cancelled: () -> Boolean,
+    speeds: DoubleArray = DoubleArray(0), semis: Double = 0.0,
+  ): Result {
     require(map.size >= 2 && map.size % 2 == 0) { "mapa vazio" }
+    require(speeds.isEmpty() || speeds.size == map.size / 2) { "velocidades: ${speeds.size} para ${map.size / 2} pontos" }
     val t = TakeWav(take)
     val m = song?.let { Wav16(it) }
+    val render = m?.let { MusicRender(it.samples, it.channels, it.frames, semis) }
+    val mch = m?.channels ?: 2
+    val ms = FloatArray(maxOf(2, mch))
     val tmp = File(out.parentFile, out.name + ".tmp")
     val w = Wav16Writer(tmp, PlayerEngine.RATE, 2)
     val pts = map.size / 2
     val block = 4096
     val buf = FloatArray(block * 2)
-    val mch = m?.channels ?: 2
-    val mFrames = m?.frames ?: 0L
     var k = 0 // ponto atual (map[2k] ≤ i)
     var musicFrames = 0L
     try {
@@ -86,21 +92,16 @@ object Mix {
           val r = if (t.channels > 1) t.samples.get(base + 1) else l
           var ml = 0f; var mr = 0f
           val t0 = map[2 * k]; val m0 = map[2 * k + 1]
-          if (m != null && m0 >= 0 && fi >= t0) {
-            var pos = m0 + (fi - t0)
+          if (render != null && m0 >= 0 && fi >= t0) {
+            val sp = if (speeds.isEmpty() || speeds[k] <= 0) 1.0 else speeds[k]
+            var pos = m0 + (fi - t0) * sp
             if (k + 1 < pts) {
               val t1 = map[2 * k + 2]; val m1 = map[2 * k + 3]
-              if (m1 >= 0 && t1 > t0 && Math.abs((m1 - m0) - (t1 - t0)) < 2.0 + 0.001 * (t1 - t0)) pos = m0 + (fi - t0) * (m1 - m0) / (t1 - t0)
+              if (continuous(t0, m0, t1, m1, sp)) pos = m0 + (fi - t0) * (m1 - m0) / (t1 - t0)
             }
-            val p0 = floor(pos).toLong()
-            if (p0 >= 0 && p0 + 1 < mFrames) {
-              val a = (pos - p0).toFloat()
-              val s0 = (p0 * mch).toInt(); val s1 = ((p0 + 1) * mch).toInt()
-              val l0 = m.samples.get(s0) / 32768f; val l1 = m.samples.get(s1) / 32768f
-              val r0 = if (mch > 1) m.samples.get(s0 + 1) / 32768f else l0
-              val r1 = if (mch > 1) m.samples.get(s1 + 1) / 32768f else l1
-              ml = l0 + (l1 - l0) * a
-              mr = r0 + (r1 - r0) * a
+            if (render.read(pos, sp, ms)) {
+              ml = ms[0]
+              mr = if (mch > 1) ms[1] else ml
               musicFrames++
             }
           }
@@ -121,4 +122,8 @@ object Mix {
     }
     return Result(t.frames, w.clipped, musicFrames)
   }
+
+  /** Dois pontos do mapa são o mesmo trecho contínuo (igual a `mapContinuous` em takeSync.ts). */
+  fun continuous(t0: Double, m0: Double, t1: Double, m1: Double, speed: Double): Boolean =
+    m0 >= 0 && m1 >= 0 && t1 > t0 && Math.abs((m1 - m0) - (t1 - t0) * speed) < 2.0 + 0.001 * (t1 - t0)
 }
