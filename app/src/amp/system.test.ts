@@ -145,10 +145,12 @@ test('limite de escrita: no máximo 1 a cada 40 ms por endereço, a última semp
 });
 
 test('preferências: arquivo estragado ou incompleto volta ao padrão', () => {
-  assert.deepEqual(parsePrefs(null), { reduceMotion: 'system', realNames: false, syncDelays: {} });
-  assert.deepEqual(parsePrefs('{nada'), { reduceMotion: 'system', realNames: false, syncDelays: {} });
-  assert.deepEqual(parsePrefs('{"reduceMotion":"reduce"}'), { reduceMotion: 'reduce', realNames: false, syncDelays: {} });
-  assert.deepEqual(parsePrefs('{"reduceMotion":"x","realNames":true}'), { reduceMotion: 'system', realNames: true, syncDelays: {} });
+  assert.deepEqual(parsePrefs(null), { reduceMotion: 'system', realNames: false, syncDelays: {}, videoQuality: '720p' });
+  assert.deepEqual(parsePrefs('{nada'), { reduceMotion: 'system', realNames: false, syncDelays: {}, videoQuality: '720p' });
+  assert.deepEqual(parsePrefs('{"reduceMotion":"reduce"}'), { reduceMotion: 'reduce', realNames: false, syncDelays: {}, videoQuality: '720p' });
+  assert.deepEqual(parsePrefs('{"reduceMotion":"x","realNames":true}'), { reduceMotion: 'system', realNames: true, syncDelays: {}, videoQuality: '720p' });
   const d = parsePrefs('{"syncDelays":{"bluetooth:Fone":{"delayMs":183,"spreadMs":4,"at":1,"label":"Fone"},"x":{"delayMs":"a"},"y":{"delayMs":5000}}}');
   assert.deepEqual(d.syncDelays, { 'bluetooth:Fone': { delayMs: 183, spreadMs: 4, at: 1, label: 'Fone' } });
+  assert.equal(parsePrefs('{"videoQuality":"1080p"}').videoQuality, '1080p');
+  assert.equal(parsePrefs('{"videoQuality":"8k"}').videoQuality, '720p');
 });

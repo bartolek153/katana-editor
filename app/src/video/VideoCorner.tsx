@@ -6,6 +6,7 @@
 import { CameraView } from 'expo-camera';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { RecordingFile } from '../../modules/katana-usb';
+import { usePrefs } from '../prefs/store';
 import { C } from '../ui/theme';
 import { TakeVideo } from './useTakeVideo';
 
@@ -13,6 +14,7 @@ const W = 128;
 const H = 72; // 16:9
 
 export function VideoCorner({ v, take, recording }: { v: TakeVideo; take: RecordingFile | null; recording: boolean }) {
+  const videoQuality = usePrefs().videoQuality;
   if (!v.available) return null;
   const videoPath = !recording ? take?.videoPath ?? null : null;
   return (
@@ -36,7 +38,7 @@ export function VideoCorner({ v, take, recording }: { v: TakeVideo; take: Record
               facing={v.facing}
               mode="video"
               mute={!v.micOk}
-              videoQuality="720p"
+              videoQuality={videoQuality}
               onCameraReady={v.onCameraReady}
               onRecordingProgress={v.onRecordingProgress}
             />

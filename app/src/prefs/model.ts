@@ -6,15 +6,20 @@ export type MotionPref = 'system' | 'reduce' | 'full';
 /** Atraso calibrado (tocar junto) de uma saída de áudio. */
 export type SyncDelay = { delayMs: number; spreadMs: number; at: number; label: string; mode?: 'captador' | 'tocar' | 'ouvido' };
 
+/** Resolução do vídeo da câmera no Studio (se o celular não tiver, o CameraX usa a maior disponível). */
+export type VideoQualityPref = '720p' | '1080p' | '2160p';
+export const VIDEO_QUALITIES: VideoQualityPref[] = ['720p', '1080p', '2160p'];
+
 export type Prefs = {
   reduceMotion: MotionPref;
   /** Seletor de pedais mostra o pedal real de referência em vez do nome do Katana. */
   realNames: boolean;
   /** Atraso calibrado por saída de áudio (chave `outputKey` de src/player/usePlayAlong.ts). */
   syncDelays: Record<string, SyncDelay>;
+  videoQuality: VideoQualityPref;
 };
 
-export const DEFAULT_PREFS: Prefs = { reduceMotion: 'system', realNames: false, syncDelays: {} };
+export const DEFAULT_PREFS: Prefs = { reduceMotion: 'system', realNames: false, syncDelays: {}, videoQuality: '720p' };
 
 function parseSyncDelays(v: unknown): Record<string, SyncDelay> {
   const out: Record<string, SyncDelay> = {};
@@ -48,5 +53,8 @@ export function parsePrefs(text: string | null | undefined): Prefs {
     reduceMotion: rm === 'reduce' || rm === 'full' || rm === 'system' ? rm : DEFAULT_PREFS.reduceMotion,
     realNames: typeof raw.realNames === 'boolean' ? raw.realNames : DEFAULT_PREFS.realNames,
     syncDelays: parseSyncDelays(raw.syncDelays),
+    videoQuality: VIDEO_QUALITIES.includes(raw.videoQuality as VideoQualityPref)
+      ? (raw.videoQuality as VideoQualityPref)
+      : DEFAULT_PREFS.videoQuality,
   };
 }

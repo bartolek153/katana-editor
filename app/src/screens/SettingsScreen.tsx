@@ -13,7 +13,7 @@ import appJson from '../../app.json';
 import { useKatana } from '../amp/state';
 import { useSystem, SystemState } from '../amp/system';
 import { SYS_SECTIONS, SysControl, SysSection, describeIdentity, getValue, visible } from '../amp/systemModel';
-import { MotionPref } from '../prefs/model';
+import { MotionPref, VIDEO_QUALITIES } from '../prefs/model';
 import { usePref } from '../prefs/store';
 import { COLORS } from '../protocol/katana';
 import { showValue } from '../protocol/params';
@@ -339,6 +339,7 @@ function StepRow(p: Parameters<typeof Knob>[0]) {
 function PrefsPage() {
   const [motion, setMotion] = usePref('reduceMotion');
   const [realNames, setRealNames] = usePref('realNames');
+  const [videoQuality, setVideoQuality] = usePref('videoQuality');
   const [sysReduce, setSysReduce] = useState<boolean | null>(null);
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setSysReduce);
@@ -361,8 +362,19 @@ function PrefsPage() {
       >
         <Seg label="ANIMAÇÕES" options={motionOpts} value={motionKeys.indexOf(motion)} onPick={(i) => setMotion(motionKeys[i])} />
       </PrefBlock>
-      <PrefBlock title="Nome dos pedais" text="O que aparece no seletor de tipo dos pedais: o nome do Katana ou o pedal real em que ele se inspira.">
+      <PrefBlock title="Nome dos pedais" text="O que aparece nos pedais, no pedal aberto e no seletor de tipo: o nome do Katana ou o pedal real em que ele se inspira.">
         <Seg label="MOSTRAR" options={[[0, 'NOME DO KATANA'], [1, 'PEDAL REAL']]} value={realNames ? 1 : 0} onPick={(v) => setRealNames(v === 1)} />
+      </PrefBlock>
+      <PrefBlock
+        title="Vídeo da câmera"
+        text="Resolução do vídeo gravado junto com a tomada no Studio. Maior = arquivo maior. Se o celular não tiver a escolhida, usa a maior que tiver. Vale a partir da próxima gravação."
+      >
+        <Seg
+          label="RESOLUÇÃO"
+          options={[[0, '720p'], [1, '1080p'], [2, '4K']]}
+          value={VIDEO_QUALITIES.indexOf(videoQuality)}
+          onPick={(i) => setVideoQuality(VIDEO_QUALITIES[i])}
+        />
       </PrefBlock>
     </View>
   );
