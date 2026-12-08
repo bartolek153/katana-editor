@@ -107,40 +107,41 @@ export function StudioTestTab({
           {r.files.length === 0 && <Text style={styles.line}>Nenhuma gravação ainda.</Text>}
           {r.files.map((f) => (
             <View key={f.path} style={styles.file}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.fileName}>
-                  {f.name}
-                  {f.recording ? '  ● gravando' : ''}
+              <Text style={styles.fileName} numberOfLines={1}>
+                {f.name.replace(/\.wav$/, '')}
+                {f.recording ? '  ● gravando' : ''}
+              </Text>
+              <Text style={styles.small}>
+                {formatClock(f.seconds)} · {f.channels === 4 ? '4 canais' : f.dryPath ? 'estéreo + seco' : `${f.channels} canais`} ·{' '}
+                {formatBytes(f.bytes)}
+                {f.repaired ? ' · cabeçalho reparado' : ''}
+                {!f.ok ? ` · ilegível: ${f.error ?? ''}` : ''}
+              </Text>
+              {(f.syncPath || f.mixPath) && (
+                <Text style={styles.sync}>
+                  {[f.syncPath && '♪ alinhada com a música', f.mixPath && 'mix pronto'].filter(Boolean).join(' · ')}
                 </Text>
-                <Text style={styles.small}>
-                  {formatClock(f.seconds)} · {f.channels === 4 ? '4 canais' : f.dryPath ? 'estéreo + seco' : `${f.channels} canais`} ·{' '}
-                  {formatBytes(f.bytes)}
-                  {f.repaired ? ' · cabeçalho reparado' : ''}
-                  {!f.ok ? ` · ilegível: ${f.error ?? ''}` : ''}
-                </Text>
-                {(f.syncPath || f.mixPath) && (
-                  <Text style={styles.sync}>
-                    {f.syncPath ? '♪ alinhada com a música' : ''}
-                    {f.mixPath ? ` · mix: ${f.mixPath.split('/').pop()}` : ''}
-                  </Text>
-                )}
-              </View>
-              {!f.recording && f.mixPath && (
-                <Btn label={pa.listening === f.mixPath ? '■ Parar' : '▶ Ouvir mix'} onPress={() => pa.listen(f)} disabled={rec} />
-              )}
-              {!f.recording && f.syncPath && (
-                <Btn label={pa.mixing === f.path ? 'Mixando…' : f.mixPath ? 'Refazer mix' : 'Mixar'} onPress={() => pa.mix(f)} disabled={!!pa.mixing} />
               )}
               {!f.recording && (
-                <Btn
-                  label="Apagar"
-                  onPress={() =>
-                    Alert.alert('Apagar gravação?', f.name + (f.dryPath ? ' (e o arquivo do seco)' : ''), [
-                      { text: 'Cancelar', style: 'cancel' },
-                      { text: 'Apagar', style: 'destructive', onPress: () => r.remove(f.path) },
-                    ])
-                  }
-                />
+                <View style={styles.fileActions}>
+                  {f.mixPath && (
+                    <Btn label={pa.listening === f.mixPath ? '■ Parar' : '▶ Ouvir mix'} onPress={() => pa.listen(f)} disabled={rec} />
+                  )}
+                  {f.syncPath && (
+                    <Btn label={pa.mixing === f.path ? 'Mixando…' : f.mixPath ? 'Refazer mix' : 'Mixar'} onPress={() => pa.mix(f)} disabled={!!pa.mixing} />
+                  )}
+                  <View style={{ flex: 1 }} />
+                  <Btn
+                    label="Apagar"
+                    danger
+                    onPress={() =>
+                      Alert.alert('Apagar gravação?', f.name + (f.dryPath ? ' (e o arquivo do seco)' : '') + (f.mixPath ? ' e o mix' : ''), [
+                        { text: 'Cancelar', style: 'cancel' },
+                        { text: 'Apagar', style: 'destructive', onPress: () => r.remove(f.path) },
+                      ])
+                    }
+                  />
+                </View>
               )}
             </View>
           ))}
@@ -371,7 +372,7 @@ function Diag({ info }: { info: AudioInfo }) {
   );
 }
 
-function Btn({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+function Btn({ label, onPress, disabled, danger }: { label: string; onPress: () => void; disabled?: boolean; danger?: boolean }) {
   return (
     <Pressable
       onPress={onPress}
@@ -380,7 +381,7 @@ function Btn({ label, onPress, disabled }: { label: string; onPress: () => void;
       accessibilityState={{ disabled }}
       style={[styles.btn, disabled && { opacity: 0.4 }]}
     >
-      <Text style={styles.btnText}>{label}</Text>
+      <Text style={[styles.btnText, danger && { color: RED }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -423,6 +424,7 @@ const styles = StyleSheet.create({
   dotCount: { backgroundColor: C.border2 },
   dotOn: { backgroundColor: C.accent, transform: [{ scale: 1.25 }] },
   mono: { color: C.faint, fontSize: 11, fontFamily: 'monospace' },
-  file: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderTopWidth: 1, borderTopColor: C.line },
+  file: { gap: 2, paddingVertical: 8, borderTopWidth: 1, borderTopColor: C.line },
+  fileActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   fileName: { color: C.text, fontSize: 13, fontWeight: '600' },
 });
