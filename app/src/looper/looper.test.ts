@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ClockLog, FLAG_JUMP, FLAG_PRECISE } from '../player/clock';
 import { fitClock } from '../player/clockFit';
 import {
-  DEFAULT_SETTINGS, LoopLayer, RATE, addLayer, barBeat, countInFrames, effectiveGains, filesToDelete, freeLoopFrames,
+  DEFAULT_SETTINGS, LoopLayer, RATE, addLayer, barBeat, countInFrames, countInStart, beatPeriod, effectiveGains, filesToDelete, freeLoopFrames,
   loopFrames, newSession, parseSession, redoLayer, removeLayer, undoLayer,
 } from './model';
 import {
@@ -24,6 +24,14 @@ test('tamanho do loop em compassos e contagem', () => {
   assert.ok(16 * ((RATE * 60) / 110) >= L);
   assert.equal(countInFrames({ bpm: 100, beatsPerBar: 4 }), 4 * 28800);
   assert.equal(countInFrames({ bpm: 90, beatsPerBar: 3 }), 96000);
+  // contagem: o player começa na batida 1 do último compasso (nunca depois dela)
+  for (const bpm of [100, 110, 97, 133]) {
+    const st = { bpm, beatsPerBar: 4, bars: 4 };
+    const start = countInStart(st);
+    assert.ok(start <= 12 * beatPeriod(bpm) && 12 * beatPeriod(bpm) - start < 1, `bpm ${bpm}`);
+    assert.ok(start < loopFrames(st));
+  }
+  assert.equal(countInStart({ bpm: 120, beatsPerBar: 4, bars: 1 }), 0); // 1 compasso: a contagem é a volta inteira
   assert.equal(freeLoopFrames(1e9, 1e9 + 3.5e9), 168000);
   assert.equal(freeLoopFrames(1e9, 1e9 + 0.1e9), RATE / 2); // mínimo 0,5 s
 });

@@ -5,6 +5,8 @@
  *
  * Captura USB ligada enquanto a aba está aberta (useRecorder); o player vive aqui (a música continua ao
  * trocar de janela); usePlayAlong grava junto, guarda timbre/alinhamento e faz o mix de cada tomada.
+ *
+ * Seletor no topo: Tomadas (o acima) | Looper (LooperView + src/looper/: o player vira um mixer de camadas).
  */
 import { ComponentRef, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, FlatList, GestureResponderEvent, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -24,6 +26,8 @@ import { TunerTab } from './TunerTab';
 import { VideoCorner } from '../video/VideoCorner';
 import { hasVideo } from '../video/exportVideo';
 import { TakeVideo, useTakeVideo } from '../video/useTakeVideo';
+import { useLooper } from '../looper/useLooper';
+import { LooperView } from './LooperView';
 
 const RED = '#F85149';
 const LANE_BARS = 160;
@@ -54,6 +58,19 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
   const [side, setSide] = useState<'takes' | 'songs'>('takes');
   const [sel, setSel] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
+  const [mode, setModeState] = useState<'takes' | 'looper'>('takes');
+  const lp = useLooper(amp, p.output, mode === 'looper');
+  const setMode = async (m: 'takes' | 'looper') => {
+    if (m === mode) return;
+    if (r.recording && m === 'looper') return pa.setNote('Pare a gravação antes de abrir o looper');
+    if (m === 'looper') {
+      if (pa.listening) await pa.stopListening();
+      KatanaPlayer?.pause();
+    }
+    setModeState(m);
+    // de volta às tomadas: a música volta ao player (o looper o usou como mixer de camadas)
+    if (m === 'takes' && p.song) p.load(p.song).catch(() => {});
+  };
 
   // tomada nova (ou a primeira da lista) fica selecionada
   const lastRec = useRef<string | null>(null);
@@ -84,10 +101,15 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
     );
   }
 
+  const top = <TopRow r={r} mode={mode} setMode={setMode} onTuner={() => setPanel('tuner')} onTest={() => setPanel('test')} />;
   return (
     <View style={[styles.root, { paddingLeft: 12 + insetLeft, paddingRight: 12 + insetRight }]}>
+      {mode === 'looper' ? (
+        <LooperView lp={lp} top={top} capturing={r.capturing} canTimbre={!!amp} onCal={() => setPanel('cal')} />
+      ) : (
+      <>
       <View style={styles.main}>
-        <TopRow r={r} onTuner={() => setPanel('tuner')} onTest={() => setPanel('test')} />
+        {top}
         <SongStrip p={p} pa={pa} onCal={() => setPanel('cal')} onPickSong={() => setSide('songs')} />
         <WavePanel r={r} p={p} pa={pa} take={take} video={video} />
         {take && !r.recording && pa.metas[take.path]?.canMix && <AlignRow pa={pa} take={take} meta={pa.metas[take.path]} />}
@@ -99,6 +121,8 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
         )}
       </View>
       <SidePanel side={side} setSide={setSide} r={r} p={p} pa={pa} music={music} sel={take?.path ?? null} setSel={setSel} />
+      </>
+      )}
 
       <Sheet visible={panel === 'tuner'} title="Afinador" onClose={() => setPanel(null)} wide>
         <View style={{ height: 300 }}>
@@ -121,12 +145,21 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
 
 // ---------------------------------------------------------------- topo
 
-function TopRow({ r, onTuner, onTest }: { r: Recorder; onTuner: () => void; onTest: () => void }) {
+function TopRow({ r, mode, setMode, onTuner, onTest }: {
+  r: Recorder; mode: 'takes' | 'looper'; setMode: (m: 'takes' | 'looper') => void; onTuner: () => void; onTest: () => void;
+}) {
   return (
     <View style={styles.row}>
       <View style={styles.chip}>
         <View style={[styles.dot, { backgroundColor: r.capturing ? C.ok : C.ledOff }]} />
         <Text style={styles.chipText}>{r.capturing ? 'Amp (USB)' : 'Amp desconectado'}</Text>
+      </View>
+      <View style={styles.modeSeg} accessibilityRole="tablist">
+        {(['takes', 'looper'] as const).map((m) => (
+          <Pressable key={m} onPress={() => setMode(m)} style={[styles.modeItem, mode === m && styles.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: mode === m }}>
+            <Text style={[styles.tabText, mode === m && { color: '#fff' }]}>{m === 'takes' ? 'Tomadas' : 'Looper'}</Text>
+          </Pressable>
+        ))}
       </View>
       {r.recording && <Text style={styles.recLabel}>● gravando</Text>}
       <View style={{ flex: 1 }} />
@@ -757,6 +790,8 @@ const styles = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 28, paddingHorizontal: 10, borderRadius: 14, backgroundColor: C.control },
   chipText: { color: C.text, fontSize: 12, fontWeight: '600' },
   dot: { width: 8, height: 8, borderRadius: 4 },
+  modeSeg: { flexDirection: 'row', height: 28, borderRadius: 8, overflow: 'hidden', backgroundColor: C.control },
+  modeItem: { paddingHorizontal: 12, justifyContent: 'center' },
   recLabel: { color: RED, fontSize: 12, fontWeight: '700' },
   strip: { gap: 6, padding: 8, borderRadius: 12, backgroundColor: C.panel },
   ledBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: C.control },

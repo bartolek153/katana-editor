@@ -101,6 +101,15 @@ export function countInFrames(s: Pick<LoopSettings, 'bpm' | 'beatsPerBar'>): num
   return Math.floor(s.beatsPerBar * beatPeriod(s.bpm) + 1e-6);
 }
 
+/**
+ * Onde o player começa para a contagem de 1 compasso terminar na emenda: na batida 1 do último compasso
+ * (arredondada para baixo, para o 1º clique não ficar meio quadro antes do começo e se perder). Loop de 1
+ * compasso: a contagem é uma volta inteira (começa no 0).
+ */
+export function countInStart(s: Pick<LoopSettings, 'bpm' | 'beatsPerBar' | 'bars'>): number {
+  return Math.max(0, Math.floor((s.bars - 1) * s.beatsPerBar * beatPeriod(s.bpm) + 1e-6));
+}
+
 /** Loop livre: entre o REC que abre e o que fecha (mínimo 0,5 s). */
 export function freeLoopFrames(t0Ns: number, t1Ns: number): number {
   return Math.max(RATE / 2, Math.round(((t1Ns - t0Ns) * RATE) / 1e9));
