@@ -34,6 +34,11 @@ import kotlin.math.sin
  * Cadeia por bloco de 10 ms: WAV 16 bits mapeado (cache) → loop A–B → [Sonic] (só quando velocidade ≠ 1
  * ou tom ≠ 0; senão passa direto, bit a bit) → volume (rampa) → clique → AudioTrack.
  *
+ * **Modo looper** ([loadLooper]): no lugar do WAV, um [LayerMixer] (camadas do mesmo tamanho somadas na
+ * hora), sempre em loop [0, tamanho), sem Sonic. O relógio é o mesmo (a posição é a do loop e cada volta é
+ * um salto no registro); [looperPass]/[looperWrapNs] contam as voltas ouvidas. O clique pode tocar só nas
+ * primeiras voltas depois do seek ([setClickPasses]: contagem antes da 1ª camada).
+ *
  * Relógio comum (ver [Clock] e o README do módulo em index.ts): a cada ~33 ms a thread calcula qual
  * quadro da música está saindo no alto-falante/fone agora (`AudioTrack.getTimestamp` + [Timeline]) e
  * guarda uma âncora (System.nanoTime, quadro) em [log].
@@ -59,6 +64,12 @@ class PlayerEngine(private val context: Context, private val listener: Listener)
   /** Âncoras do relógio comum (para alinhar a gravação). */
   val log = AnchorLog()
 
+  /** Looper: voltas completadas (ouvidas) desde o último seek/carga e o instante (ns) da última volta. */
+  @Volatile var looperPass = 0
+    private set
+  @Volatile var looperWrapNs = 0L
+    private set
+
   /** Última posição conhecida (lida pela UI e por getClock). */
   data class Clock(
     val ns: Long, val frame: Double, val speed: Double, val playing: Boolean, val precise: Boolean,
@@ -70,6 +81,8 @@ class PlayerEngine(private val context: Context, private val listener: Listener)
   private val lock = Object()
   private var wav: Wav16? = null
   private var wavFile: String? = null
+  private var mixer: LayerMixer? = null // modo looper
+  private var clickPasses = -1 // clique só nas primeiras N voltas depois do seek (−1 = sempre)
   private var gen = 0 // muda a cada load/unload
   private var wantPlay = false
   private var seekReq = -1L
@@ -104,6 +117,7 @@ class PlayerEngine(private val context: Context, private val listener: Listener)
     synchronized(lock) {
       wav = w
       wavFile = file.name
+      mixer = null
       gen++
       wantPlay = false
       seekReq = -1
@@ -116,6 +130,7 @@ class PlayerEngine(private val context: Context, private val listener: Listener)
     synchronized(lock) {
       wav = null
       wavFile = null
+      mixer = null
       gen++
       wantPlay = false
       lock.notifyAll()
@@ -123,12 +138,39 @@ class PlayerEngine(private val context: Context, private val listener: Listener)
     abandonFocus()
   }
 
+  /**
+   * Modo looper: troca a música por um mixer de camadas de `length` quadros, em loop. Pausado no início.
+   * Devolve o mixer (camadas entram/saem por ele enquanto toca).
+   */
+  fun loadLooper(length: Int): LayerMixer {
+    val m = LayerMixer(length)
+    synchronized(lock) {
+      wav = null
+      wavFile = null
+      mixer = m
+      gen++
+      wantPlay = false
+      seekReq = -1
+      loopOn = true
+      loopA = 0
+      loopB = length.toLong()
+      clickPasses = -1
+      lock.notifyAll()
+    }
+    return m
+  }
+
+  val looper: LayerMixer? get() = synchronized(lock) { mixer }
+
+  /** Clique só nas primeiras `n` voltas do loop depois do seek (−1 = sempre). Só no modo looper. */
+  fun setClickPasses(n: Int) = synchronized(lock) { clickPasses = n }
+
   val loaded: Boolean get() = synchronized(lock) { wav != null }
-  val durationFrames: Long get() = synchronized(lock) { wav?.frames ?: 0L }
+  val durationFrames: Long get() = synchronized(lock) { wav?.frames ?: mixer?.length?.toLong() ?: 0L }
 
   /** Começa a tocar (pede o foco de áudio). Devolve false se o foco foi negado (ex.: ligação). */
   fun play(): Boolean {
-    synchronized(lock) { if (wav == null) return false }
+    synchronized(lock) { if (wav == null && mixer == null) return false }
     if (!requestFocus()) return false
     registerNoisy()
     setWant(true)
@@ -172,7 +214,8 @@ class PlayerEngine(private val context: Context, private val listener: Listener)
   fun state(): Map<String, Any?> = synchronized(lock) {
     mapOf(
       "loaded" to (wav != null), "file" to wavFile, "playing" to wantPlay,
-      "durationFrames" to (wav?.frames ?: 0L).toDouble(), "speed" to speed, "pitch" to semis,
+      "durationFrames" to (wav?.frames ?: mixer?.length?.toLong() ?: 0L).toDouble(), "speed" to speed, "pitch" to semis,
+      "looper" to mixer?.let { mapOf("length" to it.length.toDouble(), "layers" to it.ids) },
       "volume" to volume.toDouble(), "loop" to mapOf("enabled" to loopOn, "a" to loopA.toDouble(), "b" to loopB.toDouble()),
       "click" to mapOf("enabled" to clickOn, "bpm" to clickBpm, "beatsPerBar" to clickBeats, "offsetFrames" to clickOffset, "volume" to clickVol.toDouble()),
     )
@@ -352,6 +395,8 @@ class PlayerEngine(private val context: Context, private val listener: Listener)
     val tl = Timeline()
     var myGen = -1
     var w: Wav16? = null
+    var mx: LayerMixer? = null
+    var prodWraps = 0 // voltas do loop produzidas desde o seek (clique só nas primeiras)
     var srcPos = 0L
     var sonic: Sonic? = null
     var sonicSpeed = 1.0
@@ -422,6 +467,9 @@ class PlayerEngine(private val context: Context, private val listener: Listener)
       resetNs = System.nanoTime()
       lastIn = 0.0
       clickT = -1
+      prodWraps = 0
+      looperPass = 0
+      looperWrapNs = 0L
       clock = Clock(System.nanoTime(), pos.toDouble(), 0.0, false, false)
     }
 
@@ -450,20 +498,23 @@ class PlayerEngine(private val context: Context, private val listener: Listener)
       var cBeats = 4
       var cOff = 0.0
       var cVol = 0f
+      var cPasses = -1
       var newGen = false
       synchronized(lock) {
         if (gen != myGen) {
           myGen = gen
           w = wav
+          mx = mixer
           newGen = true
         }
         if (seekReq >= 0) { doSeek = seekReq; seekReq = -1 }
         // tocar de novo depois do fim: volta para o começo (ou para o A do loop)
         if (wantPlay && !trackPlaying && ended && doSeek < 0) doSeek = if (loopOn) loopA else 0L
-        want = wantPlay && w != null
+        want = wantPlay && (w != null || mx != null)
         sp = speed; pitch = semis; vol = volume
         lOn = loopOn; la = loopA; lb = loopB
         cOn = clickOn; cPeriod = RATE * 60.0 / clickBpm; cBeats = clickBeats; cOff = clickOffset; cVol = clickVol
+        cPasses = clickPasses
         if (!want && !trackPlaying && doSeek < 0 && !newGen) {
           lock.wait(100)
           return@synchronized
@@ -471,18 +522,23 @@ class PlayerEngine(private val context: Context, private val listener: Listener)
       }
       if (!running) break
       val wv = w
+      val mxr = mx
       if (newGen) {
         resetPipeline(0)
         log.markJump()
-        publish(System.nanoTime(), 0.0, 0.0, false, false, wv?.frames ?: 0)
-        if (wv == null) {
+        publish(System.nanoTime(), 0.0, 0.0, false, false, wv?.frames ?: mxr?.length?.toLong() ?: 0)
+        if (wv == null && mxr == null) {
           track?.let { runCatching { it.release() } }
           track = null
         }
         continue
       }
-      if (wv == null) continue
-      val total = wv.frames
+      if (wv == null && mxr == null) continue
+      val total = wv?.frames ?: mxr!!.length.toLong()
+      if (mxr != null) {
+        // looper: sempre em loop no tamanho do mixer, sem Sonic
+        lOn = true; la = 0; lb = total; sp = 1.0; pitch = 0.0
+      } else cPasses = -1
       if (doSeek >= 0) {
         val now = System.nanoTime()
         log.markJump()
@@ -543,7 +599,7 @@ class PlayerEngine(private val context: Context, private val listener: Listener)
           sonic = null
         } else {
           // loop A–B: chegou no B (ou passou dele) → volta para o A
-          if (lOn && lb <= total && srcPos >= lb) srcPos = la
+          if (lOn && lb <= total && srcPos >= lb) { srcPos = la; prodWraps++ }
           val end = if (lOn && lb <= total && srcPos < lb) lb else total
           val k = min(BLOCK.toLong(), end - srcPos).toInt()
           if (k <= 0) {
@@ -558,7 +614,15 @@ class PlayerEngine(private val context: Context, private val listener: Listener)
               n = m
             }
             sonic = null
+          } else if (mxr != null) {
+            if (out.size < k * 2) out = FloatArray(k * 2)
+            mxr.render(srcPos, k, out)
+            tl.fed(srcPos, k)
+            srcPos += k
+            range = tl.produced(k, 0.0, 1.0)
+            n = k
           } else {
+            wv!!
             if (shorts.size < k * 2) shorts = ShortArray(k * 2)
             wv.samples.position((srcPos * 2).toInt())
             wv.samples.get(shorts, 0, k * 2)
@@ -595,7 +659,7 @@ class PlayerEngine(private val context: Context, private val listener: Listener)
           }
           gain = g1
           // clique: batidas na escala da música, sintetizadas na saída (não passam pelo Sonic)
-          if (cOn && range != null) {
+          if (cOn && range != null && (cPasses < 0 || prodWraps < cPasses)) {
             val beats = tl.beatsInBlock(o0, n, range!![0], range!![1], cOff, cPeriod)
             var bi = 0
             for (i in 0 until n) {
@@ -650,6 +714,7 @@ class PlayerEngine(private val context: Context, private val listener: Listener)
             val at = lastAnchorNs + ((now - lastAnchorNs) * fr).toLong()
             log.add(at, j[1], 0.0, AnchorLog.JUMP or (if (precise) AnchorLog.PRECISE else 0))
             log.add(at, j[2], tl.speedAtOut(p), if (precise) AnchorLog.PRECISE else 0)
+            if (mxr != null) { looperWrapNs = at; looperPass++ }
           }
         }
         val f = tl.srcAtIn(inNow)

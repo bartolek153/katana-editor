@@ -14,6 +14,7 @@
 #include <jni.h>
 #include <android/log.h>
 #include <errno.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -357,6 +358,17 @@ JNIEXPORT jstring JNICALL Java_expo_modules_katanausb_KatanaAudio_nativeLastResu
   pthread_mutex_unlock(&g_ctl);
   ac_result_json(&r, res, sizeof res);
   return (*env)->NewStringUTF(env, res);
+}
+
+/* Relógio da gravação em andamento: out = [início ns, quadros escritos, fim ns]; devolve 1 se gravando. */
+JNIEXPORT jint JNICALL Java_expo_modules_katanausb_KatanaAudio_nativeRecordingClock(JNIEnv *env, jclass cls, jdoubleArray jout) {
+  double o[3] = {NAN, 0, NAN};
+  int on = 0;
+  pthread_mutex_lock(&g_ctl);
+  if (g_running) on = ac_engine_rec_clock(&g_e, o);
+  pthread_mutex_unlock(&g_ctl);
+  (*env)->SetDoubleArrayRegion(env, jout, 0, 3, o);
+  return on;
 }
 
 /* Preenche out (S_TOTAL valores) e zera a janela do medidor. */

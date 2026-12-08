@@ -40,6 +40,7 @@ class KatanaPlayerModule : Module() {
   private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "KatanaPlayerIO") }
   private val decoderExec = Executors.newSingleThreadExecutor { r -> Thread(r, "KatanaPlayerDecode") }
   private val mixExec = Executors.newSingleThreadExecutor { r -> Thread(r, "KatanaPlayerMix") }
+  private val loopExec = Executors.newSingleThreadExecutor { r -> Thread(r, "KatanaPlayerLoop") }
   @Volatile private var cancelFlag = AtomicBoolean(false)
   private var engine: PlayerEngine? = null
   private val pendingShares = ArrayList<Map<String, Any?>>()
@@ -75,6 +76,7 @@ class KatanaPlayerModule : Module() {
       io.shutdown()
       decoderExec.shutdown()
       mixExec.shutdown()
+      loopExec.shutdown()
     }
 
     // ---------------- receber de outro app ("Compartilhar" / "Abrir com") ----------------
@@ -314,6 +316,138 @@ class KatanaPlayerModule : Module() {
       }
     }
 
+    // ---------------- looper (LayerMixer.kt, LoopFiles.kt; JS em src/looper/) ----------------
+
+    /** Modo looper: o player passa a tocar um mixer de camadas de `length` quadros, em loop. Pausado. */
+    Function("looperLoad") { length: Int -> eng().loadLooper(length); null }
+
+    /** Põe a camada `path` (WAV float 32 estéreo de `length` quadros) no mixer: entra em rampa de onde o cursor estiver. */
+    AsyncFunction("looperAddLayer") { id: String, path: String, gain: Double, promise: Promise ->
+      loopExec.execute {
+        try {
+          val m = eng().looper ?: throw CodedException("NO_LOOPER", "O player não está no modo looper", null)
+          val w = Mix.TakeWav(loopFile(path))
+          if (w.channels != 2 || w.frames < m.length) throw CodedException("BAD_LAYER", "Camada com ${w.frames} quadros/${w.channels} canais (loop de ${m.length})", null)
+          m.add(id, w.samples, gain.toFloat())
+          promise.resolve(null)
+        } catch (e: CodedException) {
+          promise.reject(e)
+        } catch (e: Throwable) {
+          Log.e(TAG, "looperAddLayer", e)
+          promise.reject(CodedException("LAYER_FAILED", "Não consegui pôr a camada: ${e.message}", e))
+        }
+      }
+    }
+    Function("looperSetGain") { id: String, gain: Double -> eng().looper?.setGain(id, gain.toFloat()); null }
+    Function("looperRemoveLayer") { id: String -> eng().looper?.remove(id); null }
+    Function("looperClearLayers") { eng().looper?.clear(); null }
+    /** Clique só nas primeiras `n` voltas depois do seek (−1 = sempre): contagem antes da 1ª camada. */
+    Function("setClickPasses") { n: Int -> eng().setClickPasses(n); null }
+
+    /** Voltas ouvidas desde o seek, instante (ns) da última, e a posição atual. */
+    Function("looperInfo") {
+      val e = eng()
+      val c = e.clock
+      val m = e.looper
+      mapOf(
+        "active" to (m != null), "length" to (m?.length ?: 0).toDouble(), "layers" to (m?.ids ?: emptyList()),
+        "pass" to e.looperPass, "wrapNs" to e.looperWrapNs.toDouble(),
+        "frame" to c.frame, "ns" to c.ns.toDouble(), "playing" to c.playing, "precise" to c.precise,
+      )
+    }
+
+    /**
+     * Recorta uma volta da tomada numa camada (WAV float 32 estéreo de `length` quadros). `map` = [posição do
+     * loop, quadro da tomada, …] (src/looper/align.ts). `growing` = a tomada ainda está sendo gravada (vale o
+     * tamanho do arquivo, até `takeFrames`). Quadros da tomada além de `maxTakeFrame` ficam de fora (Parar).
+     */
+    AsyncFunction("looperCut") { takePath: String, map: List<Double>, outPath: String, o: LoopCutOptions, promise: Promise ->
+      loopExec.execute {
+        try {
+          val t0 = System.nanoTime()
+          val take = Mix.TakeWav(loopFile(takePath), o.growing, if (o.takeFrames >= 0) o.takeFrames.toLong() else -1)
+          val r = LoopFiles.cut(take, map.toDoubleArray(), o.length, o.maxTakeFrame, o.fadeFrames, loopFile(outPath))
+          val ms = (System.nanoTime() - t0) / 1e6
+          Log.i(TAG, "camada ${File(outPath).name}: ${r.validFrames}/${r.frames} quadros com som, emenda ${r.seam}, pico ${r.peak}, ${ms.toInt()} ms")
+          promise.resolve(mapOf("path" to outPath, "frames" to r.frames, "validFrames" to r.validFrames, "peak" to r.peak.toDouble(), "seam" to r.seam, "ms" to ms))
+        } catch (e: CodedException) {
+          promise.reject(e)
+        } catch (e: Throwable) {
+          Log.e(TAG, "looperCut", e)
+          promise.reject(CodedException("CUT_FAILED", "Não consegui recortar a camada: ${e.message}", e))
+        }
+      }
+    }
+
+    /** `n` picos (0–1) de uma camada. */
+    AsyncFunction("looperPeaks") { path: String, n: Int, promise: Promise ->
+      loopExec.execute {
+        try {
+          promise.resolve(LoopFiles.peaks(loopFile(path), n).toList())
+        } catch (e: Throwable) {
+          promise.reject(CodedException("PEAKS_FAILED", "Forma de onda: ${e.message}", e))
+        }
+      }
+    }
+
+    /** Mix das camadas × ganhos, repetido `repeats` vezes, em WAV 16 bits (pasta de exportação). */
+    AsyncFunction("looperExport") { paths: List<String>, gains: List<Double>, length: Int, repeats: Int, outPath: String, fadeOutMs: Double, promise: Promise ->
+      mixExec.execute {
+        try {
+          val t0 = System.nanoTime()
+          val r = LoopFiles.export(paths.map { loopFile(it) }, gains.map { it.toFloat() }.toFloatArray(), length, repeats, File(outPath), fadeOutMs)
+          promise.resolve(mapOf("path" to outPath, "frames" to r.frames.toDouble(), "peak" to r.peak.toDouble(), "gain" to r.gain.toDouble(), "clipped" to r.clipped.toDouble(), "ms" to (System.nanoTime() - t0) / 1e6))
+        } catch (e: Throwable) {
+          Log.e(TAG, "looperExport", e)
+          promise.reject(CodedException("EXPORT_FAILED", "Não consegui exportar o loop: ${e.message}", e))
+        }
+      }
+    }
+
+    /** Pasta das gravações (a mesma do katana-usb); as sessões do looper ficam em pastas loop_... dentro dela. */
+    Function("looperRoot") { loopRoot().path }
+
+    /** Cria `loop_AAAAMMDD_HHMMSS` (sessão nova) e devolve o caminho. */
+    AsyncFunction("looperNewSession") {
+      val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+      var d = File(loopRoot(), "loop_$stamp")
+      var n = 2
+      while (d.exists()) d = File(loopRoot(), "loop_${stamp}_${n++}")
+      if (!d.mkdirs()) throw CodedException("IO", "Não consegui criar ${d.name}", null)
+      d.path
+    }
+
+    /** Sessões (pastas loop_* com session.json), a mais recente primeiro. */
+    AsyncFunction("looperSessions") {
+      (loopRoot().listFiles { f -> f.isDirectory && f.name.startsWith("loop_") } ?: emptyArray())
+        .mapNotNull { d ->
+          val j = File(d, "session.json")
+          if (!j.exists()) return@mapNotNull null
+          val bytes = d.listFiles()?.sumOf { it.length() } ?: 0L
+          mapOf("dir" to d.path, "name" to d.name, "modified" to j.lastModified().toDouble(), "bytes" to bytes.toDouble())
+        }
+        .sortedByDescending { it["modified"] as Double }
+    }
+
+    /** Texto (.json) dentro de uma sessão (troca atômica). */
+    AsyncFunction("looperWriteText") { path: String, text: String ->
+      val f = loopFile(path)
+      if (!f.name.endsWith(".json")) throw CodedException("BAD_PATH", "Só .json", null)
+      val tmp = File(f.parentFile, f.name + ".tmp")
+      tmp.writeText(text)
+      if (!tmp.renameTo(f)) { tmp.delete(); throw CodedException("IO", "Não consegui salvar ${f.name}", null) }
+      null
+    }
+    AsyncFunction("looperReadText") { path: String -> loopFile(path).readText() }
+
+    /** Apaga um arquivo de uma sessão, ou a sessão inteira (caminho da pasta). */
+    AsyncFunction("looperDelete") { path: String ->
+      val f = File(path).canonicalFile
+      if (f.parentFile == loopRoot().canonicalFile && f.isDirectory && f.name.startsWith("loop_")) f.deleteRecursively()
+      else loopFile(path).delete()
+      null
+    }
+
     // ---------------- vídeo da câmera + tomada (TakeVideo.kt) ----------------
 
     /** Relógio comum (System.nanoTime = CLOCK_MONOTONIC, ns), o mesmo da captura USB e do player. */
@@ -372,6 +506,22 @@ class KatanaPlayerModule : Module() {
   }
 
   // ---------------- implementação ----------------
+
+  /** Pasta das gravações: a mesma do katana-usb (AudioCapture.dir). */
+  private fun loopRoot(): File {
+    val ctx = context
+    return File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "gravacoes").apply { mkdirs() }
+  }
+
+  /** Arquivo dentro de uma sessão do looper (gravacoes/loop_.../arquivo); outro caminho é recusado. */
+  private fun loopFile(path: String): File {
+    val f = File(path).canonicalFile
+    val d = f.parentFile
+    if (d == null || d.parentFile != loopRoot().canonicalFile || !d.name.startsWith("loop_")) {
+      throw CodedException("BAD_PATH", "Fora das sessões do looper", null)
+    }
+    return f
+  }
 
   private fun decodeAsync(file: String, promise: Promise, then: (Map<String, Any?>) -> Map<String, Any?>) {
     val flag = AtomicBoolean(false)
@@ -495,4 +645,13 @@ class KatanaPlayerModule : Module() {
 class MixMusic : Record {
   @Field val speeds: List<Double>? = null
   @Field val semis: Double = 0.0
+}
+
+/** Opções do looperCut (ver index.ts). */
+class LoopCutOptions : Record {
+  @Field val length: Int = 0
+  @Field val maxTakeFrame: Double = Double.MAX_VALUE
+  @Field val fadeFrames: Int = 240
+  @Field val growing: Boolean = false
+  @Field val takeFrames: Double = -1.0
 }

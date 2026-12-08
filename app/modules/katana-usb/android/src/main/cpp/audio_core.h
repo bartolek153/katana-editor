@@ -130,6 +130,8 @@ typedef struct {
   ac_rec *pending;              /* gravação aberta, esperando o consumidor adotar */
   int stopReq;
   uint64_t recFrames;           /* cópia de rec->frames para o status */
+  uint64_t recStartIndex;       /* cópia de rec->startIndex (gravação adotada pelo consumidor) */
+  int recAdopted;               /* a gravação pedida já está sendo escrita */
   uint32_t recLost, recPktErrors;
   ac_result last;
   uint32_t resultSeq;
@@ -177,6 +179,10 @@ void ac_engine_finish(ac_engine *e, int reason);
 /* Qualquer thread: preenche out[AC_S_COUNT] e zera a janela do medidor. */
 void ac_engine_status(ac_engine *e, double *out);
 void ac_engine_last_result(ac_engine *e, ac_result *out);
+/* Qualquer thread: relógio da gravação em andamento (para usar o WAV enquanto cresce, ex. o looper).
+ * out[0] = instante (ns) do 1º quadro, out[1] = quadros já escritos, out[2] = instante do fim do último.
+ * Devolve 1 se há gravação sendo escrita, senão 0 (out fica NAN/0/NAN). */
+int ac_engine_rec_clock(ac_engine *e, double out[3]);
 /* JSON do resultado (para o Kotlin). */
 void ac_result_json(const ac_result *r, char *buf, size_t len);
 void ac_wav_info_json(const ac_wav_info *w, char *buf, size_t len);

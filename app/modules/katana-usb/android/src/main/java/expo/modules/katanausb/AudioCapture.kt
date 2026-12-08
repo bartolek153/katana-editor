@@ -133,7 +133,10 @@ class AudioCapture(
     val fadeMs = ((opts["fadeMs"] as? Number)?.toInt() ?: 3).coerceIn(0, 100)
     val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
     val name = (opts["name"] as? String)?.replace(Regex("[^A-Za-z0-9_-]"), "_")?.take(60)?.ifEmpty { null } ?: "take_$stamp"
-    val d = dir()
+    // looper: a tomada vai para a pasta da sessão (gravacoes/loop_…), fora da lista de tomadas
+    val sub = (opts["subdir"] as? String)?.takeIf { it.isNotEmpty() }
+    if (sub != null && !Regex("loop_[A-Za-z0-9_]{1,60}").matches(sub)) throw CodedException("BAD_PATH", "subdir inválido", null)
+    val d = if (sub != null) File(dir(), sub).apply { mkdirs() } else dir()
     var base = name
     var n = 2
     while (File(d, "$base.wav").exists() || File(d, "$base$DRY_SUFFIX").exists()) base = "${name}_${n++}"
@@ -157,6 +160,15 @@ class AudioCapture(
     checkResult()
     keepScreenOn(false)
     return resultMap(json.getJSONObject("result")) + mapOf("wasRecording" to (rc == 0))
+  }
+
+  /** Relógio da gravação em andamento (para recortar o WAV enquanto cresce). */
+  fun recordingClock(): Map<String, Any?> {
+    val o = DoubleArray(3)
+    val on = KatanaAudio.nativeRecordingClock(o) == 1
+    return mapOf(
+      "recording" to on, "startNs" to o[0].takeIf { !it.isNaN() }, "frames" to o[1], "endNs" to o[2].takeIf { !it.isNaN() },
+    )
   }
 
   fun state(): Map<String, Any?> {
