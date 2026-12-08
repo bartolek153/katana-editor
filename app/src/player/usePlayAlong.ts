@@ -218,7 +218,7 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
     [r, p, withMusic, delay, stopListening],
   );
 
-  /** Faz o `_mix.wav`: com a música alinhada se der (100 %, tom 0), senão só a tomada (para ouvir/exportar). */
+  /** Faz o `_mix.wav`: com a música alinhada (velocidade/tom pelo Sonic) se der, senão só a tomada (para ouvir/exportar). */
   /** Mapa tomada → música (gravada sem calibração e a saída agora tem uma: usa a calibrada). */
   const songMap = useCallback((sync: SyncFile) => {
     const delayMs = baseDelay(sync, delaysRef.current) + (sync.nudgeMs ?? 0);

@@ -183,7 +183,7 @@ declare class KatanaPlayerModule extends NativeModule<Events> {
   /**
    * Mistura a tomada `takePath` (WAV float 32 da gravação USB) com a música `songFile` (decodificada) em
    * `outPath` (WAV 16 bits estéreo). `map` = [quadroTomada, quadroMúsica, …] de `takeSync.ts` (quadro da
-   * música < 0 = parada). Só para velocidade 100 % e tom 0. `songFile` vazio = só a tomada (map [0, -1]).
+   * música < 0 = parada). Com `music` a música passa pelo Sonic (velocidade/tom como tocou). `songFile` vazio = só a tomada (map [0, -1]).
    */
   /** Corta a música decodificada em [a, b) quadros e guarda como música nova (WAV). A original não muda. */
   trimSong(file: string, a: number, b: number): Promise<{ file: string; bytes: number; durationMs: number }>;

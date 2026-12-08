@@ -47,7 +47,7 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   `20 00 02 00` 3 bytes, `04` 5, `06` 10, `08` 6, `0A/0C/0E` 8, `10..1A` 1, `1C` 128, `1D` 97,
   `1E` 128, `1F` 97, ... até `20 01 1E 00`).
 - Seção AMP `20 00 06 00` (10 bytes): `00` GAIN, `01` VOLUME, `02` BASS, `03` MIDDLE, `04` TREBLE,
-  `07` **tipo de amp** (valores vistos 03–05), `09` **variação do amp** (0/1). `05,06,08` a identificar.
+  `07` **tipo de amp** (valores vistos 03–05), `09` **variação do amp** (0/1). `05,06,08` = PRESENCE, POWER, RESONANCE (nomes em `katana.ts`).
   (confirmado girando o painel com `katana.py listen`, `listen1.txt` / `listen2.txt`)
 - MASTER não gera notificação nenhuma (provavelmente global e fora do patch).
 - **Liga/desliga dos efeitos: `20 00 08 xx`** = BOOSTER `00`, MOD `01`, FX `02`, DELAY `03`, DELAY2 `04`
@@ -432,13 +432,13 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
 - **Ligação (07/12):** `audio_core` ganhou uma derivação `tap` (thread de escrita, quadros já saneados);
   `katana_audio.c` liga `tuner_tap` → `tuner_push(x + 2, n, 4)`; JNI `nativeTunerConfig`/`nativeTunerRead`;
   Kotlin emite `onTuner` (~20/s, no laço do medidor) e `setTuner(on, a4, cordas, fmin)`. CMake do
-  `katana-usb` faz `add_subdirectory(native/tuner)`. Aba **Studio = Gravar | Afinador | Música** (`StudioTab.tsx`;
+  `katana-usb` faz `add_subdirectory(native/tuner)`. Hoje: Studio (`StudioScreen.tsx`) → janela Afinador (antes era aba de `StudioTab.tsx`, removida;
   a captura fica ligada enquanto a aba está aberta; Música = `PlayerTestScreen` do backing track).
 - **Motor em C** `app/native/tuner/` (`tuner.h`/`tuner.c`, C99, sem alocação, `tuner_t` ≈ 74 KB): roda na thread
   da captura USB, só o resultado vai ao JS (~31 eventos/s). Usa o **canal 3** (seco): `tuner_push(&t, buf + 2,
   quadros, 4)` → se > 0, `tuner_result(&t, &r)` (`active`, `hz`, `midi`, `cents`, `confidence`, `level_db`,
   `string_index`/`string_cents`). `tuner_set_reference` (A4 430–450), `tuner_set_tuning` (cordas em MIDI; 0 = cromático).
-  `CMakeLists.txt` = lib estática `katana_tuner` para o NDK (o merge decide onde ligar; não está no `katana-usb`).
+  `CMakeLists.txt` = lib estática `katana_tuner` para o NDK (ligada no `katana-usb` via `add_subdirectory`).
 - Algoritmo: DC + passa-baixa 2 kHz → YIN em 12 kHz (quadro 60 ms, 50–1400 Hz) → refinamento em 48 kHz com
   passa-baixa em 1,25×f0 (sem ele a inarmonicidade da corda grave puxa ~7 cents para cima) → gate −65 dBFS
   com histerese (ruído do canal seco ~−90; notas −35 a −50) → confirmação em 2 análises, suavização adaptativa
@@ -454,6 +454,10 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   `{hz, note, cents, confidence, active, tuning?, a4?}`), `src/screens/TunerTab.tsx` (Studio → Afinador; simulado só sem amp/captura).
   Ao escolher uma afinação, recriar o motor com `fmin` = `tuningFmin()` (4 semitons abaixo da corda mais grave):
   no trecho de power chord (A5) a leitura passa de A1 para A2 (`tuner_wav --fmin 65.4`).
+
+## Documentação
+- `README.md` (raiz) e `docs/` (arquitetura, protocolo, áudio, looper, dados, pastas no Android, telas, testes; diagramas
+  Mermaid). Atualizar junto quando a arquitetura/formatos mudarem.
 
 ## Regras
 - Só enviar escritas (DT1) ao amp depois de confirmar endereço; preferir leituras (RQ1) na exploração.
