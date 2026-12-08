@@ -14,6 +14,7 @@ import { ClockLog } from './clock';
 import { fitClock, fittedClickTimesNs } from './clockFit';
 import { TakeCalibration, TakeCalibrationOptions, calibrateFromTake, mixProblem, takeMap } from './takeSync';
 import { Player } from './usePlayer';
+import { exportVideo } from '../video/exportVideo';
 
 const OUTPUT_LABEL: Record<OutputInfo['type'], string> = {
   bluetooth: 'Fone Bluetooth', speaker: 'Alto-falante', wired: 'Fone com fio', usb: 'USB', other: 'Outra saída',
@@ -271,6 +272,11 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
       await P.mixTake(src, '', [0, -1], wav, 1, 0);
     }
     if (o.format === 'wav') return { path: wav, name: `${base}.wav`, mime: 'audio/wav' };
+    if (o.format === 'mp4') {
+      const mp4 = `${dir}/${base}.mp4`;
+      await exportVideo(f, wav, mp4);
+      return { path: mp4, name: `${base}.mp4`, mime: 'video/mp4' };
+    }
     const m4a = `${dir}/${base}.m4a`;
     await P.encodeM4a(wav, m4a, 192);
     return { path: m4a, name: `${base}.m4a`, mime: 'audio/mp4' };
@@ -528,7 +534,7 @@ function trimLog(log: ClockLog, toNs: number): ClockLog {
   };
 }
 
-export type ExportOptions = { content: 'mix' | 'guitar' | 'dry'; musicGain: number; format: 'wav' | 'm4a' };
+export type ExportOptions = { content: 'mix' | 'guitar' | 'dry'; musicGain: number; format: 'wav' | 'm4a' | 'mp4' };
 export type ExportedFile = { path: string; name: string; mime: string };
 
 /** "take_20261207_181500.wav" → "katana_2026-12-07_18-15-00". */

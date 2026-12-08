@@ -313,6 +313,62 @@ class KatanaPlayerModule : Module() {
         }
       }
     }
+
+    // ---------------- vídeo da câmera + tomada (TakeVideo.kt) ----------------
+
+    /** Relógio comum (System.nanoTime = CLOCK_MONOTONIC, ns), o mesmo da captura USB e do player. */
+    Function("nowNs") { System.nanoTime().toDouble() }
+
+    /**
+     * Acha D (ms: tempo do vídeo em que a tomada começa) pelo som do microfone do vídeo × `refs` (WAVs da
+     * tomada), procurando em [minMs, maxMs]. `{ offsetMs | null, confidence 0–1, ref, … }`.
+     */
+    AsyncFunction("alignVideo") { camPath: String, refs: List<String>, minMs: Double, maxMs: Double, promise: Promise ->
+      mixExec.execute {
+        try {
+          val cam = File(camPath)
+          if (!cam.exists()) throw CodedException("NOT_FOUND", "Vídeo não existe", null)
+          val t0 = System.nanoTime()
+          val r = TakeVideo.align(cam, refs.filter { it.isNotEmpty() }.map { File(it) }, minMs, maxMs, context.cacheDir).toMutableMap()
+          r["ms"] = (System.nanoTime() - t0) / 1e6
+          promise.resolve(r)
+        } catch (e: CodedException) {
+          promise.reject(e)
+        } catch (e: Throwable) {
+          Log.e(TAG, "alignVideo", e)
+          promise.reject(CodedException("ALIGN_FAILED", "Não consegui alinhar o vídeo: ${e.message}", e))
+        }
+      }
+    }
+
+    /** MP4 = vídeo de `camPath` (copiado) + `audioPath` (WAV 16 bits 48 kHz) em AAC, começando em D = `offsetMs`. */
+    AsyncFunction("muxVideo") { camPath: String, audioPath: String, outPath: String, offsetMs: Double, promise: Promise ->
+      mixExec.execute {
+        try {
+          val t0 = System.nanoTime()
+          val r = TakeVideo.mux(File(camPath), File(audioPath), File(outPath), offsetMs).toMutableMap()
+          r["ms"] = (System.nanoTime() - t0) / 1e6
+          promise.resolve(r)
+        } catch (e: Throwable) {
+          Log.e(TAG, "muxVideo", e)
+          promise.reject(CodedException("MUX_FAILED", "Não consegui montar o vídeo: ${e.message}", e))
+        }
+      }
+    }
+
+    /** Abre um arquivo (exportação ou gravações) no app do Android que souber mostrar (ex.: vídeo). */
+    Function("openFile") { path: String, mime: String ->
+      val ctx = context
+      val f = File(path)
+      if (!f.exists()) throw CodedException("NOT_FOUND", "Arquivo não existe", null)
+      val view = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+        setDataAndType(Export.uriFor(ctx, f), mime)
+        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      val act = appContext.currentActivity
+      if (act != null) act.startActivity(view)
+      else ctx.startActivity(view.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
   }
 
   // ---------------- implementação ----------------

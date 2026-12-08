@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
   <cache-path name="export" path="export/" />
+  <!-- gravações (katana-usb): abrir o vídeo da tomada no player do Android -->
+  <external-files-path name="gravacoes" path="gravacoes/" />
 </paths>

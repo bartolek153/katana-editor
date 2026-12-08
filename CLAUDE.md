@@ -335,6 +335,31 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   só bloqueia música que não tocou ou tom mudado no meio (`pitchEnd` no `.sync.json`; o tom não está no relógio);
   `canMixSong` recalcula (tomadas antigas passam a misturar). Mix com Sonic é mais lento que o direto (estimar ~20–50× o
   tempo real no celular).
+- **Vídeo da câmera** (08/12, branch `feature/camera` sobre `feature/mix-velocidade`; compila, testes do PC ok, **nada
+  testado no celular**; o usuário aprova antes de mesclar). Biblioteca: **expo-camera 58** (`CameraView` = CameraX; pacote
+  do SDK, plugin de permissões, sem worklets/Nitro; o vision-camera não daria o instante do 1º quadro de graça
+  também). Studio → canto do painel da forma de onda (`src/video/VideoCorner.tsx`): "Só áudio"/"Vídeo", prévia 128×72,
+  ⟲ troca de câmera (frontal padrão), "▶ vídeo" abre `<tomada>_video.mp4` no player do Android (`openFile`).
+  `useTakeVideo.ts`: com vídeo, `recordAsync` primeiro e a tomada (com a música) só sai no 1º evento de progresso (até
+  2 s); parar a tomada para a câmera. Depois: `<tomada>_cam.mp4` (cru, com microfone; katana-usb `adoptCameraFile`),
+  `<tomada>.video.json`, espera o `_mix.wav` e monta `<tomada>_video.mp4` (`KatanaPlayer.muxVideo`: vídeo copiado sem
+  recodificar a partir de um quadro-chave + mix em AAC; o microfone não entra). Exportar ganhou **"Vídeo (MP4)"** com o
+  conteúdo escolhido (mix/guitarra/seco; `exportVideo.ts`); Salvar põe em `Movies/Katana Editor`. Apagar a tomada
+  apaga os vídeos. **Alinhamento** (D = tempo do vídeo em que a tomada começa; `videoSync.ts` + `VideoSync.kt`):
+  (1) relógio comum — `startNs` da tomada × min(chegada − duração) dos eventos `onRecordingProgress` (`KatanaPlayer.nowNs`
+  = System.nanoTime), janela de −0,3/+0,8 s; (2) som — ataques (subida de energia em dB, 1 ms) do microfone × da tomada e do
+  seco, correlação na janela (JVM com sala simulada: erro < 0,3 ms, confiança ~0,4; outra tomada ~0,01; limiar 0,12);
+  (3) sem microfone/confiança baixa = só relógio (erro de dezenas a centenas de ms). Precisão esperada com som: o
+  sincronismo áudio×vídeo do próprio MP4 da câmera (±1 quadro, ~33 ms) + priming do AAC do microfone (até ~45 ms, a
+  medir) + ~3 ms/m de distância do amp. Microfone exige permissão RECORD_AUDIO (pedida ao ligar o vídeo).
+  `node_modules` do worktree: expo-camera instalado só nele (resto = links para o da pasta principal); na master rodar
+  `npm install` depois de mesclar. **Testar no celular:** (a) permissões e prévia frontal/traseira em paisagem; (b) gravar
+  10 s com vídeo: a música começa ~0,3–0,8 s depois do toque; `_cam.mp4`/`_video.mp4` aparecem e "▶ vídeo" abre; (c) bater
+  palmas/abafar cordas forte no começo e conferir no `_video.mp4` se o som bate com a imagem (anotar `offsetMs`, `method`,
+  `confidence` do log `[vídeo]` e do `.video.json`; se sempre adiantado/atrasado um valor fixo, compensar no `VideoSync`);
+  (d) com o amp baixo/fone (microfone não ouve): cai para "relógio", ver o erro; (e) exportar Vídeo (MP4) com mix 50 % e
+  só guitarra, Compartilhar e Salvar (Filmes); (f) vídeo de 3–5 min: tempo de montar, tamanho, memória; (g) negar o
+  microfone: grava sem som e alinha pelo relógio; (h) trocar de aba gravando (a tela desmonta: o vídeo se perde).
 
 ## Afinador (07/12; ligado à captura e à aba Studio → Afinador; **testado no amp com a guitarra: OK**)
 - **Ligação (07/12):** `audio_core` ganhou uma derivação `tap` (thread de escrita, quadros já saneados);

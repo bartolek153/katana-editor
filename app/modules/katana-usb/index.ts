@@ -49,6 +49,8 @@ declare class KatanaUsbModule extends NativeModule<Events> {
   /** Lê/escreve `<gravação>.sync.json` na pasta de gravações (só esse tipo de arquivo). */
   writeSyncFile(path: string, text: string): Promise<void>;
   readSyncFile(path: string): Promise<string>;
+  /** Vídeo da câmera (uri `file://` do expo-camera) → `<tomada>_cam.mp4` ao lado da tomada. Devolve o caminho. */
+  adoptCameraFile(src: string, takePath: string): Promise<string>;
   /** Apaga a gravação (e o arquivo _seco.wav junto). */
   deleteRecording(path: string): Promise<void>;
   /**
@@ -165,6 +167,12 @@ export type RecordingFile = {
   mixPath: string | null;
   /** Alinhamento com a música (`<nome>.sync.json`, escrito pelo JS), se foi gravada tocando junto. */
   syncPath: string | null;
+  /** Vídeo cru da câmera (`<nome>_cam.mp4`, com o som do microfone), se a tomada foi gravada com vídeo. */
+  camPath?: string | null;
+  /** Vídeo final (`<nome>_video.mp4`: câmera + som da tomada/mix alinhados). */
+  videoPath?: string | null;
+  /** Alinhamento do vídeo (`<nome>.video.json`). */
+  videoJsonPath?: string | null;
   bytes: number;
   modified: number;
   ok: boolean;

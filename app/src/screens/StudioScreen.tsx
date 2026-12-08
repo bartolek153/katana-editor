@@ -21,6 +21,9 @@ import { C } from '../ui/theme';
 import { PlayerTestScreen } from './PlayerTestScreen';
 import { CalibrationModal, StudioTestTab } from './StudioTestTab';
 import { TunerTab } from './TunerTab';
+import { VideoCorner } from '../video/VideoCorner';
+import { hasVideo } from '../video/exportVideo';
+import { TakeVideo, useTakeVideo } from '../video/useTakeVideo';
 
 const RED = '#F85149';
 const LANE_BARS = 160;
@@ -33,6 +36,7 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
   const p = usePlayer();
   const music = useMusicLibrary();
   const pa = usePlayAlong(r, p, amp);
+  const video = useTakeVideo(r, pa);
   const [side, setSide] = useState<'takes' | 'songs'>('takes');
   const [sel, setSel] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
@@ -71,9 +75,9 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
       <View style={styles.main}>
         <TopRow r={r} onTuner={() => setPanel('tuner')} onTest={() => setPanel('test')} />
         <SongStrip p={p} pa={pa} onCal={() => setPanel('cal')} onPickSong={() => setSide('songs')} />
-        <WavePanel r={r} p={p} pa={pa} take={take} />
+        <WavePanel r={r} p={p} pa={pa} take={take} video={video} />
         {take && !r.recording && pa.metas[take.path]?.canMix && <AlignRow pa={pa} take={take} meta={pa.metas[take.path]} />}
-        <Transport r={r} pa={pa} take={take} meta={take ? pa.metas[take.path] : undefined} canTimbre={!!amp} onExport={() => setPanel('export')} />
+        <Transport r={r} pa={pa} take={take} meta={take ? pa.metas[take.path] : undefined} canTimbre={!!amp} onExport={() => setPanel('export')} video={video} />
         {!!pa.note && (
           <Text style={styles.note} numberOfLines={2} onPress={() => pa.setNote(null)}>
             {pa.note}
@@ -200,7 +204,7 @@ function Stepper({ label, text, onMinus, onPlus, onReset, disabled }: { label: s
 
 // ---------------------------------------------------------------- formas de onda
 
-function WavePanel({ r, p, pa, take }: { r: Recorder; p: Player; pa: PlayAlong; take: RecordingFile | null }) {
+function WavePanel({ r, p, pa, take, video }: { r: Recorder; p: Player; pa: PlayAlong; take: RecordingFile | null; video: TakeVideo }) {
   const songPeaks = useSongPeaks(p.song, !!p.state?.loaded);
   const takePeaks = useTakePeaks(take);
   const live = useLivePeaks(r);
@@ -243,6 +247,7 @@ function WavePanel({ r, p, pa, take }: { r: Recorder; p: Player; pa: PlayAlong; 
           <Text style={[styles.small, { margin: 'auto' }]}>Toque no botão vermelho e toque a guitarra.</Text>
         )}
       </View>
+      <VideoCorner v={video} take={take} recording={rec} />
     </View>
   );
 }
@@ -397,7 +402,7 @@ function normalize(v: number[]): number[] {
 
 // ---------------------------------------------------------------- transporte
 
-function Transport({ r, pa, take, meta, canTimbre, onExport }: { r: Recorder; pa: PlayAlong; take: RecordingFile | null; meta?: TakeMeta; canTimbre: boolean; onExport: () => void }) {
+function Transport({ r, pa, take, meta, canTimbre, onExport, video }: { r: Recorder; pa: PlayAlong; take: RecordingFile | null; meta?: TakeMeta; canTimbre: boolean; onExport: () => void; video: TakeVideo }) {
   const rec = !!r.recording;
   const listening = !!take && pa.listening === take.mixPath;
   const pos = usePlayerPositionIf(listening);
@@ -407,8 +412,8 @@ function Transport({ r, pa, take, meta, canTimbre, onExport }: { r: Recorder; pa
   return (
     <View style={styles.transport}>
       <Pressable
-        onPress={rec ? r.stop : () => pa.record('stereo+dry')}
-        disabled={r.busy || (!rec && !r.capturing)}
+        onPress={rec ? r.stop : () => video.record(() => pa.record('stereo+dry'))}
+        disabled={r.busy || video.busy || (!rec && !r.capturing)}
         accessibilityRole="button"
         accessibilityLabel={rec ? 'Parar gravação' : 'Gravar'}
         style={[styles.recBtn, (r.busy || (!rec && !r.capturing)) && { opacity: 0.4 }]}
@@ -656,7 +661,7 @@ function ExportPanel({ pa, take, meta }: { pa: PlayAlong; take: RecordingFile; m
       if (action === 'share') KatanaPlayer!.shareFile(f.path, f.mime, f.name);
       else {
         await KatanaPlayer!.saveToMusic(f.path, f.name, f.mime);
-        setMsg(`Salvo em Música/Katana Editor/${f.name}`);
+        setMsg(`Salvo em ${f.mime.startsWith('video/') ? 'Filmes' : 'Música'}/Katana Editor/${f.name}`);
       }
     } catch (e) {
       setMsg('Erro: ' + (e instanceof Error ? e.message : String(e)));
@@ -689,7 +694,8 @@ function ExportPanel({ pa, take, meta }: { pa: PlayAlong; take: RecordingFile; m
       <View style={styles.row}>
         <SmallBtn label="M4A (AAC, menor)" on={format === 'm4a'} onPress={() => setFormat('m4a')} />
         <SmallBtn label="WAV (sem perda)" on={format === 'wav'} onPress={() => setFormat('wav')} />
-        <Text style={styles.small}>≈ {mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB</Text>
+        {hasVideo(take) && <SmallBtn label="Vídeo (MP4)" on={format === 'mp4'} onPress={() => setFormat('mp4')} />}
+        {format !== 'mp4' && <Text style={styles.small}>≈ {mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB</Text>}
       </View>
       <View style={[styles.row, { marginTop: 4 }]}>
         <SmallBtn label={busy === 'share' ? 'Preparando…' : 'Compartilhar…'} onPress={() => go('share')} disabled={!!busy} on />

@@ -156,9 +156,10 @@ Gravar 10 minutos com o editor em uso (mexer em knobs, trocar canal durante a gr
    Próximo: testar calibração no captador, gravar tomada, Mixar no app e comparar.
 3. Importar backing track (ver "Backing track do YouTube" abaixo); decodificar e converter para
    48 kHz com `MediaExtractor` + `MediaCodec`.
-4. Câmera: `react-native-vision-camera` grava vídeo + microfone do celular (só como referência).
-   Alinhar com o áudio USB por correlação cruzada do áudio do microfone com o do USB.
-   Vídeo final com **Media3 Transformer** (ffmpeg-kit foi descontinuado). Manter a tela ligada.
+4. Câmera: **feito em 08/12 (branch `feature/camera`, falta testar no celular; ver CLAUDE.md → Studio → Vídeo)** com
+   expo-camera (CameraX) gravando vídeo + microfone; alinhamento pelo relógio comum (eventos de progresso × `startNs`)
+   refinado pela correlação dos ataques do microfone com a tomada; MP4 final com MediaExtractor + MediaMuxer (vídeo
+   copiado, sem recodificar; áudio da tomada/mix em AAC) — não precisou do Media3 Transformer. Manter a tela ligada.
 5. Aba Gravar (protótipo já aprovado): contagem, forma de onda, medidor, tomadas, apagar com
    Desfazer, **"Usar este timbre"** (guarda a leitura do patch temporário com a tomada; só leitura),
    exportar WAV/MP3/vídeo.

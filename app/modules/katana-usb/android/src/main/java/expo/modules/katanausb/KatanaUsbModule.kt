@@ -243,9 +243,14 @@ class KatanaUsbModule : Module() {
     }
 
     /** Envoltória de um canal de uma gravação: pico absoluto por bloco de `hop` quadros (calibração). */
-    /** `<gravação>.sync.json` (alinhamento com a música): o expo-file-system não pode escrever nesta pasta. */
+    /**
+     * `<gravação>.sync.json` (alinhamento com a música) e `<gravação>.video.json` (do vídeo): o expo-file-system
+     * não pode escrever nesta pasta.
+     */
     AsyncFunction("writeSyncFile") { path: String, text: String -> audio.writeSidecar(path, text) }
     AsyncFunction("readSyncFile") { path: String -> audio.readSidecar(path) }
+    /** Vídeo da câmera (uri do expo-camera) → `<tomada>_cam.mp4`. Devolve o caminho. */
+    AsyncFunction("adoptCameraFile") { src: String, takePath: String -> audio.adoptCameraFile(src, takePath) }
 
     AsyncFunction("recordingEnvelope") { path: String, channel: Int, hop: Int ->
       audio.envelope(path, channel, hop)
