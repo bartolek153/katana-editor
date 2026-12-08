@@ -169,8 +169,10 @@ class LooperTest {
     assertTrue("sem rampa de saída", abs(y[2 * 8999]) < 0.01f)
     // começo sem pré-rolagem válida... aqui existe (tomada desde 0), mas o fim é mudo: rampa de entrada
     assertTrue(abs(y[0]) < 0.01f)
-    // trecho sem dado no mapa (i < 0) fica mudo
-    val r2 = LoopFiles.cut(grow, doubleArrayOf(0.0, -1.0, 12000.0, 2000.0, len.toDouble(), 2000.0 + 12000), len, Double.MAX_VALUE, 240, out)
+    // trecho sem dado no mapa fica mudo; antes do começo da tomada (quadro negativo) também
+    val r3 = LoopFiles.cut(grow, doubleArrayOf(0.0, -100.0, len.toDouble(), len - 100.0), len, Double.MAX_VALUE, 240, out)
+    assertEquals(len - 100, r3.validFrames)
+    val r2 = LoopFiles.cut(grow, doubleArrayOf(0.0, LoopFiles.NO_DATA, 12000.0, 2000.0, len.toDouble(), 2000.0 + 12000), len, Double.MAX_VALUE, 240, out)
     val z = readFloatWav(out)
     assertEquals(0f, z[2 * 6000], 0f)
     assertEquals(0.3f, z[2 * 18000], 1e-6f)

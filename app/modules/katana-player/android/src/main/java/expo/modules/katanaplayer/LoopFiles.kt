@@ -20,9 +20,12 @@ import kotlin.math.min
 object LoopFiles {
   class CutResult(val frames: Int, val validFrames: Int, val peak: Float, val seam: Boolean)
 
+  /** No mapa, quadro da tomada abaixo disto = sem dado (o relógio não cobre aquela posição). */
+  const val NO_DATA = -1e12
+
   /**
-   * `map` = [p0, i0, p1, i1, …]: posição do loop (crescente) → quadro da tomada; i < 0 = sem dado (o
-   * trecho até o próximo ponto fica mudo). Antes do 1º ponto extrapola pela reta dos 2 primeiros (a
+   * `map` = [p0, i0, p1, i1, …]: posição do loop (crescente) → quadro da tomada (pode ser negativo: antes
+   * do começo da gravação); i ≤ [NO_DATA] = sem dado (o trecho até o próximo ponto fica mudo). Antes do 1º ponto extrapola pela reta dos 2 primeiros (a
    * "pré-rolagem", usada na emenda). Quadros da tomada além de `maxTakeFrame` (fim da gravação ou o
    * instante em que o guitarrista apertou Parar) não entram.
    *
@@ -96,9 +99,9 @@ object LoopFiles {
     val kk = k.coerceIn(0, pts - 2)
     val p0 = map[2 * kk]; val i0 = map[2 * kk + 1]
     val p1 = map[2 * kk + 2]; val i1 = map[2 * kk + 3]
-    if (i0 < 0 || i1 < 0 || p1 <= p0) {
+    if (i0 <= NO_DATA || i1 <= NO_DATA || p1 <= p0) {
       // ponto isolado válido (o trecho seguinte não tem dado): segue a 1 quadro por quadro
-      return if (i0 >= 0 && p >= p0 && p < p1) i0 + (p - p0) else Double.NaN
+      return if (i0 > NO_DATA && p >= p0 && p < p1) i0 + (p - p0) else Double.NaN
     }
     return i0 + (p - p0) * (i1 - i0) / (p1 - p0)
   }

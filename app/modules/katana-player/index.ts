@@ -234,7 +234,7 @@ declare class KatanaPlayerModule extends NativeModule<Events> {
   looperInfo(): LooperInfo;
   /**
    * Recorta uma volta da tomada (`takePath`, WAV float 32 da sessão) numa camada `outPath` de `length` quadros.
-   * `map` = [posição do loop, quadro da tomada (fracionário; < 0 = sem dado), …] de `src/looper/align.ts`.
+   * `map` = [posição do loop, quadro da tomada (fracionário; ≤ −1e12 = sem dado), …] de `src/looper/align.ts`.
    */
   looperCut(takePath: string, map: number[], outPath: string, opts: LoopCutOptions): Promise<LoopCutResult>;
   looperPeaks(path: string, n: number): Promise<number[]>;
