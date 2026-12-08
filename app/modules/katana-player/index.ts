@@ -177,7 +177,14 @@ declare class KatanaPlayerModule extends NativeModule<Events> {
   saveToMusic(path: string, displayName: string, mime: string): Promise<string>;
   /** `n` picos (0–1) da música decodificada, para desenhar a forma de onda; vazio se não decodificada. */
   songPeaks(file: string, n: number): Promise<number[]>;
-  mixTake(takePath: string, songFile: string, map: number[], outPath: string, takeGain: number, musicGain: number): Promise<MixResult>;
+  /**
+   * Tomada + música alinhada pelo `map` (takeSync.ts). `music.speeds` = velocidade da música em cada ponto do
+   * mapa (omitido = 1) e `music.semis` = tom (omitido = 0): a música passa pelo Sonic como tocou no fone.
+   */
+  mixTake(
+    takePath: string, songFile: string, map: number[], outPath: string, takeGain: number, musicGain: number,
+    music?: { speeds?: number[]; semis?: number },
+  ): Promise<MixResult>;
 }
 
 export const KatanaPlayer = requireOptionalNativeModule<KatanaPlayerModule>('KatanaPlayer');
