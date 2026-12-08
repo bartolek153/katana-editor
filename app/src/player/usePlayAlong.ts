@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { KatanaPlayer, OutputInfo, PLAYER_RATE } from '../../modules/katana-player';
 import { KatanaUsb, RecordingFile, RecordingLayout, RecordingResult } from '../../modules/katana-usb';
 import { Recorder } from '../audio/useRecorder';
+import { PatchDump, dumpName } from '../amp/patch';
 import { SyncDelay } from '../prefs/model';
 import { setPref, usePrefs } from '../prefs/store';
 import { ClockLog } from './clock';
@@ -51,9 +52,16 @@ const CAL_OPTS: Record<CalMode, TakeCalibrationOptions> = {
 const CAL_HOP = 48; // envoltória em blocos de 1 ms
 const MUSIC_GAIN = 0.5; // música −6 dB no mix (a tomada fica como saiu do amp)
 
+/**
+ * `<tomada>.sync.json`: o que acompanha cada tomada. v2 (08/12): toda tomada tem um, com o timbre (patch
+ * inteiro lido do amp ao começar); os campos da música valem quando `song` não é null e ela tocou.
+ */
 export type SyncFile = {
-  version: 1;
-  song: { id: string; file: string; title: string };
+  version: 1 | 2;
+  /** Quando a tomada começou (ms, relógio de parede). */
+  startedAt?: number;
+  timbre?: { name: string; dump: PatchDump } | null;
+  song: { id: string; file: string; title: string } | null;
   delayMs: number;
   calibrated: boolean;
   output: string;
@@ -78,15 +86,26 @@ export type CalibState =
   | { phase: 'done'; result: TakeCalibration; output: string; mode: CalMode }
   | { phase: 'error'; message: string };
 
-type Armed = { path: string; song: SyncFile['song']; delay: SyncDelay | null; output: OutputInfo | null; pitch: number; startedMusic: boolean };
+type Armed = {
+  path: string; song: SyncFile['song']; delay: SyncDelay | null; output: OutputInfo | null; pitch: number; startedMusic: boolean;
+  startedAt: number; timbre: Promise<SyncFile['timbre']>;
+};
+
+/** Acesso ao amp para guardar/usar o timbre da tomada (null = sem amp). */
+export type AmpAccess = { readCurrent(): Promise<PatchDump>; loadDump(d: PatchDump): Promise<void> } | null;
+
+/** Resumo de uma tomada para a lista (lido do .sync.json). */
+export type TakeMeta = { songTitle: string | null; timbreName: string | null; hasTimbre: boolean; startedAt: number | null };
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export const syncPathOf = (wav: string) => wav.replace(/\.wav$/, '.sync.json');
 export const mixPathOf = (wav: string) => wav.replace(/\.wav$/, '_mix.wav');
 const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
 
-export function usePlayAlong(r: Recorder, p: Player) {
+export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
   const delays = usePrefs().syncDelays;
+  const delaysRef = useRef(delays);
+  delaysRef.current = delays;
   const key = outputKey(p.output);
   const delay: SyncDelay | null = delays[key] ?? null;
   const [withMusic, setWithMusic] = useState(true);
@@ -94,6 +113,9 @@ export function usePlayAlong(r: Recorder, p: Player) {
   const [mixing, setMixing] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const armed = useRef<Armed | null>(null);
+  const [metas, setMetas] = useState<Record<string, TakeMeta>>({});
+  const ampRef = useRef(amp);
+  ampRef.current = amp;
   /** Mix tocando no player (no lugar da música) e como voltar à música depois. */
   const [listening, setListening] = useState<string | null>(null);
   const listenBack = useRef<{ song: Player['song']; frame: number; click: Player['click'] } | null>(null);
@@ -122,70 +144,123 @@ export function usePlayAlong(r: Recorder, p: Player) {
   }, [p]);
 
   /** Toca o `_mix.wav` de uma tomada no player (a música sai e volta ao parar). */
-  const listen = useCallback(async (f: RecordingFile) => {
+  const listen = useCallback(async (f0: RecordingFile) => {
     const P = KatanaPlayer;
-    if (!P || !f.mixPath) return;
-    if (listening === f.mixPath) return stopListening();
+    if (!P) return;
+    let f = f0;
+    if (f.mixPath && listening === f.mixPath) return stopListening();
+    if (!f.mixPath) {
+      // tomada sem mix (gravada antes do mix automático): faz um só com a guitarra
+      try {
+        setMixing(f.path);
+        await P.mixTake(f.path, '', [0, -1], mixPathOf(f.path), 1, 0);
+        f = { ...f, mixPath: mixPathOf(f.path) };
+      } catch (e) {
+        setNote('Ouvir: ' + msg(e));
+        return;
+      } finally {
+        setMixing(null);
+        r.refresh();
+      }
+    }
+    const mixPath = f.mixPath!;
     if (!listenBack.current) listenBack.current = { song: p.song, frame: P.getClock().frame, click: p.click };
     try {
       P.pause();
-      await P.loadFile(f.mixPath);
+      await P.loadFile(mixPath);
       P.setClick(false, p.click.bpm, p.click.beatsPerBar, p.click.beatFrame, p.click.volume);
       P.seek(0);
       if (!P.play()) throw new Error('o Android negou o áudio');
-      setListening(f.mixPath);
+      setListening(mixPath);
     } catch (e) {
       setNote('Ouvir: ' + msg(e));
       await stopListening();
     }
-  }, [p, listening, stopListening]);
+  }, [p, r, listening, stopListening]);
 
   /** Grava; com "tocar junto" e música carregada, solta a música junto. */
   const record = useCallback(
     async (layout: RecordingLayout) => {
       if (listenBack.current) await stopListening();
       const rec = await r.record(layout);
-      if (!rec || !p.song || !p.state?.loaded) return;
-      const startMusic = withMusic && !p.state.playing;
+      if (!rec) return;
+      const has = !!p.song && !!p.state?.loaded;
+      const startMusic = has && withMusic && !p.state!.playing;
+      // o timbre é lido do amp em paralelo (≈1 s de RQ1), sem atrasar o começo da gravação
+      const a = ampRef.current;
+      const timbre: Promise<SyncFile['timbre']> = a
+        ? a.readCurrent().then((d) => ({ name: dumpName(d), dump: d })).catch(() => null)
+        : Promise.resolve(null);
       armed.current = {
-        path: rec.path, song: { id: p.song.id, file: p.song.file, title: p.song.title }, delay,
-        output: p.output, pitch: p.state.pitch, startedMusic: startMusic,
+        path: rec.path, song: has ? { id: p.song!.id, file: p.song!.file, title: p.song!.title } : null, delay,
+        output: p.output, pitch: p.state?.pitch ?? 0, startedMusic: startMusic, startedAt: Date.now(), timbre,
       };
       if (startMusic) p.play();
     },
     [r, p, withMusic, delay, stopListening],
   );
 
+  /** Faz o `_mix.wav`: com a música alinhada se der (100 %, tom 0), senão só a tomada (para ouvir/exportar). */
+  const mixWith = useCallback(async (path: string, sync: SyncFile) => {
+    if (!KatanaPlayer) return;
+    setMixing(path);
+    try {
+      const out = mixPathOf(path);
+      if (sync.song && sync.playingFraction > 0 && !sync.mixProblem) {
+        // gravada sem calibração e a saída agora tem uma: usa a calibrada
+        const cal = !sync.calibrated ? delaysRef.current[sync.output] : undefined;
+        const delayMs = cal ? cal.delayMs : sync.delayMs;
+        const info = takeMap(sync.log, sync.startNs, sync.endNs, sync.frames, delayMs);
+        const res = await KatanaPlayer.mixTake(path, sync.song.file, info.map, out, 1, MUSIC_GAIN);
+        if (res.clipped) setNote(`Mix com ${res.clipped} amostras cortadas`);
+      } else {
+        if (sync.song && sync.mixProblem) setNote(`Mix só com a guitarra: ${sync.mixProblem}`);
+        await KatanaPlayer.mixTake(path, '', [0, -1], out, 1, 0);
+      }
+    } catch (e) {
+      setNote('Mix: ' + msg(e));
+    } finally {
+      setMixing(null);
+      r.refresh();
+    }
+  }, [r]);
+
   // a tomada terminou (Parar, amp desconectado, erro): guarda o alinhamento e para a música que soltamos
   const finish = useCallback(async (a: Armed, res: RecordingResult) => {
     if (a.startedMusic) p.pause();
-    if (!res.path || res.startNs == null || res.endNs == null || !KatanaPlayer) {
-      if (res.path) setNote('Tomada sem marca de tempo: não deu para alinhar com a música');
-      return;
-    }
+    if (!res.path) return;
+    const timbre = await a.timbre;
     const delayMs = a.delay?.delayMs ?? 0;
-    const log = KatanaPlayer.getClockLog(res.startNs - delayMs * 1e6 - 3e9);
-    const info = takeMap(log, res.startNs, res.endNs, res.frames, delayMs);
-    if (info.playingFraction === 0) return; // gravou sem música
+    const timed = res.startNs != null && res.endNs != null && !!KatanaPlayer;
+    if (a.song && !timed) setNote('Tomada sem marca de tempo: não deu para alinhar com a música');
+    const log: ClockLog =
+      timed && a.song ? KatanaPlayer!.getClockLog(res.startNs! - delayMs * 1e6 - 3e9) : { ns: [], frame: [], speed: [], flags: [] };
+    const info = takeMap(log, res.startNs ?? 0, res.endNs ?? 0, res.frames, delayMs);
+    const withSong = !!a.song && info.playingFraction > 0;
     const sync: SyncFile = {
-      version: 1, song: a.song, delayMs, calibrated: !!a.delay, output: outputKey(a.output), outputLabel: outputLabel(a.output),
-      pitch: a.pitch, startNs: res.startNs, endNs: res.endNs, frames: res.frames, musicStartFrame: info.musicStartFrame,
+      version: 2, startedAt: a.startedAt, timbre, song: withSong ? a.song : null, delayMs, calibrated: !!a.delay, output: outputKey(a.output), outputLabel: outputLabel(a.output),
+      pitch: a.pitch, startNs: res.startNs ?? 0, endNs: res.endNs ?? 0, frames: res.frames, musicStartFrame: info.musicStartFrame,
       playingFraction: info.playingFraction, speeds: info.speeds, jumps: info.jumps, mixProblem: mixProblem(info, a.pitch),
-      log: trimLog(log, res.endNs + 1e9),
+      log: trimLog(log, (res.endNs ?? 0) + 1e9),
     };
     try {
       if (!KatanaUsb) throw new Error('módulo USB indisponível');
       await KatanaUsb.writeSyncFile(syncPathOf(res.path), JSON.stringify(sync));
-      setNote(
-        `Alinhada com "${a.song.title}"` +
-          (info.musicStartFrame != null ? ` a partir de ${fmtSec(info.musicStartFrame / PLAYER_RATE)}` : '') +
-          (a.delay ? ` (atraso ${Math.round(delayMs)} ms)` : ' (sem calibração: atraso 0)'),
-      );
+      setMetas((m) => ({ ...m, [res.path!]: metaOf(sync) }));
+      if (withSong) {
+        setNote(
+          `Alinhada com "${a.song!.title}"` +
+            (info.musicStartFrame != null ? ` a partir de ${fmtSec(info.musicStartFrame / PLAYER_RATE)}` : '') +
+            (a.delay ? ` (atraso ${Math.round(delayMs)} ms)` : ' (sem calibração: atraso 0)'),
+        );
+      }
     } catch (e) {
-      setNote('Não consegui salvar o alinhamento: ' + msg(e));
+      setNote('Não consegui salvar os dados da tomada: ' + msg(e));
     }
+    // mix pronto para ouvir/exportar (com a música, se deu; senão só a tomada)
+    await mixWith(res.path, sync);
     r.refresh();
-  }, [p, r]);
+  }, [p, mixWith]);
 
   useEffect(() => {
     const a = armed.current;
@@ -274,36 +349,58 @@ export function usePlayAlong(r: Recorder, p: Player) {
   }, []);
   const closeCalibration = useCallback(() => setCalib({ phase: 'idle' }), []);
 
-  /** Mistura a tomada com a música (precisa do .sync.json). */
+  /** Refaz o mix de uma tomada (lê o .sync.json; usa a calibração atual se a tomada foi gravada sem). */
   const mix = useCallback(async (f: RecordingFile) => {
-    if (!KatanaPlayer || !f.syncPath) return;
-    setMixing(f.path);
-    setNote(null);
+    if (!KatanaUsb || !f.syncPath) return;
     try {
-      if (!KatanaUsb) throw new Error('módulo USB indisponível');
-      const sync = JSON.parse(await KatanaUsb.readSyncFile(f.syncPath)) as SyncFile;
-      if (sync.mixProblem) throw new Error(`não dá para misturar: ${sync.mixProblem}`);
-      // gravada sem calibração e a saída agora tem uma: usa a calibrada
-      const cal = !sync.calibrated ? delays[sync.output] : undefined;
-      const delayMs = cal ? cal.delayMs : sync.delayMs;
-      const info = takeMap(sync.log, sync.startNs, sync.endNs, sync.frames, delayMs);
-      const out = mixPathOf(f.path);
-      const res = await KatanaPlayer.mixTake(f.path, sync.song.file, info.map, out, 1, MUSIC_GAIN);
-      setNote(
-        `Mix pronto (${fmtSec(res.frames / PLAYER_RATE)}, atraso ${Math.round(delayMs)} ms${res.clipped ? `, ${res.clipped} amostras cortadas` : ''}): ` +
-          out.split('/').pop(),
-      );
+      const sync = parseSync(await KatanaUsb.readSyncFile(f.syncPath));
+      await mixWith(f.path, sync);
     } catch (e) {
       setNote('Mix: ' + msg(e));
-    } finally {
-      setMixing(null);
-      r.refresh();
     }
-  }, [r, delays]);
+  }, [mixWith]);
+
+  /** Põe o timbre gravado com a tomada no som atual do amp (patch temporário; os canais não mudam). */
+  const useTimbre = useCallback(async (f: RecordingFile) => {
+    const a = ampRef.current;
+    try {
+      if (!a) throw new Error('amp desconectado');
+      if (!KatanaUsb || !f.syncPath) throw new Error('esta tomada não guardou o timbre');
+      const sync = parseSync(await KatanaUsb.readSyncFile(f.syncPath));
+      if (!sync.timbre) throw new Error('esta tomada não guardou o timbre');
+      await a.loadDump(sync.timbre.dump);
+      setNote(`Timbre "${sync.timbre.name}" carregado (não salvo em canal)`);
+    } catch (e) {
+      setNote('Timbre: ' + msg(e));
+    }
+  }, []);
+
+  // resumo (música, timbre) das tomadas da lista, lido dos .sync.json uma vez
+  useEffect(() => {
+    const usb = KatanaUsb;
+    if (!usb) return;
+    const missing = r.files.filter((f) => f.syncPath && !metas[f.path]);
+    if (!missing.length) return;
+    let alive = true;
+    (async () => {
+      const add: Record<string, TakeMeta> = {};
+      for (const f of missing) {
+        try {
+          add[f.path] = metaOf(parseSync(await usb.readSyncFile(f.syncPath!)));
+        } catch {
+          add[f.path] = { songTitle: null, timbreName: null, hasTimbre: false, startedAt: null };
+        }
+      }
+      if (alive) setMetas((m) => ({ ...m, ...add }));
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [r.files, metas]);
 
   return {
     loaded, withMusic, setWithMusic, delay, outputLabel: outputLabel(p.output), calib, calibrate, cancelCalibration,
-    closeCalibration, mix, mixing, note, setNote, record, listen, listening, stopListening,
+    closeCalibration, mix, mixing, note, setNote, record, listen, listening, stopListening, useTimbre, metas,
     canCalibrate: loaded && !listening && r.capturing && !r.recording && calib.phase !== 'running' && calib.phase !== 'analyzing',
   };
 }
@@ -317,6 +414,18 @@ function trimLog(log: ClockLog, toNs: number): ClockLog {
   return {
     ns: log.ns.slice(0, n), frame: log.frame.slice(0, n).map((x) => Math.round(x * 100) / 100),
     speed: log.speed.slice(0, n), flags: log.flags.slice(0, n),
+  };
+}
+
+export function parseSync(text: string): SyncFile {
+  const s = JSON.parse(text) as SyncFile;
+  if (s.song && s.playingFraction == null) s.playingFraction = 1;
+  return s;
+}
+
+export function metaOf(s: SyncFile): TakeMeta {
+  return {
+    songTitle: s.song?.title ?? null, timbreName: s.timbre?.name ?? null, hasTimbre: !!s.timbre, startedAt: s.startedAt ?? null,
   };
 }
 

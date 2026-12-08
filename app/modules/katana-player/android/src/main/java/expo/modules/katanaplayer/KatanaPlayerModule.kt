@@ -204,6 +204,31 @@ class KatanaPlayerModule : Module() {
 
     // ---------------- tomada + música ----------------
 
+    /** Forma de onda da música decodificada: `n` picos (0–1, maior dos dois canais), ou vazio se não decodificada. */
+    AsyncFunction("songPeaks") { file: String, n: Int ->
+      val f = cacheFor(file)
+      if (!f.exists()) return@AsyncFunction emptyList<Double>()
+      val w = Wav16(f)
+      val count = n.coerceIn(1, 4000)
+      val per = maxOf(1L, w.frames / count)
+      val out = DoubleArray(count)
+      // amostra 1 de cada 8 quadros: bom o bastante para desenhar e ~10× mais rápido
+      for (k in 0 until count) {
+        var mx = 0
+        var i = k * per
+        val end = minOf(w.frames, i + per)
+        while (i < end) {
+          val b = (i * w.channels).toInt()
+          val a = Math.abs(w.samples.get(b).toInt())
+          if (a > mx) mx = a
+          if (w.channels > 1) { val c = Math.abs(w.samples.get(b + 1).toInt()); if (c > mx) mx = c }
+          i += 8
+        }
+        out[k] = mx / 32768.0
+      }
+      out.toList()
+    }
+
     /**
      * Mistura uma tomada (WAV float 32, 48 kHz) com a música `songFile` (precisa estar decodificada) em
      * `outPath` (WAV 16 bits estéreo), seguindo `map` (ver Mix.kt / src/player/takeSync.ts).
@@ -211,8 +236,8 @@ class KatanaPlayerModule : Module() {
     AsyncFunction("mixTake") { takePath: String, songFile: String, map: List<Double>, outPath: String, takeGain: Double, musicGain: Double, promise: Promise ->
       mixExec.execute {
         try {
-          val song = cacheFor(songFile)
-          if (!song.exists()) throw CodedException("NOT_DECODED", "A música não está decodificada (toque-a uma vez)", null)
+          val song = if (songFile.isEmpty()) null else cacheFor(songFile)
+          if (song != null && !song.exists()) throw CodedException("NOT_DECODED", "A música não está decodificada (toque-a uma vez)", null)
           val take = File(takePath)
           if (!take.exists()) throw CodedException("NOT_FOUND", "Tomada não existe", null)
           val t0 = System.nanoTime()

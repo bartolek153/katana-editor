@@ -5,7 +5,7 @@ import Svg, { Path } from 'react-native-svg';
 import { dropIn, dropOut, enterItem, fadeIn, reorder, sheetIn, sheetOut, tabIn } from '../ui/motion';
 import { EqTab } from './EqTab';
 import { PresetsTab } from './PresetsTab';
-import { StudioTab } from './StudioTab';
+import { StudioScreen } from './StudioScreen';
 import { SettingsButton } from './SettingsScreen';
 import { usePref } from '../prefs/store';
 import { usePresets } from '../amp/presetStore';
@@ -119,7 +119,11 @@ export function PedalsScreen({ k }: { k: Katana }) {
         </Reanimated.View>
       ) : tab === 'gravar' ? (
         <Reanimated.View key="gravar" entering={tabIn(tabDir)} style={{ flex: 1 }}>
-          <StudioTab insetLeft={insets.left} insetRight={insets.right} />
+          <StudioScreen
+            amp={k.kind === 'usb' && k.status === 'ready' ? { readCurrent: () => k.actions.readCurrent(), loadDump: (d) => k.actions.loadDump(d) } : null}
+            insetLeft={insets.left}
+            insetRight={insets.right}
+          />
         </Reanimated.View>
       ) : (
       <Reanimated.View key="pedais" entering={tabIn(tabDir)} style={{ flex: 1 }}>

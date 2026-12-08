@@ -1,0 +1,660 @@
+/**
+ * Aba Studio (layout do protótipo): à esquerda a faixa da música (liga/desliga, atraso do fone, loop,
+ * velocidade, tom, clique), a forma de onda da música e da tomada e o transporte (gravar, ouvir, usar o
+ * timbre, apagar); à direita Tomadas | Músicas. Afinador e as telas de teste antigas abrem em janelas.
+ *
+ * Captura USB ligada enquanto a aba está aberta (useRecorder); o player vive aqui (a música continua ao
+ * trocar de janela); usePlayAlong grava junto, guarda timbre/alinhamento e faz o mix de cada tomada.
+ */
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KatanaPlayer, PLAYER_RATE } from '../../modules/katana-player';
+import { KatanaUsb, RecordingFile } from '../../modules/katana-usb';
+import { formatClock, meterFraction } from '../audio/meter';
+import { Recorder, useRecorder } from '../audio/useRecorder';
+import { framesToMs } from '../player/clock';
+import { Song, formatTime, searchSongs } from '../player/library';
+import { MusicStore, useMusicLibrary } from '../player/musicStore';
+import { AmpAccess, PlayAlong, TakeMeta, usePlayAlong } from '../player/usePlayAlong';
+import { Player, usePlayer, usePlayerPosition } from '../player/usePlayer';
+import { C } from '../ui/theme';
+import { PlayerTestScreen } from './PlayerTestScreen';
+import { CalibrationModal, StudioTestTab } from './StudioTestTab';
+import { TunerTab } from './TunerTab';
+
+const RED = '#F85149';
+const LANE_BARS = 160;
+const TAKE_BARS = 160;
+
+type Panel = null | 'tuner' | 'cal' | 'test';
+
+export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; insetLeft: number; insetRight: number }) {
+  const r = useRecorder();
+  const p = usePlayer();
+  const music = useMusicLibrary();
+  const pa = usePlayAlong(r, p, amp);
+  const [side, setSide] = useState<'takes' | 'songs'>('takes');
+  const [sel, setSel] = useState<string | null>(null);
+  const [panel, setPanel] = useState<Panel>(null);
+
+  // tomada nova (ou a primeira da lista) fica selecionada
+  const lastRec = useRef<string | null>(null);
+  useEffect(() => {
+    if (r.recording) lastRec.current = r.recording.path;
+    else if (lastRec.current && r.files.some((f) => f.path === lastRec.current)) {
+      setSel(lastRec.current);
+      lastRec.current = null;
+    }
+  }, [r.recording, r.files]);
+  const take = r.files.find((f) => f.path === sel) ?? r.files.find((f) => !f.recording) ?? null;
+
+  // música recebida pelo Compartilhar: já carrega
+  useEffect(() => {
+    if (music.shared.length) {
+      p.load(music.shared[0]).catch(() => {});
+      music.clearShared();
+      setSide('songs');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [music.shared]);
+
+  if (!r.available) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.muted}>O Studio só funciona no app instalado (o Expo Go não tem os módulos de áudio).</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.root, { paddingLeft: 12 + insetLeft, paddingRight: 12 + insetRight }]}>
+      <View style={styles.main}>
+        <TopRow r={r} onTuner={() => setPanel('tuner')} onTest={() => setPanel('test')} />
+        <SongStrip p={p} pa={pa} onCal={() => setPanel('cal')} onPickSong={() => setSide('songs')} />
+        <WavePanel r={r} p={p} pa={pa} take={take} />
+        <Transport r={r} pa={pa} take={take} meta={take ? pa.metas[take.path] : undefined} canTimbre={!!amp} />
+        {!!pa.note && (
+          <Text style={styles.note} numberOfLines={2} onPress={() => pa.setNote(null)}>
+            {pa.note}
+          </Text>
+        )}
+      </View>
+      <SidePanel side={side} setSide={setSide} r={r} p={p} pa={pa} music={music} sel={take?.path ?? null} setSel={setSel} />
+
+      <Sheet visible={panel === 'tuner'} title="Afinador" onClose={() => setPanel(null)} wide>
+        <View style={{ height: 300 }}>
+          <TunerTab capturing={r.capturing} />
+        </View>
+      </Sheet>
+      <Sheet visible={panel === 'cal'} title="Fone e atraso" onClose={() => setPanel(null)}>
+        <CalPanel pa={pa} />
+      </Sheet>
+      <Sheet visible={panel === 'test'} title="Telas de teste" onClose={() => setPanel(null)} wide full>
+        <TestScreens r={r} p={p} pa={pa} music={music} />
+      </Sheet>
+      <CalibrationModal pa={pa} />
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- topo
+
+function TopRow({ r, onTuner, onTest }: { r: Recorder; onTuner: () => void; onTest: () => void }) {
+  return (
+    <View style={styles.row}>
+      <View style={styles.chip}>
+        <View style={[styles.dot, { backgroundColor: r.capturing ? C.ok : C.ledOff }]} />
+        <Text style={styles.chipText}>{r.capturing ? 'Amp (USB)' : 'Amp desconectado'}</Text>
+      </View>
+      {r.recording && <Text style={styles.recLabel}>● gravando</Text>}
+      <View style={{ flex: 1 }} />
+      <SmallBtn label="Afinador" onPress={onTuner} />
+      <SmallBtn label="Teste" onPress={onTest} />
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- faixa da música
+
+function SongStrip({ p, pa, onCal, onPickSong }: { p: Player; pa: PlayAlong; onCal: () => void; onPickSong: () => void }) {
+  const st = p.state;
+  const loaded = pa.loaded && !pa.listening;
+  const loop = st?.loop;
+  const speedPct = Math.round((st?.speed ?? 1) * 100);
+  const pitch = st?.pitch ?? 0;
+  const setA = () => {
+    const cur = KatanaPlayer?.getClock().frame ?? 0;
+    const b = loop && loop.b > cur ? loop.b : Math.min(st?.durationFrames ?? 0, cur + 8 * PLAYER_RATE);
+    p.setLoop(loop?.enabled ?? false, cur, b);
+  };
+  const setB = () => {
+    const cur = KatanaPlayer?.getClock().frame ?? 0;
+    p.setLoop(true, loop && loop.a < cur ? loop.a : 0, cur);
+  };
+  return (
+    <View style={styles.strip}>
+      <View style={styles.row}>
+        <Pressable
+          onPress={() => pa.setWithMusic(!pa.withMusic)}
+          style={styles.ledBtn}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: pa.withMusic }}
+          accessibilityLabel="Tocar a música ao gravar"
+        >
+          <View style={[styles.led, { backgroundColor: pa.withMusic && p.song ? C.ok : C.ledOff }]} />
+        </Pressable>
+        <Pressable style={{ flex: 1 }} onPress={onPickSong}>
+          <Text style={styles.songName} numberOfLines={1}>
+            {p.song ? p.song.title : 'Sem música — escolha em Músicas'}
+          </Text>
+          <Text style={styles.small} numberOfLines={1}>
+            {p.song
+              ? `${formatTime(framesToMs(st?.durationFrames ?? 0))}${pa.withMusic ? ' · toca ao gravar' : ' · desligada na gravação'}`
+              : 'a gravação fica só com a guitarra'}
+          </Text>
+        </Pressable>
+        <Pressable style={styles.calBtn} onPress={onCal} accessibilityLabel="Fone e compensação de atraso">
+          <Text style={[styles.calText, !pa.delay && { color: C.warn }]}>
+            🎧 {pa.delay ? `${Math.round(pa.delay.delayMs)} ms` : 'calibrar'}
+          </Text>
+        </Pressable>
+      </View>
+      <View style={styles.row}>
+        <SmallBtn label={st?.playing && !pa.listening ? '❚❚' : '▶'} onPress={p.toggle} disabled={!loaded} />
+        <SmallBtn label="A" onPress={setA} disabled={!loaded} />
+        <SmallBtn label="B" onPress={setB} disabled={!loaded} />
+        <SmallBtn
+          label="Loop"
+          on={!!loop?.enabled}
+          onPress={() => loop && p.setLoop(!loop.enabled, loop.a, loop.b)}
+          disabled={!loaded || !loop || loop.b - loop.a < PLAYER_RATE / 10}
+        />
+        <Stepper label="vel" text={`${speedPct}%`} onMinus={() => p.setSpeed(Math.max(50, speedPct - 5))} onPlus={() => p.setSpeed(Math.min(150, speedPct + 5))} onReset={() => p.setSpeed(100)} disabled={!loaded} />
+        <Stepper label="tom" text={`${pitch > 0 ? '+' : ''}${pitch}`} onMinus={() => p.setPitch(Math.max(-6, pitch - 1))} onPlus={() => p.setPitch(Math.min(6, pitch + 1))} onReset={() => p.setPitch(0)} disabled={!loaded} />
+        <SmallBtn label={`Clique ${p.click.bpm}`} on={p.click.enabled} onPress={() => p.setClick({ enabled: !p.click.enabled })} disabled={!loaded} />
+      </View>
+    </View>
+  );
+}
+
+function Stepper({ label, text, onMinus, onPlus, onReset, disabled }: { label: string; text: string; onMinus: () => void; onPlus: () => void; onReset: () => void; disabled?: boolean }) {
+  return (
+    <View style={[styles.stepper, disabled && { opacity: 0.4 }]}>
+      <Pressable onPress={onMinus} disabled={disabled} style={styles.stepBtn} accessibilityLabel={`${label} menos`}>
+        <Text style={styles.stepText}>−</Text>
+      </Pressable>
+      <Text style={styles.stepVal} onPress={disabled ? undefined : onReset}>
+        <Text style={styles.small}>{label} </Text>
+        {text}
+      </Text>
+      <Pressable onPress={onPlus} disabled={disabled} style={styles.stepBtn} accessibilityLabel={`${label} mais`}>
+        <Text style={styles.stepText}>+</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- formas de onda
+
+function WavePanel({ r, p, pa, take }: { r: Recorder; p: Player; pa: PlayAlong; take: RecordingFile | null }) {
+  const songPeaks = useSongPeaks(p.song, !!p.state?.loaded);
+  const takePeaks = useTakePeaks(take);
+  const live = useLivePeaks(r);
+  const rec = !!r.recording;
+  const st = p.state;
+  const loop = st?.loop;
+  const dur = st?.durationFrames ?? 0;
+  const region = loop && loop.b > loop.a && dur > 0 ? { a: loop.a / dur, b: loop.b / dur, on: loop.enabled } : null;
+  let title: string;
+  let sub: string;
+  if (rec) {
+    title = 'Gravando';
+    sub = pa.withMusic && p.song ? `com "${p.song.title}"` : 'só a guitarra';
+  } else if (pa.listening) {
+    title = 'Ouvindo';
+    sub = take ? takeTitle(take) : '';
+  } else if (take) {
+    title = takeTitle(take);
+    sub = takeSub(take, pa.metas[take.path]);
+  } else {
+    title = 'Pronto para gravar';
+    sub = 'som do amp pelo USB';
+  }
+  return (
+    <View style={styles.wave}>
+      <View style={[styles.row, { gap: 8 }]}>
+        <Text style={[styles.waveTitle, rec && { color: RED }]} numberOfLines={1}>{title}</Text>
+        <Text style={[styles.small, { flex: 1 }]} numberOfLines={1}>{sub}</Text>
+        <Meter r={r} />
+      </View>
+      {/* música: toque para ir ao ponto */}
+      <SongLane peaks={songPeaks} region={region} dur={dur} disabled={!pa.loaded || !!pa.listening} onSeek={(f) => p.seekMs(framesToMs(f * dur))} />
+      {/* tomada */}
+      <View style={{ flex: 1 }}>
+        {rec ? (
+          <Bars peaks={live} color={RED} align="end" />
+        ) : take ? (
+          <TakeLane peaks={takePeaks} listening={pa.listening === take.mixPath} />
+        ) : (
+          <Text style={[styles.small, { margin: 'auto' }]}>Toque no botão vermelho e toque a guitarra.</Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
+function SongLane({ peaks, region, dur, disabled, onSeek }: { peaks: number[]; region: { a: number; b: number; on: boolean } | null; dur: number; disabled: boolean; onSeek: (f: number) => void }) {
+  const [w, setW] = useState(1);
+  return (
+    <Pressable
+      style={styles.lane}
+      onLayout={(e) => setW(e.nativeEvent.layout.width)}
+      disabled={disabled}
+      onPress={(e) => onSeek(Math.min(1, Math.max(0, e.nativeEvent.locationX / w)))}
+      accessibilityLabel="Posição da música"
+    >
+      {region && (
+        <View style={[styles.region, { left: `${region.a * 100}%`, width: `${(region.b - region.a) * 100}%`, opacity: region.on ? 1 : 0.4 }]} />
+      )}
+      <Bars peaks={peaks} color="#4B6E9C" />
+      {dur > 0 && <SongCursor dur={dur} />}
+    </Pressable>
+  );
+}
+
+/** Só o cursor redesenha com a posição (30 Hz). */
+function SongCursor({ dur }: { dur: number }) {
+  const pos = usePlayerPosition();
+  const f = pos ? Math.min(1, pos.frame / dur) : 0;
+  return <View style={[styles.cursor, { left: `${f * 100}%` }]} />;
+}
+
+function TakeLane({ peaks, listening }: { peaks: number[]; listening: boolean }) {
+  return (
+    <View style={{ flex: 1 }}>
+      <Bars peaks={peaks} color={C.accent} />
+      {listening && <TakeCursor />}
+    </View>
+  );
+}
+
+function TakeCursor() {
+  const pos = usePlayerPosition();
+  const dur = KatanaPlayer?.getState().durationFrames ?? 0;
+  const f = pos && dur ? Math.min(1, pos.frame / dur) : 0;
+  return <View style={[styles.cursor, { left: `${f * 100}%`, backgroundColor: '#fff' }]} />;
+}
+
+/** Barras verticais centradas (pico 0–1). `align="end"`: poucas barras ficam encostadas à direita (ao vivo). */
+const Bars = memo(function Bars({ peaks, color, align }: { peaks: number[]; color: string; align?: 'end' }) {
+  return (
+    <View style={[styles.bars, align === 'end' && { justifyContent: 'flex-end' }]} pointerEvents="none">
+      {peaks.map((v, i) => (
+        <View key={i} style={[styles.bar, { backgroundColor: color, height: `${Math.max(2, Math.min(100, v * 100))}%` }]} />
+      ))}
+    </View>
+  );
+});
+
+function Meter({ r }: { r: Recorder }) {
+  const l = r.level;
+  return (
+    <View style={styles.meter} accessibilityLabel="Nível do sinal">
+      {[0, 1].map((c) => (
+        <View key={c} style={styles.meterTrack}>
+          <View style={[styles.meterFill, { width: `${meterFraction(l?.peak[c] ?? -150) * 100}%`, backgroundColor: (l?.peak[c] ?? -150) > -1 ? RED : C.ok }]} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function useSongPeaks(song: Song | null, loaded: boolean): number[] {
+  const [peaks, setPeaks] = useState<number[]>([]);
+  useEffect(() => {
+    if (!song || !loaded || !KatanaPlayer) return setPeaks([]);
+    let alive = true;
+    KatanaPlayer.songPeaks(song.file, LANE_BARS).then((v) => alive && setPeaks(normalize(v))).catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [song, loaded]);
+  return peaks;
+}
+
+const takePeakCache = new Map<string, number[]>();
+function useTakePeaks(take: RecordingFile | null): number[] {
+  const key = take ? `${take.path}:${take.frames}` : '';
+  const [peaks, setPeaks] = useState<number[]>(() => takePeakCache.get(key) ?? []);
+  useEffect(() => {
+    if (!take || take.recording || !KatanaUsb || !take.frames) return setPeaks([]);
+    const hit = takePeakCache.get(key);
+    if (hit) return setPeaks(hit);
+    let alive = true;
+    const hop = Math.max(48, Math.ceil(take.frames / TAKE_BARS));
+    KatanaUsb.recordingEnvelope(take.path, 0, hop)
+      .then((e) => {
+        const v = normalize(e.peak);
+        takePeakCache.set(key, v);
+        if (alive) setPeaks(v);
+      })
+      .catch(() => alive && setPeaks([]));
+    return () => {
+      alive = false;
+    };
+  }, [key, take]);
+  return peaks;
+}
+
+/** Picos ao vivo durante a gravação (canal 1, 1 barra a cada evento de nível ~50 ms; últimas TAKE_BARS). */
+function useLivePeaks(r: Recorder): number[] {
+  const [peaks, setPeaks] = useState<number[]>([]);
+  const rec = !!r.recording;
+  useEffect(() => {
+    if (rec) setPeaks([]);
+  }, [rec]);
+  useEffect(() => {
+    if (!rec || !r.level) return;
+    const db = Math.max(r.level.peak[0], r.level.peak[1]);
+    const v = Math.max(0, (db + 60) / 60);
+    setPeaks((a) => (a.length >= TAKE_BARS ? [...a.slice(1), v] : [...a, v]));
+  }, [rec, r.level]);
+  return peaks;
+}
+
+function normalize(v: number[]): number[] {
+  const m = Math.max(1e-6, ...v);
+  // escala raiz: deixa as partes baixas visíveis
+  return v.map((x) => Math.sqrt(x / m));
+}
+
+// ---------------------------------------------------------------- transporte
+
+function Transport({ r, pa, take, meta, canTimbre }: { r: Recorder; pa: PlayAlong; take: RecordingFile | null; meta?: TakeMeta; canTimbre: boolean }) {
+  const rec = !!r.recording;
+  const listening = !!take && pa.listening === take.mixPath;
+  const pos = usePlayerPositionIf(listening);
+  const big = rec ? formatClock(r.level?.recSeconds ?? 0) : listening && pos ? formatClock(pos.positionMs / 1000) : formatClock(take?.seconds ?? 0);
+  const small = rec ? 'gravando' : listening ? `de ${formatClock(take!.seconds)}` : take ? 'duração' : '';
+  const canPlay = !!take && !take.recording && !rec && pa.mixing !== take.path;
+  return (
+    <View style={styles.transport}>
+      <Pressable
+        onPress={rec ? r.stop : () => pa.record('stereo+dry')}
+        disabled={r.busy || (!rec && !r.capturing)}
+        accessibilityRole="button"
+        accessibilityLabel={rec ? 'Parar gravação' : 'Gravar'}
+        style={[styles.recBtn, (r.busy || (!rec && !r.capturing)) && { opacity: 0.4 }]}
+      >
+        <View style={rec ? styles.stopIcon : styles.recIcon} />
+      </Pressable>
+      <View>
+        <Text style={[styles.timer, rec && { color: RED }]}>{big}</Text>
+        <Text style={styles.small}>{small}</Text>
+      </View>
+      <Pressable
+        onPress={() => take && pa.listen(take)}
+        disabled={!canPlay}
+        style={[styles.playBtn, !canPlay && { opacity: 0.35 }]}
+        accessibilityLabel={listening ? 'Parar' : 'Ouvir tomada'}
+      >
+        <Text style={styles.playIcon}>{listening ? '■' : '▶'}</Text>
+      </Pressable>
+      {take && pa.mixing === take.path && <Text style={styles.small}>preparando…</Text>}
+      <View style={{ flex: 1 }} />
+      <SmallBtn
+        label="Usar este timbre"
+        onPress={() => take && pa.useTimbre(take)}
+        disabled={!take || rec || !canTimbre || !meta?.hasTimbre}
+      />
+      <SmallBtn
+        label="Apagar"
+        danger
+        disabled={!take || rec}
+        onPress={() =>
+          take &&
+          Alert.alert('Apagar tomada?', takeTitle(take) + ' (e o mix)', [
+            { text: 'Cancelar', style: 'cancel' },
+            {
+              text: 'Apagar',
+              style: 'destructive',
+              onPress: async () => {
+                if (pa.listening === take.mixPath) await pa.stopListening();
+                r.remove(take.path);
+              },
+            },
+          ])
+        }
+      />
+    </View>
+  );
+}
+
+function usePlayerPositionIf(on: boolean) {
+  const pos = usePlayerPosition();
+  return on ? pos : null;
+}
+
+// ---------------------------------------------------------------- lateral
+
+function SidePanel({
+  side, setSide, r, p, pa, music, sel, setSel,
+}: {
+  side: 'takes' | 'songs'; setSide: (s: 'takes' | 'songs') => void; r: Recorder; p: Player; pa: PlayAlong; music: MusicStore;
+  sel: string | null; setSel: (p: string) => void;
+}) {
+  const songs = useMemo(() => searchSongs(music.lib, ''), [music.lib]);
+  const takes = r.files;
+  return (
+    <View style={styles.side}>
+      <View style={styles.tabs} accessibilityRole="tablist">
+        {(['takes', 'songs'] as const).map((id) => (
+          <Pressable key={id} onPress={() => setSide(id)} style={[styles.tab, side === id && styles.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: side === id }}>
+            <Text style={[styles.tabText, side === id && { color: '#fff' }]}>
+              {id === 'takes' ? `Tomadas · ${takes.length}` : `Músicas · ${songs.length}`}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {side === 'takes' ? (
+        <FlatList
+          data={takes}
+          keyExtractor={(f) => f.path}
+          ListEmptyComponent={<Text style={styles.empty}>Nenhuma tomada ainda. Cada gravação guarda junto o timbre e a música usados.</Text>}
+          renderItem={({ item }) => {
+            const m = pa.metas[item.path];
+            const on = item.path === sel;
+            return (
+              <Pressable style={[styles.item, on && styles.itemOn]} onPress={() => setSel(item.path)} disabled={item.recording}>
+                <View style={[styles.row, { gap: 6 }]}>
+                  <Text style={[styles.itemTitle, { flex: 1 }]} numberOfLines={1}>{takeTitle(item)}</Text>
+                  <Text style={styles.small}>{item.recording ? '● gravando' : formatClock(item.seconds)}</Text>
+                </View>
+                <Text style={styles.small} numberOfLines={1}>{takeSub(item, m)}</Text>
+              </Pressable>
+            );
+          }}
+        />
+      ) : (
+        <>
+          <FlatList
+            data={songs}
+            keyExtractor={(s) => s.id}
+            ListEmptyComponent={<Text style={styles.empty}>Nenhuma música. Adicione um arquivo ou compartilhe de outro app (Compartilhar → Katana Editor).</Text>}
+            renderItem={({ item }) => {
+              const on = p.song?.id === item.id;
+              return (
+                <Pressable
+                  style={[styles.item, on && styles.itemOn]}
+                  onPress={() => !pa.listening && p.load(item).catch(() => {})}
+                  onLongPress={() =>
+                    Alert.alert('Apagar música?', `${item.title}\n(o arquivo copiado para o app também é apagado)`, [
+                      { text: 'Cancelar', style: 'cancel' },
+                      { text: 'Apagar', style: 'destructive', onPress: () => music.remove(item.id) },
+                    ])
+                  }
+                >
+                  <Text style={styles.itemTitle} numberOfLines={1}>{item.title}</Text>
+                  <Text style={styles.small} numberOfLines={1}>
+                    {[item.artist, formatTime(item.durationMs)].filter(Boolean).join(' · ')}
+                    {p.decoding?.file === item.file ? ` · preparando ${Math.round(p.decoding.progress * 100)}%` : ''}
+                  </Text>
+                </Pressable>
+              );
+            }}
+          />
+          {music.importing && (
+            <Text style={styles.small} numberOfLines={1}>
+              Importando {music.importing.done + 1}/{music.importing.total}…
+            </Text>
+          )}
+          <Pressable style={styles.addBtn} onPress={() => music.pick().catch((e) => p.setError(String(e)))} disabled={!!music.importing}>
+            <Text style={styles.addText}>+ Adicionar música</Text>
+          </Pressable>
+        </>
+      )}
+    </View>
+  );
+}
+
+/** "take_20261207_175025.wav" → "Tomada 07/12 17:50". */
+export function takeTitle(f: RecordingFile): string {
+  const m = /(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/.exec(f.name);
+  return m ? `Tomada ${m[3]}/${m[2]} ${m[4]}:${m[5]}` : f.name.replace(/\.wav$/, '');
+}
+
+function takeSub(f: RecordingFile, m?: TakeMeta): string {
+  const parts: string[] = [];
+  if (m?.songTitle) parts.push(`♪ ${m.songTitle}`);
+  if (m?.timbreName) parts.push(`timbre ${m.timbreName}`);
+  if (!parts.length) parts.push(f.syncPath ? 'só a guitarra' : 'sem dados (gravada antes)');
+  return parts.join(' · ');
+}
+
+// ---------------------------------------------------------------- janelas
+
+function Sheet({ visible, title, onClose, children, wide, full }: { visible: boolean; title: string; onClose: () => void; children: React.ReactNode; wide?: boolean; full?: boolean }) {
+  return (
+    <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose} supportedOrientations={['landscape', 'portrait']}>
+      <View style={styles.sheetBg}>
+        <View style={[styles.sheet, wide && { width: 720 }, full && { height: '92%' }]}>
+          <View style={styles.row}>
+            <Text style={[styles.sheetTitle, { flex: 1 }]}>{title}</Text>
+            <SmallBtn label="Fechar" onPress={onClose} />
+          </View>
+          {visible && children}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function CalPanel({ pa }: { pa: PlayAlong }) {
+  return (
+    <View style={{ gap: 10 }}>
+      <Text style={styles.line}>
+        A música sai em <Text style={{ fontWeight: '700' }}>{pa.outputLabel}</Text>; a guitarra, no alto-falante do amp. A gravação
+        desconta o atraso do fone:{' '}
+        <Text style={{ fontWeight: '700', color: pa.delay ? C.accent : C.warn }}>
+          {pa.delay ? `${Math.round(pa.delay.delayMs)} ms (±${Math.round(pa.delay.spreadMs)})` : 'ainda não calibrado'}
+        </Text>
+        .
+      </Text>
+      <Text style={styles.small}>
+        Melhor: encostar o fone no captador da guitarra (mede só os aparelhos). Precisa de uma música escolhida (fica muda durante o teste).
+      </Text>
+      <View style={styles.row}>
+        <SmallBtn label="Calibrar: fone no captador" onPress={() => pa.calibrate('captador')} disabled={!pa.canCalibrate} />
+        <SmallBtn label="Calibrar tocando" onPress={() => pa.calibrate('tocar')} disabled={!pa.canCalibrate} />
+      </View>
+    </View>
+  );
+}
+
+function TestScreens({ r, p, pa, music }: { r: Recorder; p: Player; pa: PlayAlong; music: MusicStore }) {
+  const [which, setWhich] = useState<'rec' | 'player'>('rec');
+  return (
+    <View style={{ flex: 1, gap: 6 }}>
+      <View style={styles.row}>
+        <SmallBtn label="Gravação (diagnóstico)" on={which === 'rec'} onPress={() => setWhich('rec')} />
+        <SmallBtn label="Player (detalhes)" on={which === 'player'} onPress={() => setWhich('player')} />
+      </View>
+      <View style={{ flex: 1 }}>
+        {which === 'rec' ? <StudioTestTab r={r} p={p} pa={pa} insetLeft={0} insetRight={0} /> : <PlayerTestScreen p={p} music={music} />}
+      </View>
+    </View>
+  );
+}
+
+function SmallBtn({ label, onPress, disabled, on, danger }: { label: string; onPress: () => void; disabled?: boolean; on?: boolean; danger?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled, selected: on }}
+      style={[styles.btn, on && styles.btnOn, disabled && { opacity: 0.4 }]}
+    >
+      <Text style={[styles.btnText, on && { color: '#fff' }, danger && { color: RED }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, flexDirection: 'row', gap: 12, paddingVertical: 8, backgroundColor: C.bg },
+  main: { flex: 1, gap: 6 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 28, paddingHorizontal: 10, borderRadius: 14, backgroundColor: C.control },
+  chipText: { color: C.text, fontSize: 12, fontWeight: '600' },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  recLabel: { color: RED, fontSize: 12, fontWeight: '700' },
+  strip: { gap: 6, padding: 8, borderRadius: 12, backgroundColor: C.panel },
+  ledBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: C.control },
+  led: { width: 12, height: 12, borderRadius: 6 },
+  songName: { color: C.text, fontSize: 14, fontWeight: '700' },
+  calBtn: { height: 32, paddingHorizontal: 10, borderRadius: 8, justifyContent: 'center', backgroundColor: C.control },
+  calText: { color: C.accent, fontSize: 12, fontWeight: '700' },
+  stepper: { flexDirection: 'row', alignItems: 'center', height: 30, borderRadius: 8, backgroundColor: C.control },
+  stepBtn: { width: 28, height: 30, alignItems: 'center', justifyContent: 'center' },
+  stepText: { color: C.text, fontSize: 16, fontWeight: '700' },
+  stepVal: { color: C.text, fontSize: 12, fontWeight: '700', minWidth: 52, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  wave: { flex: 1, minHeight: 90, gap: 4, padding: 8, borderRadius: 12, backgroundColor: C.panel },
+  waveTitle: { color: C.text, fontSize: 13, fontWeight: '700' },
+  lane: { height: 28, borderRadius: 4, backgroundColor: C.card, overflow: 'hidden' },
+  region: { position: 'absolute', top: 0, bottom: 0, backgroundColor: 'rgba(31,111,235,0.25)', borderLeftWidth: 1, borderRightWidth: 1, borderColor: C.accentFill },
+  cursor: { position: 'absolute', top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: C.accent },
+  bars: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 1 },
+  bar: { flex: 1, borderRadius: 1, minWidth: 1 },
+  meter: { width: 70, gap: 3 },
+  meterTrack: { height: 4, borderRadius: 2, backgroundColor: C.track, overflow: 'hidden' },
+  meterFill: { height: 4 },
+  transport: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  recBtn: { width: 52, height: 52, borderRadius: 26, borderWidth: 2, borderColor: C.border2, alignItems: 'center', justifyContent: 'center', backgroundColor: C.control },
+  recIcon: { width: 22, height: 22, borderRadius: 11, backgroundColor: RED },
+  stopIcon: { width: 18, height: 18, borderRadius: 3, backgroundColor: RED },
+  timer: { color: C.text, fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  playBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: C.accentFill },
+  playIcon: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  note: { color: C.muted, fontSize: 12 },
+  side: { width: 270, gap: 6, padding: 8, borderRadius: 12, backgroundColor: C.panel },
+  tabs: { flexDirection: 'row', gap: 4 },
+  tab: { flex: 1, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: C.control },
+  tabOn: { backgroundColor: C.accentFill },
+  tabText: { color: C.muted, fontSize: 12, fontWeight: '700' },
+  item: { paddingVertical: 8, paddingHorizontal: 10, borderRadius: 8, backgroundColor: C.card, marginBottom: 6, gap: 2 },
+  itemOn: { backgroundColor: C.control, borderWidth: 1, borderColor: C.accentFill },
+  itemTitle: { color: C.text, fontSize: 13, fontWeight: '600' },
+  empty: { color: C.muted, fontSize: 12, padding: 8, lineHeight: 17 },
+  addBtn: { height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.border2, borderStyle: 'dashed' },
+  addText: { color: C.accent, fontSize: 13, fontWeight: '700' },
+  small: { color: C.faint, fontSize: 11 },
+  muted: { color: C.muted, fontSize: 13, textAlign: 'center' },
+  line: { color: C.text, fontSize: 13, lineHeight: 19 },
+  btn: { height: 30, paddingHorizontal: 10, borderRadius: 8, justifyContent: 'center', backgroundColor: C.control },
+  btnOn: { backgroundColor: C.accentFill },
+  btnText: { color: C.text, fontSize: 12, fontWeight: '600' },
+  sheetBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
+  sheet: { width: 480, maxWidth: '94%', maxHeight: '94%', backgroundColor: C.panel, borderRadius: 14, padding: 14, gap: 10, borderWidth: 1, borderColor: C.line },
+  sheetTitle: { color: C.text, fontSize: 17, fontWeight: '700' },
+});

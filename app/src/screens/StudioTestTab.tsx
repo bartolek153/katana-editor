@@ -213,7 +213,7 @@ function PosText() {
   return <Text style={styles.small}>{formatTime(pos?.positionMs ?? 0)}</Text>;
 }
 
-function CalibrationModal({ pa }: { pa: PlayAlong }) {
+export function CalibrationModal({ pa }: { pa: PlayAlong }) {
   const c = pa.calib;
   const [, tick] = useState(0);
   const running = c.phase === 'running';

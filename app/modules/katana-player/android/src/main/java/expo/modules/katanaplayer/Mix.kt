@@ -58,17 +58,18 @@ object Mix {
     }
   }
 
-  fun run(take: File, song: File, map: DoubleArray, out: File, takeGain: Float, musicGain: Float, cancelled: () -> Boolean): Result {
+  /** `song` null = só a tomada (vira WAV 16 bits estéreo para ouvir/exportar). */
+  fun run(take: File, song: File?, map: DoubleArray, out: File, takeGain: Float, musicGain: Float, cancelled: () -> Boolean): Result {
     require(map.size >= 2 && map.size % 2 == 0) { "mapa vazio" }
     val t = TakeWav(take)
-    val m = Wav16(song)
+    val m = song?.let { Wav16(it) }
     val tmp = File(out.parentFile, out.name + ".tmp")
     val w = Wav16Writer(tmp, PlayerEngine.RATE, 2)
     val pts = map.size / 2
     val block = 4096
     val buf = FloatArray(block * 2)
-    val mch = m.channels
-    val mFrames = m.frames
+    val mch = m?.channels ?: 2
+    val mFrames = m?.frames ?: 0L
     var k = 0 // ponto atual (map[2k] ≤ i)
     var musicFrames = 0L
     try {
@@ -85,7 +86,7 @@ object Mix {
           val r = if (t.channels > 1) t.samples.get(base + 1) else l
           var ml = 0f; var mr = 0f
           val t0 = map[2 * k]; val m0 = map[2 * k + 1]
-          if (m0 >= 0 && fi >= t0) {
+          if (m != null && m0 >= 0 && fi >= t0) {
             var pos = m0 + (fi - t0)
             if (k + 1 < pts) {
               val t1 = map[2 * k + 2]; val m1 = map[2 * k + 3]

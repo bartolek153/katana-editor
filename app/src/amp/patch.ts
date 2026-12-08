@@ -74,3 +74,9 @@ export function isCompleteDump(d: unknown): d is PatchDump {
     return Array.isArray(v) && v.length === b.size && v.every((x) => Number.isInteger(x) && x >= 0 && x < 128);
   });
 }
+
+/** Nome gravado dentro do dump (sem os espaços do fim). */
+export function dumpName(dump: PatchDump): string {
+  const b = dump[hex(ADDR.tempName)] ?? [];
+  return String.fromCharCode(...b).replace(/\s+$/, '');
+}
