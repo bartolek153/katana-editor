@@ -25,7 +25,15 @@
     "backgroundColor": "#141518",
     "plugins": [
       "./plugins/withKatanaUsb",
-      "./plugins/withKatanaPlayer"
+      "./plugins/withKatanaPlayer",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "A câmera grava o vídeo junto com a tomada.",
+          "microphonePermission": "O microfone só serve para alinhar o vídeo com o som da tomada (não entra no vídeo final).",
+          "recordAudioAndroid": true
+        }
+      ]
     ]
   }
 }
