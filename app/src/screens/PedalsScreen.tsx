@@ -6,6 +6,7 @@ import { dropIn, dropOut, enterItem, fadeIn, reorder, sheetIn, sheetOut, tabIn }
 import { EqTab } from './EqTab';
 import { PresetsTab } from './PresetsTab';
 import { TabIcon } from '../ui/TabIcon';
+import { RoutineScreen } from './RoutineScreen';
 import { StudioScreen } from './StudioScreen';
 import { SettingsButton } from './SettingsScreen';
 import { usePref } from '../prefs/store';
@@ -25,12 +26,13 @@ import { draftText, parseTyped } from '../ui/valueInput';
 
 type Katana = ReturnType<typeof useKatana>;
 type Block = PedalKey | 'amp';
-export type Tab = 'pedais' | 'mais' | 'presets' | 'gravar';
+export type Tab = 'pedais' | 'mais' | 'presets' | 'gravar' | 'rotina';
 const TABS: { id: Tab; label: string; ready: boolean }[] = [
   { id: 'pedais', label: 'Pedais', ready: true },
   { id: 'mais', label: 'EQ e mais', ready: true },
   { id: 'presets', label: 'Presets', ready: true },
   { id: 'gravar', label: 'Studio', ready: true }, // provisório: testes da gravação
+  { id: 'rotina', label: 'Rotina de estudo', ready: true }, // experimental
 ];
 
 export function PedalsScreen({ k }: { k: Katana }) {
@@ -117,6 +119,10 @@ export function PedalsScreen({ k }: { k: Katana }) {
       ) : tab === 'presets' ? (
         <Reanimated.View key="presets" entering={tabIn(tabDir)} style={{ flex: 1 }}>
           <PresetsTab k={k} pr={presets} insetLeft={insets.left} insetRight={insets.right} />
+        </Reanimated.View>
+      ) : tab === 'rotina' ? (
+        <Reanimated.View key="rotina" entering={tabIn(tabDir)} style={{ flex: 1 }}>
+          <RoutineScreen insetLeft={insets.left} insetRight={insets.right} />
         </Reanimated.View>
       ) : tab === 'gravar' ? (
         <Reanimated.View key="gravar" entering={tabIn(tabDir)} style={{ flex: 1 }}>
