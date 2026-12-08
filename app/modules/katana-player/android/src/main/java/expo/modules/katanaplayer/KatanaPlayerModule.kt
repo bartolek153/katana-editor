@@ -121,6 +121,62 @@ class KatanaPlayerModule : Module() {
     }
 
     /** Apaga o original e o cache de uma música. */
+    /**
+     * Corta a música decodificada no trecho [a, b) (quadros a 48 kHz) e guarda como uma música nova (WAV 16 bits
+     * em files/music, já com o cache pronto). Rampa de 10 ms nas pontas cortadas. A original fica intacta.
+     */
+    AsyncFunction("trimSong") { file: String, a: Double, b: Double, promise: Promise ->
+      io.execute {
+        var wr: Wav16Writer? = null
+        try {
+          val src = cacheFor(file)
+          if (!src.exists()) throw CodedException("NOT_DECODED", "Carregue a música antes de cortar", null)
+          val w = Wav16(src)
+          val from = a.toLong().coerceIn(0L, w.frames)
+          val to = b.toLong().coerceIn(from, w.frames)
+          if (to - from < PlayerEngine.RATE) throw CodedException("TOO_SHORT", "Trecho curto demais (mínimo 1 s)", null)
+          var name = "corte_${System.currentTimeMillis()}.wav"
+          while (original(name).exists()) name = "corte_${System.currentTimeMillis() + 1}.wav"
+          val dst = original(name)
+          val tmp = File(dst.parentFile, "$name.part")
+          val writer = Wav16Writer(tmp, PlayerEngine.RATE, 2)
+          wr = writer
+          val ch = w.channels
+          val ramp = PlayerEngine.RATE / 100
+          val total = to - from
+          val block = 8192
+          val buf = FloatArray(block * 2)
+          var done = 0L
+          while (done < total) {
+            val n = minOf(block.toLong(), total - done).toInt()
+            for (i in 0 until n) {
+              val f = from + done + i
+              val base = (f * ch).toInt()
+              val l = w.samples.get(base) / 32768f
+              val r = if (ch > 1) w.samples.get(base + 1) / 32768f else l
+              val pos = done + i
+              var g = 1f
+              if (from > 0 && pos < ramp) g = pos.toFloat() / ramp
+              if (to < w.frames && total - pos <= ramp) g = minOf(g, (total - pos - 1).toFloat() / ramp)
+              buf[2 * i] = l * g
+              buf[2 * i + 1] = r * g
+            }
+            writer.write(buf, n)
+            done += n
+          }
+          writer.close()
+          wr = null
+          if (!tmp.renameTo(dst)) throw CodedException("IO", "Não consegui salvar o corte", null)
+          dst.copyTo(cacheFor(name), overwrite = true)
+          promise.resolve(mapOf("file" to name, "bytes" to dst.length().toDouble(), "durationMs" to total * 1000.0 / PlayerEngine.RATE))
+        } catch (e: Throwable) {
+          wr?.abort()
+          Log.e(TAG, "trimSong", e)
+          promise.reject(e as? CodedException ?: CodedException("TRIM_FAILED", "Não consegui cortar: ${e.message}", e))
+        }
+      }
+    }
+
     AsyncFunction("deleteSong") { file: String ->
       original(file).delete()
       cacheFor(file).delete()

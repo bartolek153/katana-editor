@@ -6,7 +6,7 @@
  * ainda não tem BPM, analisa o andamento (Tempo.kt) e guarda BPM + batida na música.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { KatanaPlayer, PLAYER_RATE } from '../../modules/katana-player';
 import { dumpName } from '../amp/patch';
 import { MusicStore } from '../player/musicStore';
@@ -85,7 +85,26 @@ export function useStudy(p: Player, music: MusicStore, amp: AmpAccess, setNote: 
     if (song) music.update(song.id, { timbre: null });
   }, [song, music]);
 
-  return { song, analyzing, detect, saveTimbre, forgetTimbre };
+  /** Corta a música atual no trecho [a, b) e carrega o corte (a original continua na lista). */
+  const [trimming, setTrimming] = useState(false);
+  const trim = useCallback(
+    async (a: number, b: number) => {
+      if (!song) return;
+      setTrimming(true);
+      try {
+        const s = await music.trim(song.id, a, b);
+        await p.load(s);
+        setNote(`Corte criado: "${s.title}". A música inteira continua em Músicas.`);
+      } catch (e) {
+        setNote('Cortar: ' + msg(e));
+      } finally {
+        setTrimming(false);
+      }
+    },
+    [song, music, p, setNote],
+  );
+
+  return { song, analyzing, detect, saveTimbre, forgetTimbre, trim, trimming };
 }
 
 export type Study = ReturnType<typeof useStudy>;
@@ -149,6 +168,7 @@ export function StudyPanel({ p, study, trainer, canTimbre }: { p: Player; study:
   const hasLoop = !!loop && loop.b - loop.a >= PLAYER_RATE / 2;
   const c = trainer.cfg;
   const setC = (k: keyof TrainerCfg, d: number) => trainer.setCfg({ ...c, [k]: c[k] + d });
+  const dur = p.state?.durationFrames ?? 0;
   const range = s?.tempoRange && s.tempoRange.max / s.tempoRange.min > 1.03 ? s.tempoRange : null;
   if (!s) return <Text style={styles.hint}>Escolha uma música em Músicas.</Text>;
   return (
@@ -198,6 +218,23 @@ export function StudyPanel({ p, study, trainer, canTimbre }: { p: Player; study:
         )}
       </Section>
 
+      <Section title="Cortar a música">
+        <Text style={styles.hint}>
+          Marque A e B na faixa da música (toque na forma de onda para ir ao ponto, depois A ou B). O corte vira uma música
+          nova; a inteira continua na lista (as tomadas antigas dependem dela).
+        </Text>
+        {hasLoop && loop ? (
+          <View style={[styles.row, { flexWrap: 'wrap' }]}>
+            <Btn label={`Só A–B (${clock(loop.a)}–${clock(loop.b)})`} onPress={() => confirmTrim(study, loop.a, loop.b)} disabled={study.trimming} />
+            <Btn label={`Tirar o começo (de ${clock(loop.a)})`} onPress={() => confirmTrim(study, loop.a, dur)} disabled={study.trimming || loop.a < PLAYER_RATE / 2} />
+            <Btn label={`Tirar o fim (até ${clock(loop.b)})`} onPress={() => confirmTrim(study, 0, loop.b)} disabled={study.trimming || dur - loop.b < PLAYER_RATE / 2} />
+            {study.trimming && <Text style={styles.hint}>Cortando…</Text>}
+          </View>
+        ) : (
+          <Text style={styles.text}>Nenhum trecho A–B marcado ainda.</Text>
+        )}
+      </Section>
+
       <Section title="Timbre da música">
         <Text style={styles.text}>
           {s.timbre ? `“${s.timbre.name}” — vai para o amp ao carregar esta música.` : 'Nenhum. Guarde o som atual do amp para ele voltar sempre com esta música.'}
@@ -210,6 +247,18 @@ export function StudyPanel({ p, study, trainer, canTimbre }: { p: Player; study:
       </Section>
     </View>
   );
+}
+
+const clock = (f: number) => {
+  const s = Math.round(f / PLAYER_RATE);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+function confirmTrim(study: Study, a: number, b: number) {
+  Alert.alert('Cortar a música?', `Cria uma música nova só com ${clock(a)}–${clock(b)} e carrega ela. A original não muda.`, [
+    { text: 'Cancelar', style: 'cancel' },
+    { text: 'Cortar', onPress: () => study.trim(a, b) },
+  ]);
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {

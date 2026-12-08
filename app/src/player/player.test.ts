@@ -159,3 +159,21 @@ test('relógio: instantes dos cliques para a calibração', () => {
   assert.deepEqual(t.map((x) => Math.round(x / 1e6)), [1000, 2000, 3000, 4000]);
   assert.equal(msToFrames(1000), 48000);
 });
+
+test('corte: música nova com batida deslocada e loop só se couber', async () => {
+  const { trimmedSong } = await import('./library');
+  const R = 48000;
+  const src = {
+    id: 's1', file: 'a.mp3', title: 'Blues', artist: 'X', album: null, durationMs: 200000, sourceName: 'blues.mp3',
+    bytes: 10, mime: 'audio/mpeg', added: 1, bpm: 120, beatFrame: 0.25 * R, loop: { a: 40 * R, b: 50 * R },
+  };
+  const s = trimmedSong(src, { file: 'corte_1.wav', bytes: 99, durationMs: 60000 }, 30 * R, 90 * R, 5, 'novo');
+  assert.equal(s.title, 'Blues (0:30–1:30)');
+  assert.equal(s.file, 'corte_1.wav');
+  assert.equal(s.sourceName, 'blues.mp3 [0:30–1:30]');
+  assert.equal(s.beatFrame, 0.25 * R); // período 0,5 s: 30 s é múltiplo, a batida fica no mesmo lugar
+  assert.deepEqual(s.loop, { a: 10 * R, b: 20 * R });
+  const s2 = trimmedSong(src, { file: 'c.wav', bytes: 1, durationMs: 1000 }, 45 * R + 0.1 * R, 80 * R, 5, 'n2');
+  assert.equal(s2.loop, null); // loop começava antes do corte
+  assert.equal(s2.beatFrame, Math.round(0.15 * R));
+});

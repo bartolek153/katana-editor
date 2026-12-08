@@ -131,6 +131,47 @@ export function songFromImport(info: ImportInfo, now = Date.now(), id = newSongI
   };
 }
 
+/**
+ * Música nova feita de um trecho [a, b) (quadros a 48 kHz) de `src`: herda artista, BPM (batida deslocada para o
+ * novo início), timbre e faixa de andamento; o loop só fica se estiver dentro do trecho.
+ */
+export function trimmedSong(
+  src: Song,
+  info: { file: string; bytes: number; durationMs: number },
+  a: number,
+  b: number,
+  now = Date.now(),
+  id = newSongId(now),
+): Song {
+  const t = (f: number) => {
+    const s = Math.round(f / 48000);
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+  let beatFrame: number | null = null;
+  if (src.bpm && src.beatFrame != null) {
+    const period = (60 / src.bpm) * 48000;
+    beatFrame = Math.round((((src.beatFrame - a) % period) + period) % period);
+  }
+  const loop = src.loop && src.loop.a >= a && src.loop.b <= b ? { a: src.loop.a - a, b: src.loop.b - a } : null;
+  return {
+    id,
+    file: info.file,
+    title: `${src.title} (${t(a)}–${t(b)})`,
+    artist: src.artist,
+    album: src.album,
+    durationMs: Math.round(info.durationMs),
+    sourceName: `${src.sourceName} [${t(a)}–${t(b)}]`,
+    bytes: info.bytes,
+    mime: 'audio/wav',
+    added: now,
+    bpm: src.bpm,
+    beatFrame,
+    loop,
+    ...(src.tempoRange ? { tempoRange: src.tempoRange } : {}),
+    ...(src.timbre ? { timbre: src.timbre } : {}),
+  };
+}
+
 /** Mesma música já importada (mesmo nome de origem e tamanho)? */
 export function findDuplicate(lib: MusicLibrary, info: { sourceName: string; bytes: number }): Song | null {
   return lib.songs.find((s) => s.sourceName === info.sourceName && s.bytes === info.bytes && info.bytes > 0) ?? null;

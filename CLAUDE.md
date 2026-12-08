@@ -375,6 +375,10 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   390 ms). Música sem BPM é analisada sozinha ao carregar; "Detectar BPM" e "Batida 1 aqui" no Estudo.
 - **Treino de velocidade** (`player/trainer.ts` testado + `useSpeedTrainer`): loop A–B começa em X %, sobe Y % a cada N
   voltas até a meta (volta detectada pela posição voltando ao começo do loop).
+- **Cortar a música** (Estudo → "Cortar a música"; `KatanaPlayer.trimSong` + `trimmedSong` em `library.ts`, testado):
+  usa o trecho A–B da faixa (ou só tirar começo/fim) e grava uma música nova `music/corte_<ms>.wav` (WAV 16 bits do
+  cache decodificado, rampa de 10 ms nas pontas cortadas, cache já pronto); herda BPM (batida deslocada), timbre e loop
+  (se couber). A original fica (as tomadas antigas usam ela no mix). Não testado no celular.
 - **Timbre da música** (`Song.timbre`, patch inteiro): "Guardar o som atual"; ao carregar a música vai para o amp
   (`loadDump`, sem gravar em canal), uma vez por música (`appliedTimbreFor`).
 

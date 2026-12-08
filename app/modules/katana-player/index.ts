@@ -185,6 +185,8 @@ declare class KatanaPlayerModule extends NativeModule<Events> {
    * `outPath` (WAV 16 bits estéreo). `map` = [quadroTomada, quadroMúsica, …] de `takeSync.ts` (quadro da
    * música < 0 = parada). Só para velocidade 100 % e tom 0. `songFile` vazio = só a tomada (map [0, -1]).
    */
+  /** Corta a música decodificada em [a, b) quadros e guarda como música nova (WAV). A original não muda. */
+  trimSong(file: string, a: number, b: number): Promise<{ file: string; bytes: number; durationMs: number }>;
   /** BPM e batida (quadro) da música decodificada; null se não decodificada ou sem pulso claro. */
   analyzeTempo(file: string): Promise<TempoInfo | null>;
   /** Pasta dos arquivos exportados (cache do app). */

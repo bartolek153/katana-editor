@@ -12,7 +12,7 @@ import { AppState } from 'react-native';
 import { KatanaPlayer } from '../../modules/katana-player';
 import {
   EMPTY_LIBRARY, MusicLibrary, PICKER_TYPES, Song, addSong, findDuplicate, parseMusicLibrary, removeSong,
-  songFromImport, updateSong,
+  songFromImport, trimmedSong, updateSong,
 } from './library';
 
 const FILE = 'musicas.json';
@@ -127,6 +127,20 @@ export function useMusicLibrary() {
     [commit],
   );
 
+  /** Corta a música (já decodificada) no trecho [a, b) e adiciona o corte como música nova. */
+  const trim = useCallback(
+    async (id: string, a: number, b: number): Promise<Song> => {
+      const s = libRef.current.songs.find((x) => x.id === id);
+      if (!s) throw new Error('música não encontrada');
+      if (!KatanaPlayer) throw new Error('módulo do player indisponível');
+      const info = await KatanaPlayer.trimSong(s.file, a, b);
+      const song = trimmedSong(s, info, a, b);
+      commit(addSong(libRef.current, song));
+      return song;
+    },
+    [commit],
+  );
+
   const update = useCallback(
     (id: string, patch: Parameters<typeof updateSong>[2]) => commit(updateSong(libRef.current, id, patch)),
     [commit],
@@ -135,7 +149,7 @@ export function useMusicLibrary() {
   const clearErrors = useCallback(() => setErrors([]), []);
   const clearShared = useCallback(() => setShared([]), []);
 
-  return { lib, importing, errors, clearErrors, shared, clearShared, pick, importItems, remove, update };
+  return { lib, importing, errors, clearErrors, shared, clearShared, pick, importItems, remove, update, trim };
 }
 
 export type MusicStore = ReturnType<typeof useMusicLibrary>;
