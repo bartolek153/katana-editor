@@ -9,14 +9,17 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Rect, Text as SvgText } from 'react-native-svg';
 import {
-  BLOCKS, CAGED, Caged, CYCLE, DAYS, DayId, Item, NOTE_NAMES, PROGRESSION_TIPS, WeekPlan, cagedRegion, drawFingerings,
-  harmonicField, keyName, localDate, nextDay, scale, sessionsThisWeek, streak, triadVoicings, STRINGS,
+  BLOCKS, CAGED, Caged, DAYS, DayId, Item, MODES, ModeId, NOTE_NAMES, PROGRESSION_TIPS, SCALES, ScaleId, WeekPlan, cagedRegion,
+  cycleOf, drawFingerings, harmonicField, isMinorScale, keyName, localDate, nextDay, parentMajor, scale, sessionsThisWeek,
+  streak, triadVoicings, STRINGS,
 } from '../routine/model';
 import { metronomeSet, metronomeStart, metronomeStop } from '../routine/metronome';
 import { setRoutine, useRoutine } from '../routine/store';
 import { C } from '../ui/theme';
 
-const DAY_LABEL: Record<DayId, string> = { A: 'A', B: 'B', C: 'C', L: 'Livre' };
+const DAY_LABEL: Record<DayId, string> = { A: 'A', B: 'B', C: 'C', D: 'D', L: 'Livre' };
+const SCALE_ORDER: ScaleId[] = ['maior', 'menor', 'penta-maior', 'penta-menor', 'blues', 'jonio', 'dorico', 'frigio', 'lidio', 'mixolidio', 'eolio', 'locrio'];
+const CHAR_COLOR = '#F0883E';
 const BLOCK_COLOR = { 1: '#E8B500', 2: '#58A6FF', 3: '#3FB950' } as const;
 const STRING_GROUPS = ['1-2-3', '2-3-4', '3-4-5', '4-5-6'];
 const TWO_STRINGS = ['1-2', '2-3', '3-4', '4-5', '5-6'];
@@ -96,13 +99,13 @@ export function RoutineScreen({ insetLeft, insetRight }: { insetLeft: number; in
     const minutes = Math.round(((sess.paused ?? Date.now()) - sess.start) / 60000);
     setRoutine((s) => ({
       ...s,
-      today: nextDay(sess.day),
+      today: nextDay(sess.day, s.plan),
       log: [...s.log, { date: localDate(Date.now()), day: sess.day, minutes, done }].slice(-400),
     }));
     setSess(null);
     metronomeStop();
     setMetroFor(null);
-    Alert.alert('Sessão concluída', `${minutes} min, ${done.length} de ${DAYS[sess.day].items.length} exercícios. Próximo: dia ${DAY_LABEL[nextDay(sess.day)]}.`);
+    Alert.alert('Sessão concluída', `${minutes} min, ${done.length} de ${DAYS[sess.day].items.length} exercícios. Próximo: dia ${DAY_LABEL[nextDay(sess.day, r.plan)]}.`);
   };
   const stopEarly = () =>
     Alert.alert('Terminar a sessão?', 'Fica registrada com o que foi feito até agora.', [
@@ -125,7 +128,7 @@ export function RoutineScreen({ insetLeft, insetRight }: { insetLeft: number; in
           <Text style={styles.hint}>30 min · 3 blocos · experimental</Text>
         </View>
         <View style={styles.cycle}>
-          {CYCLE.map((d) => (
+          {cycleOf(r.plan).map((d) => (
             <Pressable key={d} onPress={() => !sess && setViewDay(d)} style={[styles.dayChip, viewDay === d && styles.dayChipOn]}>
               <Text style={[styles.dayText, viewDay === d && { color: '#fff' }]}>{DAY_LABEL[d]}</Text>
               {r.today === d && <View style={styles.todayDot} />}
@@ -170,7 +173,9 @@ export function RoutineScreen({ insetLeft, insetRight }: { insetLeft: number; in
               <View style={{ flex: 1 }}>
                 <Text style={styles.h2}>Dia {viewDay} · {day.title}</Text>
                 <Text style={styles.hint}>
-                  {keyName(r.plan.key, r.plan.minor)} · posições {r.plan.scaleShapes.join(' e ')}
+                  {viewDay === 'D'
+                    ? `${NOTE_NAMES[r.plan.key]} pentatônica · modo ${SCALES[r.plan.mode].name}`
+                    : `${keyName(r.plan.key, r.plan.scale)} · posições ${r.plan.scaleShapes.join(' e ')}`}
                   {viewDay !== r.today ? ` · hoje seria o dia ${DAY_LABEL[r.today]}` : ''}
                 </Text>
               </View>
@@ -247,11 +252,10 @@ function PlanEditor({ plan, disabled }: { plan: WeekPlan; disabled: boolean }) {
         <Text style={[styles.text, { minWidth: 34, textAlign: 'center', fontWeight: '700' }]}>{NOTE_NAMES[plan.key]}</Text>
         <Mini label="▸" onPress={() => set({ key: (plan.key + 1) % 12 })} disabled={disabled} />
       </Row>
-      <Row label="Modo">
-        <Mini label="maior" wide on={!plan.minor} onPress={() => set({ minor: false })} disabled={disabled} />
-        <Mini label="menor" wide on={plan.minor} onPress={() => set({ minor: true })} disabled={disabled} />
-      </Row>
       <Row label="Escala">
+        <Cycler value={SCALES[plan.scale].name} onStep={(d) => set({ scale: step(SCALE_ORDER, plan.scale, d) })} disabled={disabled} />
+      </Row>
+      <Row label="Formas">
         {[0, 1].map((i) => (
           <Mini key={i} label={plan.scaleShapes[i]} wide onPress={() => {
             const sh = [...plan.scaleShapes] as [Caged, Caged];
@@ -275,7 +279,27 @@ function PlanEditor({ plan, disabled }: { plan: WeekPlan; disabled: boolean }) {
       <Row label="2 cordas">
         <Mini label={`cordas ${TWO_STRINGS[plan.twoStrings]}`} wide onPress={() => set({ twoStrings: (plan.twoStrings + 1) % 5 })} />
       </Row>
+      <Row label="Dia D">
+        <Mini label={plan.dayD ? 'no ciclo' : 'fora'} wide on={plan.dayD} onPress={() => set({ dayD: !plan.dayD })} />
+      </Row>
+      {plan.dayD && (
+        <Row label="Modo">
+          <Cycler value={SCALES[plan.mode].name} onStep={(d) => set({ mode: step(MODES, plan.mode, d) })} disabled={disabled} />
+        </Row>
+      )}
     </View>
+  );
+}
+
+const step = <T,>(list: T[], v: T, d: number): T => list[(list.indexOf(v) + d + list.length) % list.length];
+
+function Cycler({ value, onStep, disabled }: { value: string; onStep: (d: number) => void; disabled?: boolean }) {
+  return (
+    <>
+      <Mini label="◂" onPress={() => onStep(-1)} disabled={disabled} />
+      <Text style={[styles.text, { width: 94, textAlign: 'center', fontWeight: '700' }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+      <Mini label="▸" onPress={() => onStep(1)} disabled={disabled} />
+    </>
   );
 }
 
@@ -302,6 +326,10 @@ function ToolView({ item, plan }: { item: Item; plan: WeekPlan }) {
       return <FieldTool plan={plan} />;
     case 'rhythm':
       return <RhythmTool />;
+    case 'penta':
+      return <PentaTool plan={plan} />;
+    case 'modes':
+      return <ModeTool plan={plan} showVamp={item.id === 'D5'} />;
     default:
       return null;
   }
@@ -322,25 +350,112 @@ function FingeringTool() {
   );
 }
 
-function ScaleTool({ plan, twoStrings }: { plan: WeekPlan; twoStrings?: boolean }) {
-  const pcs = scale(plan.key, plan.minor);
-  const regions = plan.scaleShapes.map((s) => ({ shape: s, r: cagedRegion(plan.key, plan.minor, s) }));
-  const only = twoStrings ? [plan.twoStrings, plan.twoStrings + 1] : null;
+function scaleDots(key: number, sc: ScaleId, only: number[] | null): Dot[] {
+  const pcs = scale(key, sc);
+  const ch = SCALES[sc].char;
+  const charPc = ch ? (key + ch[0]) % 12 : -1;
   const dots: Dot[] = [];
   for (let s = 0; s < 6; s++) {
     if (only && !only.includes(s)) continue;
     for (let f = 0; f <= 15; f++) {
       const pc = (STRINGS[s] + f) % 12;
-      if (pcs.includes(pc)) dots.push({ s, f, root: pc === plan.key, label: pc === plan.key ? NOTE_NAMES[pc] : undefined });
+      if (!pcs.includes(pc)) continue;
+      const root = pc === key;
+      dots.push({ s, f, root, color: pc === charPc ? CHAR_COLOR : undefined, label: root ? NOTE_NAMES[pc] : undefined });
     }
   }
+  return dots;
+}
+
+function ScaleLegend({ keyPc, sc, extra }: { keyPc: number; sc: ScaleId; extra?: string }) {
+  const ch = SCALES[sc].char;
+  return (
+    <View style={[styles.row, { flexWrap: 'wrap' }]}>
+      <Text style={styles.hint}>
+        {keyName(keyPc, sc)}: {scale(keyPc, sc).map((p) => NOTE_NAMES[p]).join(' ')}
+        {extra ? ` · ${extra}` : ''}
+      </Text>
+      {ch && (
+        <View style={styles.row}>
+          <View style={[styles.legend, { backgroundColor: CHAR_COLOR }]} />
+          <Text style={styles.hint}>{ch[1]} ({NOTE_NAMES[(keyPc + ch[0]) % 12]})</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+function ScaleTool({ plan, twoStrings }: { plan: WeekPlan; twoStrings?: boolean }) {
+  const sc = plan.scale;
+  const regions = plan.scaleShapes.map((s) => ({ shape: s, r: cagedRegion(plan.key, sc, s) }));
+  const only = twoStrings ? [plan.twoStrings, plan.twoStrings + 1] : null;
+  const isMode = MODES.includes(sc as ModeId) && sc !== 'jonio' && sc !== 'eolio';
+  const extra = twoStrings
+    ? `só nas cordas ${TWO_STRINGS[plan.twoStrings]}`
+    : `regiões aproximadas das formas ${plan.scaleShapes.join(' e ')}` +
+      (isMode ? ` de ${NOTE_NAMES[parentMajor(plan.key, sc)]} maior (escala-mãe)` : isMinorScale(sc) ? ' (menor)' : '');
   return (
     <View style={{ gap: 4 }}>
-      <Fretboard dots={dots} regions={twoStrings ? [] : regions.map((x) => ({ from: x.r[0], to: x.r[1], label: x.shape }))} />
-      <Text style={styles.hint}>
-        {keyName(plan.key, plan.minor)}: {pcs.map((p) => NOTE_NAMES[p]).join(' ')}
-        {twoStrings ? ` · só nas cordas ${TWO_STRINGS[plan.twoStrings]}` : ` · regiões aproximadas das formas ${plan.scaleShapes.join(' e ')}${plan.minor ? ' (menor)' : ''}`}
-      </Text>
+      <Fretboard dots={scaleDots(plan.key, sc, only)} regions={twoStrings ? [] : regions.map((x) => ({ from: x.r[0], to: x.r[1], label: x.shape }))} />
+      <ScaleLegend keyPc={plan.key} sc={sc} extra={extra} />
+    </View>
+  );
+}
+
+/** Pentatônica nos 5 desenhos (as 5 regiões CAGED), com a blues opcional. */
+function PentaTool({ plan }: { plan: WeekPlan }) {
+  const [sc, setSc] = useState<ScaleId>(isMinorScale(plan.scale) ? 'penta-menor' : 'penta-maior');
+  const [box, setBox] = useState<number | null>(null);
+  // ordem dos desenhos subindo o braço a partir da região mais grave
+  const order = CAGED.map((c) => ({ c, r: cagedRegion(plan.key, sc, c) })).sort((a, b) => a.r[0] - b.r[0]);
+  const shown = box == null ? [] : [{ from: order[box].r[0], to: order[box].r[1], label: `desenho ${box + 1}` }];
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={[styles.row, { flexWrap: 'wrap' }]}>
+        {(['penta-menor', 'penta-maior', 'blues'] as ScaleId[]).map((x) => (
+          <Mini key={x} label={SCALES[x].name} wide on={sc === x} onPress={() => setSc(x)} />
+        ))}
+        <Text style={styles.hint}> desenho:</Text>
+        <Mini label="todos" wide on={box == null} onPress={() => setBox(null)} />
+        {order.map((_, i) => (
+          <Mini key={i} label={String(i + 1)} on={box === i} onPress={() => setBox(i)} />
+        ))}
+      </View>
+      <Fretboard dots={scaleDots(plan.key, sc, null)} regions={shown} />
+      <ScaleLegend keyPc={plan.key} sc={sc} extra={sc === 'penta-maior' ? `mesmos desenhos de ${NOTE_NAMES[(plan.key + 9) % 12]} pentatônica menor` : `mesmos desenhos de ${NOTE_NAMES[(plan.key + 3) % 12]} pentatônica maior`} />
+    </View>
+  );
+}
+
+/** Modo da semana (tônica = tom do plano): braço com a nota característica, descrição e vamp. */
+function ModeTool({ plan, showVamp }: { plan: WeekPlan; showVamp: boolean }) {
+  const mode = plan.mode;
+  const def = SCALES[mode];
+  const field = harmonicField(plan.key, mode);
+  const vamp = (def.vamp ?? [0]).map((i) => field[i]);
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={[styles.row, { flexWrap: 'wrap' }]}>
+        {MODES.map((m) => (
+          <Mini key={m} label={SCALES[m].name} wide on={m === mode}
+            onPress={() => setRoutine((s) => ({ ...s, plan: { ...s.plan, mode: m as ModeId } }))} />
+        ))}
+      </View>
+      <Fretboard dots={scaleDots(plan.key, mode, null)} />
+      <ScaleLegend keyPc={plan.key} sc={mode} extra={`notas de ${NOTE_NAMES[parentMajor(plan.key, mode)]} maior`} />
+      {!!def.desc && <Text style={styles.body}>{def.desc}</Text>}
+      {showVamp && (
+        <View style={styles.row}>
+          <Text style={styles.hint}>Vamp:</Text>
+          {vamp.map((c, i) => (
+            <View key={i} style={styles.chord}>
+              <Text style={styles.hint}>{c.degree}</Text>
+              <Text style={[styles.text, { fontWeight: '700' }]}>{c.name}</Text>
+            </View>
+          ))}
+          <Text style={styles.hint}>(2 compassos cada, em loop)</Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -349,7 +464,7 @@ const INV_COLOR = ['#58A6FF', '#E8B500', '#3FB950'];
 const INV_NAME = ['fundamental', '1ª inversão', '2ª inversão'];
 
 function TriadTool({ plan }: { plan: WeekPlan }) {
-  const field = harmonicField(plan.key, plan.minor);
+  const field = harmonicField(plan.key, plan.scale);
   const [ci, setCi] = useState(0);
   const chord = field[Math.min(ci, 6)];
   const voicings = triadVoicings(chord, plan.stringGroup);
@@ -377,12 +492,12 @@ function TriadTool({ plan }: { plan: WeekPlan }) {
 }
 
 function FieldTool({ plan }: { plan: WeekPlan }) {
-  const field = harmonicField(plan.key, plan.minor);
+  const field = harmonicField(plan.key, plan.scale);
   const draw = () => {
     const rest = [1, 2, 3, 4, 5].sort(() => Math.random() - 0.5).slice(0, 3);
     return [0, ...rest];
   };
-  const [prog, setProg] = useState<number[]>(() => (plan.minor ? [0, 5, 2, 6] : [0, 5, 3, 4]));
+  const [prog, setProg] = useState<number[]>(() => (isMinorScale(plan.scale) ? [0, 5, 2, 6] : [0, 5, 3, 4]));
   return (
     <View style={{ gap: 6 }}>
       <View style={[styles.row, { flexWrap: 'wrap' }]}>
@@ -524,7 +639,7 @@ function Btn({ label, onPress, primary }: { label: string; onPress: () => void; 
 
 const styles = StyleSheet.create({
   root: { flex: 1, flexDirection: 'row', gap: 14, paddingTop: 8 },
-  left: { width: 230, flexGrow: 0 },
+  left: { width: 250, flexGrow: 0 },
   right: { flex: 1, gap: 8 },
   h1: { color: C.text, fontSize: 17, fontWeight: '700' },
   h2: { color: C.text, fontSize: 15, fontWeight: '700' },
@@ -534,7 +649,7 @@ const styles = StyleSheet.create({
   body: { color: C.text, fontSize: 13, lineHeight: 19 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   cycle: { flexDirection: 'row', gap: 6 },
-  dayChip: { height: 34, minWidth: 40, paddingHorizontal: 10, borderRadius: 8, backgroundColor: C.control, alignItems: 'center', justifyContent: 'center' },
+  dayChip: { height: 34, minWidth: 36, paddingHorizontal: 8, borderRadius: 8, backgroundColor: C.control, alignItems: 'center', justifyContent: 'center' },
   dayChipOn: { backgroundColor: C.accentFill },
   dayText: { color: C.text, fontSize: 14, fontWeight: '700' },
   todayDot: { position: 'absolute', top: 3, right: 3, width: 6, height: 6, borderRadius: 3, backgroundColor: C.ok },

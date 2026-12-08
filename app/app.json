@@ -33,7 +33,8 @@
           "microphonePermission": "O microfone só serve para alinhar o vídeo com o som da tomada (não entra no vídeo final).",
           "recordAudioAndroid": true
         }
-      ]
+      ],
+      "./plugins/withSensorLandscape"
     ]
   }
 }

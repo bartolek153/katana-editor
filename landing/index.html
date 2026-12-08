@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Katana Editor</title>
-<meta name="claude:search" content="Página de apresentação de portfólio de um app Android que edita os timbres de um amplificador de guitarra pelo USB, com gravação, afinador e player de backing track. Estilo japonês em preto e branco, como um livro impresso com tinta sumi: um ensō de pincel em volta da foto do amp, um cabo USB animado até o celular, uma corda de guitarra que vibra e toca ao clicar, faixa de kanji correndo e capturas de tela do app. Landing page, vitrine de projeto pessoal.">
+<meta name="claude:search" content="Página de apresentação de portfólio de um app Android que edita os timbres de um amplificador de guitarra pelo USB, com gravação, looper, afinador, player de backing track e rotina de estudo. Estilo japonês em preto e branco, como um livro impresso com tinta sumi: um ensō de pincel em volta da foto do amp, um cabo USB animado até o celular, uma corda de guitarra que vibra e toca ao clicar e capturas de tela do app. Landing page, vitrine de projeto pessoal.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
@@ -95,12 +95,6 @@ nav .links a:hover,nav .links a:focus-visible{color:var(--ink)}
 .plate figcaption{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:14px;color:var(--soft)}
 .plate button{font:inherit;font-size:14px;color:var(--ink);background:none;border:1px solid var(--hair);border-radius:999px;padding:8px 16px;min-height:44px;cursor:pointer}
 .plate button:focus-visible,nav a:focus-visible,.cta a:focus-visible,.str:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
-.marq{overflow:hidden;background:var(--ink);color:var(--bg);padding-block:18px;border-block:1px solid var(--ink)}
-.track{display:flex;width:max-content;animation:slide 48s linear infinite}
-.marq:hover .track{animation-play-state:paused}
-.track span{font-family:"Shippori Mincho",serif;font-size:clamp(30px,4.6vw,60px);font-weight:800;line-height:1.1;padding-right:.9em;white-space:nowrap}
-.track span:nth-child(even){color:transparent;-webkit-text-stroke:1.2px var(--bg)}
-@keyframes slide{to{transform:translateX(-50%)}}
 .rule{border:0;border-top:1px solid var(--line);margin:0}
 .sec{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(18px,3vw,48px);align-items:start}
 .side{position:sticky;top:90px;display:flex;gap:14px;align-items:flex-start}
@@ -157,7 +151,7 @@ footer p{margin:0 0 6px}
 footer .cta{margin-top:10px}
 @media(max-width:900px){.split,.split.even{grid-template-columns:minmax(0,1fr)}.trio{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.flow div:nth-child(2){border-right:0}.flow div:nth-child(-n+2){border-bottom:1px solid var(--bg)}.hero{grid-template-columns:minmax(0,1fr)}.stage{max-width:640px;margin:0 auto}}
 @media(max-width:600px){.sec{grid-template-columns:minmax(0,1fr)}.side{position:static}.vline{display:none}.kan{writing-mode:horizontal-tb;font-size:64px}.kan small{display:inline;margin:0 0 0 12px;letter-spacing:.2em}nav .links{gap:14px}.frame{border-radius:18px}.frame img{border-radius:10px}.hanko{width:46px;height:46px}.hanko .kanji{width:32px}.str{height:120px}footer .wrap{grid-template-columns:minmax(0,1fr)}}
-@media(prefers-reduced-motion:reduce){.pin::after{animation:none}.reveal,.amp img,.shadow,.phone .dev,.cable .p,.track,.flow div::before,.flow .tok{animation:none}.reveal{stroke-dashoffset:0}.lay,.frame,.frame img,.cta a,.brush path{transition:none}.brush path{stroke-dashoffset:0}.flow .tok{display:none}}
+@media(prefers-reduced-motion:reduce){.pin::after{animation:none}.reveal,.amp img,.shadow,.phone .dev,.cable .p,.flow div::before,.flow .tok{animation:none}.reveal{stroke-dashoffset:0}.lay,.frame,.frame img,.cta a,.brush path{transition:none}.brush path{stroke-dashoffset:0}.flow .tok{display:none}}
 </style>
 </head>
 <body>
@@ -168,6 +162,7 @@ footer .cta{margin-top:10px}
       <a href="#pedais">Pedais</a>
       <a href="#ajustes">Ajustes</a>
       <a href="#studio">Studio</a>
+      <a href="#rotina">Rotina</a>
       <a href="#bastidores">Bastidores</a>
     </div>
   </div>
@@ -182,7 +177,7 @@ footer .cta{margin-top:10px}
         <p class="vert min" lang="ja">カタナ・エディター</p>
       </div>
       <h1 class="min">Katana Editor</h1>
-      <p><strong>Um editor de timbres para o amplificador BOSS Katana Gen 3, no celular.</strong> Liga no amp por um cabo USB e mexe em tudo o que o painel esconde: pedais, EQ, presets, gravação e afinador.</p>
+      <p><strong>Um editor de timbres para o amplificador BOSS Katana Gen 3, no celular.</strong> Liga no amp por um cabo USB e mexe em tudo o que o painel esconde: pedais, EQ, presets e configurações globais. E ainda grava, faz loops, afina e acompanha o estudo.</p>
       <p>Feito do zero, a partir da engenharia reversa do protocolo USB do amp, porque o editor oficial só existe para computador.</p>
       <div class="meta"><span>Android · paisagem</span><span>React Native + Kotlin + C</span><span>Projeto pessoal, 2026</span></div>
       <div class="cta"><a class="fill" href="#pedais">Ver as telas</a><a href="#bastidores">Como foi feito</a></div>
@@ -217,8 +212,6 @@ footer .cta{margin-top:10px}
   </div>
 </section>
 
-<div class="marq" aria-hidden="true"><div class="track" id="track"><span>盤 Pedais</span><span>調 Ajustes</span><span>録 Studio</span><span>解 Bastidores</span><span>刀 Katana</span><span>弦 Afinador</span></div></div>
-
 <section class="band" id="pedais">
   <div class="wrap sec">
     <div class="side"><p class="kan min" lang="ja">盤<small>pedais</small></p><span class="vline"><i></i></span></div>
@@ -236,6 +229,10 @@ footer .cta{margin-top:10px}
           <li><b>Salvar e reverter</b>Grava o som no canal ou descarta as alterações, como o editor oficial.</li>
         </ul>
       </div>
+      <figure class="plate" style="margin-top:clamp(24px,3vw,40px)">
+        <div class="frame"><img src="seletor.jpg" alt="Seletor de tipo do Booster na cor vermelha: 23 pedais desenhados, com o nome do pedal real de referência, como Ibanez Tube Screamer, ProCo RAT e Klon Centaur" loading="lazy"></div>
+        <figcaption><span>Tocar de novo no pedal abre o seletor de tipo: aqui os 23 boosters, com o nome do pedal real ou o do Katana.</span><button type="button" data-color>Ver em cores</button></figcaption>
+      </figure>
     </div>
   </div>
 </section>
@@ -281,6 +278,18 @@ footer .cta{margin-top:10px}
           <figcaption><span>Biblioteca de sons, com busca e filtros.</span></figcaption>
         </figure>
       </div>
+      <p class="lead" style="margin-top:clamp(28px,4vw,48px)">As configurações globais do amp, que valem para todos os canais, ficam numa tela à parte, com os mesmos nomes do editor oficial.</p>
+      <div class="split">
+        <figure class="plate">
+          <div class="frame"><img src="config.jpg" alt="Configurações, GLOBAL EQ: liga e desliga, memórias verde, vermelha e amarela, posição na cadeia, tipo paramétrico ou GE-10 e os knobs do equalizador" loading="lazy"></div>
+          <figcaption><span>GLOBAL EQ: o equalizador que acerta o amp à sala ou ao fone.</span><button type="button" data-color>Ver em cores</button></figcaption>
+        </figure>
+        <ul class="pts">
+          <li><b>Configurações do amp</b>Line out com microfone virtual, GLOBAL EQ, áudio USB, power amp in e MIDI. Mudam no amp na hora, sem passar pelo Salvar.</li>
+          <li><b>Backup</b>Guarda num arquivo os quatro canais e as configurações globais, para compartilhar ou restaurar depois.</li>
+          <li><b>Preferências</b>Reduzir movimento, nome do pedal real ou do Katana e a resolução do vídeo.</li>
+        </ul>
+      </div>
     </div>
   </div>
 </section>
@@ -295,13 +304,13 @@ footer .cta{margin-top:10px}
       <svg class="brush" viewBox="0 0 340 18" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 11 C 60 6, 140 14, 200 9 S 300 4, 337 11"/></svg>
       <p class="lead">O amp manda o áudio pelo mesmo cabo USB: o som com efeitos e a guitarra limpa, separados. O Studio usa isso para gravar, afinar e tocar junto com uma música, sem placa de som.</p>
       <figure class="plate">
-        <div class="frame"><img src="studio_gravar.jpg" alt="Studio, Gravar: botão de gravar, formatos, medidores dos 4 canais e a lista de gravações alinhadas com a música, com Ouvir mix e Refazer mix" loading="lazy"></div>
-        <figcaption><span>Gravações alinhadas com a música, prontas para ouvir mixadas.</span><button type="button" data-color>Ver em cores</button></figcaption>
+        <div class="frame"><img src="studio_gravar.jpg" alt="Studio, Tomadas: faixa da música com A, B, Loop, velocidade, tom e clique; formas de onda da música e da tomada; ajuste fino do alinhamento e a lista de tomadas" loading="lazy"></div>
+        <figcaption><span>Cada tomada fica alinhada com a música, com o timbre usado guardado junto.</span><button type="button" data-color>Ver em cores</button></figcaption>
       </figure>
       <div class="trio">
         <div>
           <h3 class="min">Gravar</h3>
-          <p>4 canais a 48 kHz em ponto flutuante, direto do USB, sem perder amostra. A tomada sai em estéreo mais um arquivo da guitarra limpa, e cada uma guarda o timbre usado.</p>
+          <p>4 canais a 48 kHz em ponto flutuante, direto do USB, sem perder amostra. A tomada sai em estéreo mais um arquivo da guitarra limpa, e exporta em WAV ou M4A, com ou sem a música.</p>
         </div>
         <div>
           <figure class="plate"><div class="frame"><img src="afinador.jpg" alt="Afinador: nota E2 com −1,4 cents, régua de afinação e as seis cordas da afinação padrão" loading="lazy"></div></figure>
@@ -309,9 +318,59 @@ footer .cta{margin-top:10px}
           <p>Afinador próprio em C, lendo a guitarra limpa. Escolhe a corda sozinho e aceita afinações como Drop D e meio tom abaixo.</p>
         </div>
         <div>
-          <figure class="plate"><div class="frame"><img src="musica.jpg" alt="Música: lista de backing tracks, posição, loop A–B, velocidade, tom, volume e clique" loading="lazy"></div></figure>
+          <figure class="plate"><div class="frame"><img src="musica.jpg" alt="Studio com a lista de músicas: a backing track carregada, com A, B, Loop, velocidade, tom e clique" loading="lazy"></div></figure>
           <h3 class="min">Tocar junto</h3>
           <p>Backing track no fone Bluetooth com loop, velocidade de 50 a 150 % e tom ±6. O atraso do fone é medido e a tomada sai alinhada com a música.</p>
+        </div>
+      </div>
+      <p class="lead" style="margin-top:clamp(36px,5vw,60px)">Duas ferramentas novas, ainda em teste: um looper de camadas e uma folha de estudo para cada música.</p>
+      <div class="split even">
+        <figure class="plate">
+          <div class="frame"><img src="looper.jpg" alt="Looper: modo Compassos ou Livre, BPM, número de compassos, metrônomo, contagem, volume do clique e a lista de camadas" loading="lazy"></div>
+          <figcaption><span>Looper de camadas, como um pedal.</span><button type="button" data-color>Ver em cores</button></figcaption>
+        </figure>
+        <figure class="plate">
+          <div class="frame"><img src="estudo.jpg" alt="Estudo da música: clique com BPM, Detectar BPM e Batida 1 aqui; treino de velocidade que começa em 70 % e sobe 5 % a cada 2 voltas até 100 %; timbre da música" loading="lazy"></div>
+          <figcaption><span>Estudo: BPM, treino de velocidade, timbre.</span><button type="button" data-color>Ver em cores</button></figcaption>
+        </figure>
+      </div>
+      <div class="split even" style="margin-top:8px">
+        <ul class="pts">
+          <li><b>Looper (experimental)</b>A primeira camada define o loop, em compassos com metrônomo e contagem ou livre. Cada camada nova grava na volta seguinte e guarda o timbre do amp; dá para silenciar, desfazer e exportar a mistura.</li>
+        </ul>
+        <ul class="pts">
+          <li><b>Estudo com a música</b>O app tenta achar o BPM da backing track sozinho, toca o trecho A–B em loop subindo a velocidade aos poucos e lembra o timbre de cada música.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="rule">
+
+<section class="band" id="rotina">
+  <div class="wrap sec">
+    <div class="side"><p class="kan min" lang="ja">習<small>rotina</small></p><span class="vline"><i></i></span></div>
+    <div>
+      <h2 class="min">Meia hora de estudo por dia</h2>
+      <svg class="brush" viewBox="0 0 340 18" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 10 C 70 14, 150 5, 230 10 S 310 12, 337 8"/></svg>
+      <p class="lead">Uma aba experimental organiza o treino em 30 minutos e três blocos: técnica, harmonia e vocabulário. Os dias seguem um ciclo (posições, conexão e ritmo, expressão) e cada semana tem um plano próprio.</p>
+      <figure class="plate">
+        <div class="frame"><img src="rotina.jpg" alt="Rotina de estudo, dia A: plano da semana em E maior, e o exercício Escala da semana em 2 posições aberto, com o braço da guitarra mostrando a escala e as regiões das formas E e G, e o metrônomo em 80 BPM" loading="lazy"></div>
+        <figcaption><span>O exercício aberto mostra a escala no braço, com as regiões CAGED da semana.</span><button type="button" data-color>Ver em cores</button></figcaption>
+      </figure>
+      <div class="trio">
+        <div>
+          <h3 class="min">Plano da semana</h3>
+          <p>Tom maior ou menor, duas formas da escala, duas de acordes e um grupo de cordas para as tríades, escolhidos para a semana e ajustáveis.</p>
+        </div>
+        <div>
+          <h3 class="min">No braço</h3>
+          <p>Escala com as regiões CAGED aproximadas, tríades em três inversões, campo harmônico e uma progressão para praticar.</p>
+        </div>
+        <div>
+          <h3 class="min">Metrônomo e registro</h3>
+          <p>Cada exercício tem cronômetro e o seu próprio BPM, que o app lembra de um dia para o outro junto com as sessões feitas.</p>
         </div>
       </div>
     </div>
@@ -417,10 +476,6 @@ footer .cta{margin-top:10px}
       b.textContent = on ? 'Ver em preto e branco' : 'Ver em cores';
     });
   }
-
-  // faixa de kanji: duas cópias para dar a volta sem emenda
-  const track = document.getElementById('track');
-  track.innerHTML += track.innerHTML;
 
   // traço de pincel sob os títulos aparece quando a seção entra na tela
   const secs = [...document.querySelectorAll('.sec')];

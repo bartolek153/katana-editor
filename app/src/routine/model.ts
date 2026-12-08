@@ -4,8 +4,8 @@
  * e-book do usuário (assets/ebook_removed.pdf), instruções resumidas com palavras nossas. Lógica pura, testável.
  */
 
-export type DayId = 'A' | 'B' | 'C' | 'L';
-export type Tool = 'fingering' | 'scale' | 'triads' | 'field' | 'rhythm' | null;
+export type DayId = 'A' | 'B' | 'C' | 'D' | 'L';
+export type Tool = 'fingering' | 'scale' | 'triads' | 'field' | 'rhythm' | 'penta' | 'modes' | null;
 
 export type Item = {
   id: string;
@@ -67,16 +67,44 @@ export const DAYS: Record<DayId, { title: string; items: Item[] }> = {
         text: 'Um riff ou peça curta usando só o que você praticou hoje (bends, escala em duas cordas…). Grave no Studio.' },
     ],
   },
+  // dia extra (não está no e-book): pentatônica e modos gregos; liga/desliga no plano da semana
+  D: {
+    title: 'Pentatônica e modos',
+    items: [
+      { id: 'D1', block: 1, title: 'Os 5 desenhos da pentatônica', minutes: 5, tool: 'penta', metronome: true,
+        text: 'A pentatônica nos 5 desenhos, emendando um no outro subindo o braço (o último dedo de um desenho é o primeiro do próximo). Depois desça. Os desenhos da menor e da maior relativa são os mesmos: só muda a tônica.' },
+      { id: 'D2', block: 1, title: 'Sequências na pentatônica', minutes: 5, tool: 'penta', metronome: true,
+        text: 'Num desenho: grupos de 3 notas (1-2-3, 2-3-4…), depois de 4, subindo e descendo; por fim pulando uma nota. Palhetada alternada e com ligados. Na blues, passe pela blue note sem parar nela.' },
+      { id: 'D3', block: 2, title: 'Modo da semana', minutes: 5, tool: 'modes', metronome: false,
+        text: 'Toque o modo numa região com a tônica soando (corda solta, drone ou o Looper). A nota característica (laranja) é a que dá a cor do modo: pare nela e ouça a tensão.' },
+      { id: 'D4', block: 2, title: 'Modos paralelos', minutes: 5, tool: 'modes', metronome: false,
+        text: 'Mesma tônica, modos diferentes, mudando só as notas que trocam. Do mais claro ao mais escuro: lídio, jônio, mixolídio, dórico, eólio, frígio, lócrio. Cada passo abaixa uma nota.' },
+      { id: 'D5', block: 3, title: 'Improviso modal', minutes: 10, tool: 'modes', metronome: false,
+        text: 'Grave o vamp do modo no Looper do Studio (2 acordes que se repetem) e improvise por cima, mirando a nota característica nos tempos fortes. Termine as frases na tônica.' },
+    ],
+  },
   L: { title: 'Livre', items: [] },
 };
 
+export const ALL_DAYS: DayId[] = ['A', 'B', 'C', 'D', 'L'];
+/** Ciclo do e-book (A → B → C → livre), com o dia D (pentatônica e modos) se ligado no plano. */
+export const cycleOf = (plan: { dayD: boolean }): DayId[] => (plan.dayD ? ['A', 'B', 'C', 'D', 'L'] : ['A', 'B', 'C', 'L']);
 export const CYCLE: DayId[] = ['A', 'B', 'C', 'L'];
-export const nextDay = (d: DayId): DayId => CYCLE[(CYCLE.indexOf(d) + 1) % CYCLE.length];
+export function nextDay(d: DayId, plan: { dayD: boolean } = { dayD: false }): DayId {
+  const c = cycleOf(plan);
+  const i = c.indexOf(d);
+  return i < 0 ? 'A' : c[(i + 1) % c.length];
+}
 
 /** Plano da semana: o que muda de uma semana para outra (aumentar a complexidade aos poucos). */
 export type WeekPlan = {
   key: number; // 0 = C … 11 = B
-  minor: boolean;
+  /** Escala da semana (dias A–C). */
+  scale: ScaleId;
+  /** Modo estudado no dia D. */
+  mode: ModeId;
+  /** Dia D (pentatônica e modos) no ciclo. */
+  dayD: boolean;
   scaleShapes: [Caged, Caged];
   chordShapes: [Caged, Caged];
   stringGroup: number; // 0 = cordas 1-2-3, 1 = 2-3-4, 2 = 3-4-5, 3 = 4-5-6
@@ -85,7 +113,7 @@ export type WeekPlan = {
 export type Caged = 'C' | 'A' | 'G' | 'E' | 'D';
 export const CAGED: Caged[] = ['C', 'A', 'G', 'E', 'D'];
 
-export const DEFAULT_PLAN: WeekPlan = { key: 4, minor: false, scaleShapes: ['E', 'G'], chordShapes: ['C', 'D'], stringGroup: 0, twoStrings: 0 };
+export const DEFAULT_PLAN: WeekPlan = { key: 4, scale: 'maior', mode: 'dorico', dayD: true, scaleShapes: ['E', 'G'], chordShapes: ['C', 'D'], stringGroup: 0, twoStrings: 0 };
 
 /** Ideias de progressão semanal (do e-book, resumidas). */
 export const PROGRESSION_TIPS = [
@@ -98,31 +126,84 @@ export const PROGRESSION_TIPS = [
 
 export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const MAJOR = [0, 2, 4, 5, 7, 9, 11];
-const MINOR = [0, 2, 3, 5, 7, 8, 10];
+
+export type ModeId = 'lidio' | 'jonio' | 'mixolidio' | 'dorico' | 'eolio' | 'frigio' | 'locrio';
+export type ScaleId = 'maior' | 'menor' | 'penta-maior' | 'penta-menor' | 'blues' | ModeId;
+
+type ScaleDef = {
+  name: string;
+  steps: number[];
+  /** Escala de 7 notas de onde vêm os acordes/desenhos (pentatônicas usam a maior/menor). */
+  parent: 'maior' | 'menor' | ModeId;
+  /** Nota característica (intervalo em semitons a partir da tônica) e o nome dela. */
+  char?: [number, string];
+  /** Vamp de 2–3 graus (índices na escala) para improvisar. */
+  vamp?: number[];
+  desc?: string;
+};
+
+export const MODES: ModeId[] = ['lidio', 'jonio', 'mixolidio', 'dorico', 'eolio', 'frigio', 'locrio'];
+
+export const SCALES: Record<ScaleId, ScaleDef> = {
+  maior: { name: 'maior', steps: MAJOR, parent: 'jonio' },
+  menor: { name: 'menor natural', steps: [0, 2, 3, 5, 7, 8, 10], parent: 'eolio' },
+  'penta-maior': { name: 'pentatônica maior', steps: [0, 2, 4, 7, 9], parent: 'maior' },
+  'penta-menor': { name: 'pentatônica menor', steps: [0, 3, 5, 7, 10], parent: 'menor' },
+  blues: { name: 'blues', steps: [0, 3, 5, 6, 7, 10], parent: 'menor', char: [6, 'blue note (♭5)'] },
+  jonio: { name: 'jônio', steps: MAJOR, parent: 'jonio', char: [11, '7ª maior'], vamp: [0, 3],
+    desc: 'É a escala maior. Alegre, resolvido; a 7ª maior puxa para a tônica.' },
+  dorico: { name: 'dórico', steps: [0, 2, 3, 5, 7, 9, 10], parent: 'dorico', char: [9, '6ª maior'], vamp: [0, 3],
+    desc: 'Menor com a 6ª maior: menos triste, "jazzy"/funk. Vamp clássico: i–IV (Am–D).' },
+  frigio: { name: 'frígio', steps: [0, 1, 3, 5, 7, 8, 10], parent: 'frigio', char: [1, '2ª menor'], vamp: [0, 1],
+    desc: 'Menor com a 2ª menor: sombrio, flamenco, metal. Vamp: i–♭II.' },
+  lidio: { name: 'lídio', steps: [0, 2, 4, 6, 7, 9, 11], parent: 'lidio', char: [6, '4ª aumentada'], vamp: [0, 1],
+    desc: 'Maior com a 4ª aumentada: aberto, flutuante, trilha de filme. Vamp: I–II.' },
+  mixolidio: { name: 'mixolídio', steps: [0, 2, 4, 5, 7, 9, 10], parent: 'mixolidio', char: [10, '7ª menor'], vamp: [0, 6],
+    desc: 'Maior com a 7ª menor: rock, blues, dominante. Vamp: I–♭VII.' },
+  eolio: { name: 'eólio', steps: [0, 2, 3, 5, 7, 8, 10], parent: 'eolio', char: [8, '6ª menor'], vamp: [0, 5, 6],
+    desc: 'É a menor natural: melancólico. Vamp: i–♭VI–♭VII.' },
+  locrio: { name: 'lócrio', steps: [0, 1, 3, 5, 6, 8, 10], parent: 'locrio', char: [6, '5ª diminuta'], vamp: [0, 1],
+    desc: 'O mais instável (tônica diminuta). Mais para conhecer do que para usar. Vamp: i°–♭II.' },
+};
+
+/** Semitons da tônica da escala maior de onde o modo sai (dórico de D → C maior: 2). */
+const MODE_OFFSET: Record<ModeId, number> = { jonio: 0, dorico: 2, frigio: 4, lidio: 5, mixolidio: 7, eolio: 9, locrio: 11 };
+const modeOf = (sc: ScaleId): ModeId => {
+  const p = SCALES[sc].parent;
+  return p === 'maior' ? 'jonio' : p === 'menor' ? 'eolio' : p;
+};
+/** Tônica da escala maior "mãe" (as 7 notas e os desenhos vêm dela). */
+export const parentMajor = (key: number, sc: ScaleId) => (key - MODE_OFFSET[modeOf(sc)] + 12) % 12;
+/** A terça da escala é menor? */
+export const isMinorScale = (sc: ScaleId) => SCALES[sc].steps.includes(3) && !SCALES[sc].steps.includes(4);
 
 /** Classes de nota (0–11) da escala. */
-export function scale(key: number, minor: boolean): number[] {
-  return (minor ? MINOR : MAJOR).map((i) => (key + i) % 12);
+export function scale(key: number, sc: ScaleId): number[] {
+  return SCALES[sc].steps.map((i) => (key + i) % 12);
 }
 
 export type Chord = { root: number; quality: 'maj' | 'min' | 'dim'; degree: string; name: string };
 
-/** Campo harmônico (tríades) do tom. */
-export function harmonicField(key: number, minor: boolean): Chord[] {
-  const sc = scale(key, minor);
-  const degreesMaj = ['I', 'ii', 'iii', 'IV', 'V', 'vi', 'vii°'];
-  const degreesMin = ['i', 'ii°', 'III', 'iv', 'v', 'VI', 'VII'];
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+
+/** Campo harmônico (tríades) da escala; pentatônicas/blues usam o da maior/menor. Graus alterados com ♭/♯. */
+export function harmonicField(key: number, s: ScaleId): Chord[] {
+  const steps = SCALES[modeOf(s)].steps;
+  const sc = steps.map((i) => (key + i) % 12);
   return sc.map((root, i) => {
     const third = (sc[(i + 2) % 7] - root + 12) % 12;
     const fifth = (sc[(i + 4) % 7] - root + 12) % 12;
     const quality = third === 4 ? 'maj' : fifth === 6 ? 'dim' : 'min';
     const name = NOTE_NAMES[root] + (quality === 'maj' ? '' : quality === 'min' ? 'm' : '°');
-    return { root, quality, degree: (minor ? degreesMin : degreesMaj)[i], name };
+    const d = steps[i] - MAJOR[i];
+    const acc = d < 0 ? '♭' : d > 0 ? '♯' : '';
+    const num = quality === 'maj' ? ROMAN[i] : ROMAN[i].toLowerCase();
+    return { root, quality, degree: acc + num + (quality === 'dim' ? '°' : ''), name };
   });
 }
 
-export function keyName(key: number, minor: boolean): string {
-  return `${NOTE_NAMES[key]} ${minor ? 'menor' : 'maior'}`;
+export function keyName(key: number, sc: ScaleId): string {
+  return `${NOTE_NAMES[key]} ${SCALES[sc].name}`;
 }
 
 /** Cordas soltas (afinação padrão), da 1ª (mi agudo) à 6ª, em MIDI. */
@@ -214,12 +295,15 @@ export function parseRoutine(text: string | null): RoutineState {
   try {
     const o = text ? JSON.parse(text) : null;
     if (!o || o.v !== 1) return EMPTY_ROUTINE;
-    const today: DayId = CYCLE.includes(o.today) ? o.today : 'A';
+    const today: DayId = ALL_DAYS.includes(o.today) ? o.today : 'A';
     const p = o.plan ?? {};
     const shape = (x: unknown, d: Caged): Caged => (CAGED.includes(x as Caged) ? (x as Caged) : d);
     const plan: WeekPlan = {
       key: Number.isInteger(p.key) && p.key >= 0 && p.key < 12 ? p.key : DEFAULT_PLAN.key,
-      minor: !!p.minor,
+      // arquivo antigo tinha só `minor`
+      scale: p.scale in SCALES ? p.scale : p.minor ? 'menor' : 'maior',
+      mode: MODES.includes(p.mode) ? p.mode : DEFAULT_PLAN.mode,
+      dayD: typeof p.dayD === 'boolean' ? p.dayD : DEFAULT_PLAN.dayD,
       scaleShapes: [shape(p.scaleShapes?.[0], 'E'), shape(p.scaleShapes?.[1], 'G')],
       chordShapes: [shape(p.chordShapes?.[0], 'C'), shape(p.chordShapes?.[1], 'D')],
       stringGroup: Number.isInteger(p.stringGroup) && p.stringGroup >= 0 && p.stringGroup < 4 ? p.stringGroup : 0,
@@ -228,7 +312,7 @@ export function parseRoutine(text: string | null): RoutineState {
     const bpm: Record<string, number> = {};
     for (const [k, v] of Object.entries(o.bpm ?? {})) if (typeof v === 'number' && v >= 30 && v <= 300) bpm[k] = v;
     const log: Session[] = Array.isArray(o.log)
-      ? o.log.filter((s: Session) => s && typeof s.date === 'string' && CYCLE.includes(s.day) && typeof s.minutes === 'number')
+      ? o.log.filter((s: Session) => s && typeof s.date === 'string' && ALL_DAYS.includes(s.day) && typeof s.minutes === 'number')
       : [];
     return { v: 1, today, plan, bpm, log };
   } catch {
@@ -237,15 +321,18 @@ export function parseRoutine(text: string | null): RoutineState {
 }
 
 /**
- * Região aproximada (casas [de, até]) de uma forma CAGED da escala no braço (0–15). Maior: a partir da casa r
+ * Região aproximada (casas [de, até]) de uma forma CAGED da escala no braço (0–15). As 5 regiões também são os
+ * 5 desenhos da pentatônica. Maior: a partir da casa r
  * da tônica na 6ª corda, E = r−1..r+3, D = r+1..r+5, C = r+3..r+8, A = r+6..r+10, G = r+8..r+12 (sobrepostas,
  * como no sistema). Menor: a forma menor X fica na mesma região da forma maior equivalente da relativa
  * (Em↔G, Am↔C, Dm↔E, Gm↔A, Cm↔D).
  */
-export function cagedRegion(key: number, minor: boolean, shape: Caged): [number, number] {
+export function cagedRegion(key: number, sc: ScaleId, shape: Caged): [number, number] {
   const MAJ: Record<Caged, [number, number]> = { E: [-1, 3], D: [1, 5], C: [3, 8], A: [6, 10], G: [8, 12] };
   const MIN_TO_MAJ: Record<Caged, Caged> = { E: 'G', A: 'C', D: 'E', G: 'A', C: 'D' };
-  const k = minor ? (key + 3) % 12 : key;
+  // menor/pentatônica menor/blues: formas menores; modos: formas da maior "mãe"
+  const minor = sc === 'menor' || sc === 'penta-menor' || sc === 'blues' || sc === 'eolio';
+  const k = parentMajor(key, sc);
   const [lo, hi] = MAJ[minor ? MIN_TO_MAJ[shape] : shape];
   const r = (k - 4 + 12) % 12; // casa da tônica na 6ª corda (mi)
   // a posição mais grave do braço (pode começar na casa −1 = solta)

@@ -1,21 +1,42 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DAYS, FINGERINGS, drawFingerings, harmonicField, localDate, nextDay, parseRoutine, scale, sessionsThisWeek, streak, triadVoicings } from './model';
+import { DAYS, FINGERINGS, NOTE_NAMES, cagedRegion, isMinorScale, parentMajor, drawFingerings, harmonicField, localDate, nextDay, parseRoutine, scale, sessionsThisWeek, streak, triadVoicings } from './model';
 
 test('rotina: 30 min por dia e ciclo A → B → C → livre', () => {
   for (const d of ['A', 'B', 'C'] as const) assert.equal(DAYS[d].items.reduce((s, i) => s + i.minutes, 0), 30, d);
   assert.deepEqual(['A', 'B', 'C', 'L'].map((d) => nextDay(d as 'A')), ['B', 'C', 'L', 'A']);
+  assert.deepEqual(['A', 'B', 'C', 'D', 'L'].map((d) => nextDay(d as 'A', { dayD: true })), ['B', 'C', 'D', 'L', 'A']);
+  assert.equal(DAYS.D.items.reduce((s, i) => s + i.minutes, 0), 30);
 });
 
 test('teoria: escala, campo harmônico de Mi maior e Lá menor', () => {
-  assert.deepEqual(scale(4, false), [4, 6, 8, 9, 11, 1, 3]);
-  assert.deepEqual(harmonicField(4, false).map((c) => c.name), ['E', 'F#m', 'G#m', 'A', 'B', 'C#m', 'D#°']);
-  assert.deepEqual(harmonicField(9, true).map((c) => `${c.degree}:${c.name}`), ['i:Am', 'ii°:B°', 'III:C', 'iv:Dm', 'v:Em', 'VI:F', 'VII:G']);
+  assert.deepEqual(scale(4, 'maior'), [4, 6, 8, 9, 11, 1, 3]);
+  assert.deepEqual(harmonicField(4, 'maior').map((c) => `${c.degree}:${c.name}`), ['I:E', 'ii:F#m', 'iii:G#m', 'IV:A', 'V:B', 'vi:C#m', 'vii°:D#°']);
+  assert.deepEqual(harmonicField(9, 'menor').map((c) => `${c.degree}:${c.name}`), ['i:Am', 'ii°:B°', '♭III:C', 'iv:Dm', 'v:Em', '♭VI:F', '♭VII:G']);
+});
+
+test('modos e pentatônicas', () => {
+  // ré dórico = notas de dó maior, campo i ii ♭III IV v vi° ♭VII
+  assert.deepEqual(scale(2, 'dorico').map((p) => NOTE_NAMES[p]), ['D', 'E', 'F', 'G', 'A', 'B', 'C']);
+  assert.deepEqual(harmonicField(2, 'dorico').map((c) => c.degree), ['i', 'ii', '♭III', 'IV', 'v', 'vi°', '♭VII']);
+  assert.deepEqual(harmonicField(7, 'mixolidio').map((c) => c.degree), ['I', 'ii', 'iii°', 'IV', 'v', 'vi', '♭VII']);
+  assert.deepEqual(harmonicField(5, 'lidio').map((c) => c.degree), ['I', 'II', 'iii', '♯iv°', 'V', 'vi', 'vii']);
+  assert.equal(parentMajor(2, 'dorico'), 0);
+  assert.equal(parentMajor(4, 'frigio'), 0);
+  assert.equal(parentMajor(9, 'penta-menor'), 0);
+  assert.deepEqual(scale(9, 'penta-menor').map((p) => NOTE_NAMES[p]), ['A', 'C', 'D', 'E', 'G']);
+  assert.deepEqual(scale(9, 'blues').map((p) => NOTE_NAMES[p]), ['A', 'C', 'D', 'D#', 'E', 'G']);
+  assert.equal(isMinorScale('dorico'), true);
+  assert.equal(isMinorScale('mixolidio'), false);
+  // pentatônica menor de lá usa as regiões de lá menor
+  assert.deepEqual(cagedRegion(9, 'penta-menor', 'E'), cagedRegion(9, 'menor', 'E'));
+  // ré dórico: mesmas regiões de dó maior
+  assert.deepEqual(cagedRegion(2, 'dorico', 'A'), cagedRegion(0, 'maior', 'A'));
 });
 
 test('tríades: Mi maior nas cordas 1-2-3, as 3 inversões', () => {
-  const e = harmonicField(4, false)[0];
+  const e = harmonicField(4, 'maior')[0];
   const v = triadVoicings(e, 0);
   // 1ª inversão (3 5 R da 3ª para a 1ª corda): G# B E = casas 1, 0, 0
   assert.ok(v.some((x) => x.inversion === 1 && x.frets.join() === '0,0,1'), JSON.stringify(v));
@@ -45,6 +66,8 @@ test('progresso: sequência de dias, semana e arquivo estragado', () => {
   assert.equal(sessionsThisWeek(log, now), 4);
   assert.equal(parseRoutine('{oops').today, 'A');
   const r = parseRoutine(JSON.stringify({ v: 1, today: 'C', plan: { key: 99, minor: true, scaleShapes: ['X', 'A'] }, bpm: { A1: 90, A2: 9999 }, log }));
+  assert.equal(r.plan.scale, 'menor'); // arquivo antigo (minor: true)
+  assert.equal(r.plan.dayD, true);
   assert.equal(r.today, 'C');
   assert.equal(r.plan.key, 4);
   assert.deepEqual(r.plan.scaleShapes, ['E', 'A']);
@@ -55,10 +78,10 @@ test('progresso: sequência de dias, semana e arquivo estragado', () => {
 test('CAGED: regiões de Dó maior e Mi menor', async () => {
   const { cagedRegion } = await import('./model');
   // Dó maior: forma de C aberta (0–3 aprox.), A na casa 3, G ~5–8, E na 8, D ~10–13
-  assert.deepEqual(cagedRegion(0, false, 'C'), [0, 4]);
-  assert.deepEqual(cagedRegion(0, false, 'A'), [2, 6]);
-  assert.deepEqual(cagedRegion(0, false, 'E'), [7, 11]);
+  assert.deepEqual(cagedRegion(0, 'maior', 'C'), [0, 4]);
+  assert.deepEqual(cagedRegion(0, 'maior', 'A'), [2, 6]);
+  assert.deepEqual(cagedRegion(0, 'maior', 'E'), [7, 11]);
   // Mi menor, forma Em = região aberta
-  assert.deepEqual(cagedRegion(4, true, 'E'), [0, 3]);
-  assert.deepEqual(cagedRegion(4, false, 'E'), [0, 3]); // Mi maior aberto
+  assert.deepEqual(cagedRegion(4, 'menor', 'E'), [0, 3]);
+  assert.deepEqual(cagedRegion(4, 'maior', 'E'), [0, 3]); // Mi maior aberto
 });

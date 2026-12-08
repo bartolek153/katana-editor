@@ -391,6 +391,10 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   (`cagedRegion`; menor = região da forma maior equivalente da relativa), tríades do campo no grupo de cordas (3 inversões
   em cores), campo harmônico + progressão sorteada, divisões 1–4 por tempo. Sessão: cronômetro por exercício, Próximo,
   registra e passa para o próximo dia.
+- **Escalas e modos** (08/12, pedido do usuário; não está no e-book): escala da semana = maior, menor, pentatônica maior/menor,
+  blues ou um dos 7 modos (`SCALES`, `harmonicField` com graus alterados ♭III etc., `parentMajor` = escala-mãe dos desenhos,
+  nota característica em laranja no braço). **Dia D** (liga/desliga no plano, padrão ligado): 5 desenhos da pentatônica,
+  sequências, modo da semana, modos paralelos, improviso modal com vamp. Arquivo antigo com `minor` vira `scale`.
 - Metrônomo (`routine/metronome.ts`): o clique nativo só toca com algo carregado → WAV de silêncio de 20 s (cache) em loop
   com nº inteiro de tempos. Tira a música do Studio (escolher de novo lá). Testes: `routine/model.test.ts`.
 
