@@ -22,7 +22,8 @@ import java.nio.channels.FileChannel
 object Mix {
   class Result(val frames: Long, val clipped: Long, val musicFrames: Long)
 
-  private class TakeWav(file: File) {
+  /** WAV float 32 (tomada da captura USB), mapeado na memória. */
+  class TakeWav(file: File) {
     val channels: Int
     val frames: Long
     val samples: FloatBuffer

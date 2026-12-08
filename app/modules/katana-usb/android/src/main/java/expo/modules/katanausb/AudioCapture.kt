@@ -41,6 +41,10 @@ class AudioCapture(
     const val DRY_SUFFIX = "_seco.wav"
     const val MIX_SUFFIX = "_mix.wav" // tomada misturada com a música (katana-player mixTake)
     const val SYNC_SUFFIX = ".sync.json" // alinhamento com a música (escrito pelo JS)
+    const val CAM_SUFFIX = "_cam.mp4" // vídeo cru da câmera (com o som do microfone, só para alinhar)
+    const val VIDEO_SUFFIX = "_video.mp4" // vídeo + som da tomada/mix, alinhados (katana-player muxVideo)
+    const val VIDEO_JSON_SUFFIX = ".video.json" // alinhamento do vídeo (escrito pelo JS)
+    private val SIDECARS = listOf(SYNC_SUFFIX, VIDEO_JSON_SUFFIX)
   }
 
   private val lock = Any()
@@ -177,6 +181,9 @@ class AudioCapture(
       val dry = File(f.parentFile, base + DRY_SUFFIX).takeIf { it.exists() }
       val mix = File(f.parentFile, base + MIX_SUFFIX).takeIf { it.exists() }
       val sync = File(f.parentFile, base + SYNC_SUFFIX).takeIf { it.exists() }
+      val cam = File(f.parentFile, base + CAM_SUFFIX).takeIf { it.exists() }
+      val video = File(f.parentFile, base + VIDEO_SUFFIX).takeIf { it.exists() }
+      val videoJson = File(f.parentFile, base + VIDEO_JSON_SUFFIX).takeIf { it.exists() }
       if (dry != null && !live) KatanaAudio.nativeWavInfo(dry.absolutePath, true)
       mapOf(
         "path" to f.absolutePath,
@@ -184,6 +191,9 @@ class AudioCapture(
         "dryPath" to dry?.absolutePath,
         "mixPath" to mix?.absolutePath,
         "syncPath" to sync?.absolutePath,
+        "camPath" to cam?.absolutePath,
+        "videoPath" to video?.absolutePath,
+        "videoJsonPath" to videoJson?.absolutePath,
         "bytes" to (f.length() + (dry?.length() ?: 0L)).toDouble(),
         "modified" to f.lastModified().toDouble(),
         "ok" to info.optBoolean("ok"),
@@ -207,16 +217,35 @@ class AudioCapture(
     f.delete()
     if (!f.name.endsWith(DRY_SUFFIX) && !f.name.endsWith(MIX_SUFFIX)) {
       val base = f.name.removeSuffix(".wav")
-      for (suf in listOf(DRY_SUFFIX, MIX_SUFFIX, SYNC_SUFFIX)) File(d, base + suf).delete()
+      for (suf in listOf(DRY_SUFFIX, MIX_SUFFIX, SYNC_SUFFIX, CAM_SUFFIX, VIDEO_SUFFIX, VIDEO_JSON_SUFFIX)) File(d, base + suf).delete()
     }
   }
 
-  /** Arquivo de texto ao lado das gravações (só `<nome>.sync.json`). */
+  /** Arquivo de texto ao lado das gravações (só `<nome>.sync.json` e `<nome>.video.json`). */
   private fun sidecar(path: String): File {
     val d = dir().canonicalFile
     val f = File(path).canonicalFile
-    if (f.parentFile != d || !f.name.endsWith(SYNC_SUFFIX)) throw CodedException("BAD_PATH", "Fora da pasta de gravações", null)
+    if (f.parentFile != d || SIDECARS.none { f.name.endsWith(it) }) throw CodedException("BAD_PATH", "Fora da pasta de gravações", null)
     return f
+  }
+
+  /**
+   * Traz o vídeo da câmera (cache do expo-camera, `file://…`) para `<tomada>_cam.mp4` ao lado da tomada
+   * (copia e apaga o original: o cache e a pasta de gravações podem estar em partições diferentes).
+   */
+  fun adoptCameraFile(src: String, takePath: String): String {
+    val d = dir().canonicalFile
+    val take = File(takePath).canonicalFile
+    if (take.parentFile != d || !take.name.endsWith(".wav")) throw CodedException("BAD_PATH", "Fora da pasta de gravações", null)
+    val from = File(android.net.Uri.parse(src).path ?: src)
+    if (!from.exists()) throw CodedException("NOT_FOUND", "Vídeo da câmera não existe", null)
+    val dst = File(d, take.name.removeSuffix(".wav") + CAM_SUFFIX)
+    val tmp = File(d, dst.name + ".tmp")
+    from.inputStream().use { i -> tmp.outputStream().use { o -> i.copyTo(o, 1 shl 16) } }
+    dst.delete()
+    if (!tmp.renameTo(dst)) { tmp.delete(); throw CodedException("IO", "Não consegui salvar ${dst.name}", null) }
+    from.delete()
+    return dst.absolutePath
   }
 
   fun writeSidecar(path: String, text: String) {

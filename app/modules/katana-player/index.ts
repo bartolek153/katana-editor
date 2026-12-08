@@ -71,6 +71,22 @@ export type DecodeInfo = {
 
 export type MixResult = { path: string; frames: number; musicFrames: number; clipped: number; ms: number };
 
+export type VideoAlignResult = {
+  offsetMs: number | null;
+  /** 0–1: pico da correlação dos ataques e quanto ele passa do 2º melhor. */
+  confidence: number;
+  score?: number;
+  second?: number;
+  /** WAV que casou melhor (tomada ou seco). */
+  ref?: string;
+  reason?: string;
+  ms: number;
+};
+
+export type VideoMuxResult = {
+  path: string; durationMs: number; videoStartMs: number; audioPadMs: number; audioSkipMs: number; frames: number; ms: number;
+};
+
 export type SharedItem = { uri: string; mime: string | null };
 
 export type PositionEvent = {
@@ -185,6 +201,17 @@ declare class KatanaPlayerModule extends NativeModule<Events> {
     takePath: string, songFile: string, map: number[], outPath: string, takeGain: number, musicGain: number,
     music?: { speeds?: number[]; semis?: number },
   ): Promise<MixResult>;
+  /** Relógio comum (System.nanoTime = CLOCK_MONOTONIC, ns): o mesmo de startNs da captura e do getClockLog. */
+  nowNs(): number;
+  /**
+   * D (ms) = tempo do vídeo (desde o 1º quadro) em que a tomada começa, pelo som do microfone do vídeo × os
+   * WAVs da tomada (`refs`: processada, seca), procurando em [minMs, maxMs]. offsetMs null = sem som no vídeo.
+   */
+  alignVideo(camPath: string, refs: string[], minMs: number, maxMs: number): Promise<VideoAlignResult>;
+  /** MP4 = vídeo da câmera (copiado) + WAV 16 bits (AAC) começando em D = `offsetMs` no tempo do vídeo. */
+  muxVideo(camPath: string, audioPath: string, outPath: string, offsetMs: number): Promise<VideoMuxResult>;
+  /** Abre o arquivo no app do Android que souber mostrar (ex.: o vídeo da tomada). */
+  openFile(path: string, mime: string): void;
 }
 
 export const KatanaPlayer = requireOptionalNativeModule<KatanaPlayerModule>('KatanaPlayer');
