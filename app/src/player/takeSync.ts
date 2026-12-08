@@ -5,8 +5,9 @@
  * o player guarda o registro de âncoras do relógio comum (`ClockLog`). Com o atraso calibrado (ms), o
  * quadro i da tomada foi tocado ouvindo o quadro `captureToMusicFrame(log, ns(i), atraso)` da música.
  *
- * `takeMap` resume isso num mapa curto [quadroTomada, quadroMúsica, …] (quadroMúsica −1 = música parada)
- * para o `mixTake` nativo, e `detectOnsets` + `calibrateFromTake` medem o atraso tocando junto com o clique.
+ * `takeMap` resume isso num mapa curto [quadroTomada, quadroMúsica, …] (quadroMúsica −1 = música parada),
+ * com a velocidade em cada ponto, para o `mixTake` nativo (que passa a música pelo Sonic com a mesma
+ * velocidade e tom do player, ver MusicRender.kt), e `detectOnsets` + `calibrateFromTake` medem o atraso tocando junto com o clique.
  * Funções puras (testadas com node:test).
  */
 import { estimateDelay, pairClicksWithNotes, CalibrationOptions, CalibrationResult } from './calibration';
@@ -28,6 +29,8 @@ export function speedAt(log: ClockLog, t: number): number {
 export type TakeMapInfo = {
   /** [quadroTomada, quadroMúsica, …]; quadroMúsica −1 = parada. Quadros da tomada crescentes. */
   map: number[];
+  /** Velocidade da música em cada ponto do mapa (0 = parada). */
+  mapSpeeds: number[];
   /** Quadro da música ouvido no 1º quadro da tomada (null = parada). */
   musicStartFrame: number | null;
   /** Fração da tomada com a música tocando. */
@@ -40,12 +43,13 @@ export type TakeMapInfo = {
 
 /**
  * Amostra o alinhamento a cada `step` quadros (5 ms) e guarda só os pontos necessários: onde a música
- * deixa de andar junto (salto, pausa) entram a amostra anterior e a nova, para o nativo interpolar os
- * trechos contínuos (`mapContinuous`) e seguir com velocidade 1 a partir de cada salto.
+ * deixa de andar junto (salto, pausa, troca de velocidade) entram a amostra anterior e a nova, para o nativo
+ * interpolar os trechos contínuos (`mapContinuous`) e seguir com a velocidade do ponto a partir de cada salto.
  */
 export function takeMap(log: ClockLog, startNs: number, endNs: number, frames: number, delayMs: number, step = 240): TakeMapInfo {
   type Pt = { i: number; m: number; sp: number };
   const map: number[] = [];
+  const mapSpeeds: number[] = [];
   const speeds = new Set<number>();
   let playing = 0;
   let samples = 0;
@@ -57,6 +61,7 @@ export function takeMap(log: ClockLog, startNs: number, endNs: number, frames: n
   const keep = (p: Pt) => {
     if (map.length >= 2 && map[map.length - 2] === p.i) return p;
     map.push(p.i, p.m);
+    mapSpeeds.push(p.m < 0 ? 0 : p.sp);
     return p;
   };
   for (let i = 0; ; i = Math.min(frames, i + step)) {
@@ -76,10 +81,10 @@ export function takeMap(log: ClockLog, startNs: number, endNs: number, frames: n
       // continua o trecho se andou o esperado desde a amostra anterior (a deriva lenta entre os relógios
       // fica dentro do trecho: o nativo interpola entre os pontos das pontas)
       const p = prev!;
-      const same = cur.m < 0 ? p.m < 0 : p.m >= 0 && Math.abs(cur.m - (p.m + (i - p.i) * sp)) <= 2;
+      const same = cur.m < 0 ? p.m < 0 : p.m >= 0 && cur.sp === p.sp && Math.abs(cur.m - (p.m + (i - p.i) * sp)) <= 2;
       if (!same) {
         if (p.i !== last.i) keep(p); // fecha o trecho contínuo
-        if (cur.m >= 0 && p.m >= 0) jumps++;
+        if (cur.m >= 0 && p.m >= 0 && cur.sp === p.sp) jumps++; // troca de velocidade não é salto
         last = keep(cur);
       }
     }
@@ -89,6 +94,7 @@ export function takeMap(log: ClockLog, startNs: number, endNs: number, frames: n
   if (prev && last && prev.i !== last.i) keep(prev);
   return {
     map,
+    mapSpeeds,
     musicStartFrame,
     playingFraction: samples ? playing / samples : 0,
     speeds: [...speeds].sort((a, b) => a - b),
@@ -97,18 +103,21 @@ export function takeMap(log: ClockLog, startNs: number, endNs: number, frames: n
 }
 
 /**
- * Dois pontos do mapa são o mesmo trecho contínuo (interpolar entre eles)? A música andou o mesmo que a
- * tomada, com folga para a deriva entre os relógios (até 0,1 %). Igual ao Mix.kt.
+ * Dois pontos do mapa são o mesmo trecho contínuo (interpolar entre eles)? A música andou o que a tomada
+ * andou vezes a velocidade, com folga para a deriva entre os relógios (até 0,1 %). Igual ao Mix.kt.
  */
-export function mapContinuous(t0: number, m0: number, t1: number, m1: number): boolean {
-  return m0 >= 0 && m1 >= 0 && t1 > t0 && Math.abs(m1 - m0 - (t1 - t0)) < 2 + 0.001 * (t1 - t0);
+export function mapContinuous(t0: number, m0: number, t1: number, m1: number, speed = 1): boolean {
+  return m0 >= 0 && m1 >= 0 && t1 > t0 && Math.abs(m1 - m0 - (t1 - t0) * speed) < 2 + 0.001 * (t1 - t0);
 }
 
-/** Dá para misturar no nativo? (só velocidade 100 % e tom 0, e com música em algum trecho) */
-export function mixProblem(info: TakeMapInfo, pitch: number): string | null {
-  if (info.playingFraction === 0) return 'a música não tocou durante a tomada';
-  if (info.speeds.some((s) => Math.abs(s - 1) > 0.005)) return 'gravada com velocidade diferente de 100 %';
-  if (pitch !== 0) return 'gravada com o tom mudado';
+/**
+ * Dá para misturar com a música? Velocidade (50–150 %) e tom não impedem mais: o nativo passa a música pelo
+ * Sonic como o player fez. Só não dá se a música não tocou, ou se o tom mudou no meio da tomada (o tom não
+ * fica no relógio; o mix usaria o do começo). `pitchEnd` = tom ao parar.
+ */
+export function mixProblem(info: Pick<TakeMapInfo, 'playingFraction'>, pitch: number, pitchEnd = pitch): string | null {
+  if (!(info.playingFraction > 0)) return 'a música não tocou durante a tomada';
+  if (pitchEnd !== pitch) return 'o tom da música mudou durante a tomada';
   return null;
 }
 
