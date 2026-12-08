@@ -144,11 +144,17 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
   }, [p]);
 
   /** Toca o `_mix.wav` de uma tomada no player (a música sai e volta ao parar). */
-  const listen = useCallback(async (f0: RecordingFile) => {
+  const listen = useCallback(async (f0: RecordingFile, startFraction?: number) => {
     const P = KatanaPlayer;
     if (!P) return;
     let f = f0;
-    if (f.mixPath && listening === f.mixPath) return stopListening();
+    if (f.mixPath && listening === f.mixPath) {
+      if (startFraction == null) return stopListening();
+      // já ouvindo esta tomada: só pula
+      P.seek(Math.round(startFraction * P.getState().durationFrames));
+      if (!P.getState().playing) P.play();
+      return;
+    }
     if (!f.mixPath) {
       // tomada sem mix (gravada antes do mix automático): faz um só com a guitarra
       try {
@@ -169,7 +175,7 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
       P.pause();
       await P.loadFile(mixPath);
       P.setClick(false, p.click.bpm, p.click.beatsPerBar, p.click.beatFrame, p.click.volume);
-      P.seek(0);
+      P.seek(Math.round((startFraction ?? 0) * P.getState().durationFrames));
       if (!P.play()) throw new Error('o Android negou o áudio');
       setListening(mixPath);
     } catch (e) {
@@ -201,17 +207,20 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
   );
 
   /** Faz o `_mix.wav`: com a música alinhada se der (100 %, tom 0), senão só a tomada (para ouvir/exportar). */
+  /** Mapa tomada → música (gravada sem calibração e a saída agora tem uma: usa a calibrada). */
+  const songMap = useCallback((sync: SyncFile) => {
+    const cal = !sync.calibrated ? delaysRef.current[sync.output] : undefined;
+    const delayMs = cal ? cal.delayMs : sync.delayMs;
+    return { delayMs, map: takeMap(sync.log, sync.startNs, sync.endNs, sync.frames, delayMs).map };
+  }, []);
+
   const mixWith = useCallback(async (path: string, sync: SyncFile) => {
     if (!KatanaPlayer) return;
     setMixing(path);
     try {
       const out = mixPathOf(path);
-      if (sync.song && sync.playingFraction > 0 && !sync.mixProblem) {
-        // gravada sem calibração e a saída agora tem uma: usa a calibrada
-        const cal = !sync.calibrated ? delaysRef.current[sync.output] : undefined;
-        const delayMs = cal ? cal.delayMs : sync.delayMs;
-        const info = takeMap(sync.log, sync.startNs, sync.endNs, sync.frames, delayMs);
-        const res = await KatanaPlayer.mixTake(path, sync.song.file, info.map, out, 1, MUSIC_GAIN);
+      if (canMixSong(sync)) {
+        const res = await KatanaPlayer.mixTake(path, sync.song!.file, songMap(sync).map, out, 1, MUSIC_GAIN);
         if (res.clipped) setNote(`Mix com ${res.clipped} amostras cortadas`);
       } else {
         if (sync.song && sync.mixProblem) setNote(`Mix só com a guitarra: ${sync.mixProblem}`);
@@ -223,7 +232,35 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
       setMixing(null);
       r.refresh();
     }
-  }, [r]);
+  }, [r, songMap]);
+
+  /**
+   * Arquivo para compartilhar/salvar: mix com a música (nível `musicGain`), só a guitarra ou o seco, em WAV
+   * 16 bits ou M4A. Fica na pasta de exportação (cache).
+   */
+  const exportTake = useCallback(async (f: RecordingFile, o: ExportOptions): Promise<ExportedFile> => {
+    const P = KatanaPlayer;
+    if (!P) throw new Error('módulo do player indisponível');
+    P.cleanExports(24 * 3600e3);
+    const dir = P.exportDir();
+    const base = exportBaseName(f.name) + (o.content === 'mix' ? '-com-musica' : o.content === 'dry' ? '-seco' : '');
+    const wav = `${dir}/${base}.wav`;
+    if (o.content === 'mix') {
+      if (!KatanaUsb || !f.syncPath) throw new Error('esta tomada não foi gravada com música');
+      const sync = parseSync(await KatanaUsb.readSyncFile(f.syncPath));
+      if (!canMixSong(sync)) throw new Error(sync.mixProblem ?? 'esta tomada não foi gravada com música');
+      if (!P.isDecoded(sync.song!.file)) throw new Error(`a música "${sync.song!.title}" precisa ser preparada: carregue-a em Músicas`);
+      await P.mixTake(f.path, sync.song!.file, songMap(sync).map, wav, 1, o.musicGain);
+    } else {
+      const src = o.content === 'dry' ? f.dryPath : f.path;
+      if (!src) throw new Error('esta tomada não tem a guitarra seca');
+      await P.mixTake(src, '', [0, -1], wav, 1, 0);
+    }
+    if (o.format === 'wav') return { path: wav, name: `${base}.wav`, mime: 'audio/wav' };
+    const m4a = `${dir}/${base}.m4a`;
+    await P.encodeM4a(wav, m4a, 192);
+    return { path: m4a, name: `${base}.m4a`, mime: 'audio/mp4' };
+  }, [songMap]);
 
   // a tomada terminou (Parar, amp desconectado, erro): guarda o alinhamento e para a música que soltamos
   const finish = useCallback(async (a: Armed, res: RecordingResult) => {
@@ -400,7 +437,7 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
 
   return {
     loaded, withMusic, setWithMusic, delay, outputLabel: outputLabel(p.output), calib, calibrate, cancelCalibration,
-    closeCalibration, mix, mixing, note, setNote, record, listen, listening, stopListening, useTimbre, metas,
+    closeCalibration, mix, mixing, note, setNote, record, listen, listening, stopListening, useTimbre, metas, exportTake,
     canCalibrate: loaded && !listening && r.capturing && !r.recording && calib.phase !== 'running' && calib.phase !== 'analyzing',
   };
 }
@@ -415,6 +452,20 @@ function trimLog(log: ClockLog, toNs: number): ClockLog {
     ns: log.ns.slice(0, n), frame: log.frame.slice(0, n).map((x) => Math.round(x * 100) / 100),
     speed: log.speed.slice(0, n), flags: log.flags.slice(0, n),
   };
+}
+
+export type ExportOptions = { content: 'mix' | 'guitar' | 'dry'; musicGain: number; format: 'wav' | 'm4a' };
+export type ExportedFile = { path: string; name: string; mime: string };
+
+/** "take_20261207_181500.wav" → "katana_2026-12-07_18-15-00". */
+export function exportBaseName(name: string): string {
+  const m = /(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/.exec(name);
+  return m ? `katana_${m[1]}-${m[2]}-${m[3]}_${m[4]}-${m[5]}-${m[6]}` : name.replace(/\.wav$/, '');
+}
+
+/** A tomada tem música alinhável (tocou, 100 %, tom 0)? */
+export function canMixSong(s: SyncFile): boolean {
+  return !!s.song && s.playingFraction > 0 && !s.mixProblem;
 }
 
 export function parseSync(text: string): SyncFile {

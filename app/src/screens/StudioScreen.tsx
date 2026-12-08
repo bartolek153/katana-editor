@@ -6,8 +6,8 @@
  * Captura USB ligada enquanto a aba está aberta (useRecorder); o player vive aqui (a música continua ao
  * trocar de janela); usePlayAlong grava junto, guarda timbre/alinhamento e faz o mix de cada tomada.
  */
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ComponentRef, memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, FlatList, GestureResponderEvent, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { KatanaPlayer, PLAYER_RATE } from '../../modules/katana-player';
 import { KatanaUsb, RecordingFile } from '../../modules/katana-usb';
 import { formatClock, meterFraction } from '../audio/meter';
@@ -15,7 +15,7 @@ import { Recorder, useRecorder } from '../audio/useRecorder';
 import { framesToMs } from '../player/clock';
 import { Song, formatTime, searchSongs } from '../player/library';
 import { MusicStore, useMusicLibrary } from '../player/musicStore';
-import { AmpAccess, PlayAlong, TakeMeta, usePlayAlong } from '../player/usePlayAlong';
+import { AmpAccess, ExportOptions, PlayAlong, TakeMeta, usePlayAlong } from '../player/usePlayAlong';
 import { Player, usePlayer, usePlayerPosition } from '../player/usePlayer';
 import { C } from '../ui/theme';
 import { PlayerTestScreen } from './PlayerTestScreen';
@@ -26,7 +26,7 @@ const RED = '#F85149';
 const LANE_BARS = 160;
 const TAKE_BARS = 160;
 
-type Panel = null | 'tuner' | 'cal' | 'test';
+type Panel = null | 'tuner' | 'cal' | 'test' | 'export';
 
 export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; insetLeft: number; insetRight: number }) {
   const r = useRecorder();
@@ -72,7 +72,7 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
         <TopRow r={r} onTuner={() => setPanel('tuner')} onTest={() => setPanel('test')} />
         <SongStrip p={p} pa={pa} onCal={() => setPanel('cal')} onPickSong={() => setSide('songs')} />
         <WavePanel r={r} p={p} pa={pa} take={take} />
-        <Transport r={r} pa={pa} take={take} meta={take ? pa.metas[take.path] : undefined} canTimbre={!!amp} />
+        <Transport r={r} pa={pa} take={take} meta={take ? pa.metas[take.path] : undefined} canTimbre={!!amp} onExport={() => setPanel('export')} />
         {!!pa.note && (
           <Text style={styles.note} numberOfLines={2} onPress={() => pa.setNote(null)}>
             {pa.note}
@@ -88,6 +88,9 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
       </Sheet>
       <Sheet visible={panel === 'cal'} title="Fone e atraso" onClose={() => setPanel(null)}>
         <CalPanel pa={pa} />
+      </Sheet>
+      <Sheet visible={panel === 'export' && !!take} title={take ? `Exportar ${takeTitle(take)}` : 'Exportar'} onClose={() => setPanel(null)}>
+        {take && <ExportPanel pa={pa} take={take} meta={pa.metas[take.path]} />}
       </Sheet>
       <Sheet visible={panel === 'test'} title="Telas de teste" onClose={() => setPanel(null)} wide full>
         <TestScreens r={r} p={p} pa={pa} music={music} />
@@ -234,7 +237,7 @@ function WavePanel({ r, p, pa, take }: { r: Recorder; p: Player; pa: PlayAlong; 
         {rec ? (
           <Bars peaks={live} color={RED} align="end" />
         ) : take ? (
-          <TakeLane peaks={takePeaks} listening={pa.listening === take.mixPath} />
+          <TakeLane peaks={takePeaks} listening={!!take.mixPath && pa.listening === take.mixPath} onSeek={(f) => pa.listen(take, f)} disabled={pa.mixing === take.path} />
         ) : (
           <Text style={[styles.small, { margin: 'auto' }]}>Toque no botão vermelho e toque a guitarra.</Text>
         )}
@@ -244,13 +247,13 @@ function WavePanel({ r, p, pa, take }: { r: Recorder; p: Player; pa: PlayAlong; 
 }
 
 function SongLane({ peaks, region, dur, disabled, onSeek }: { peaks: number[]; region: { a: number; b: number; on: boolean } | null; dur: number; disabled: boolean; onSeek: (f: number) => void }) {
-  const [w, setW] = useState(1);
+  const onPress = useSeekPress(onSeek, 1);
   return (
     <Pressable
+      ref={onPress.ref}
       style={styles.lane}
-      onLayout={(e) => setW(e.nativeEvent.layout.width)}
       disabled={disabled}
-      onPress={(e) => onSeek(Math.min(1, Math.max(0, e.nativeEvent.locationX / w)))}
+      onPress={onPress.handler}
       accessibilityLabel="Posição da música"
     >
       {region && (
@@ -262,6 +265,21 @@ function SongLane({ peaks, region, dur, disabled, onSeek }: { peaks: number[]; r
   );
 }
 
+/**
+ * Toque numa faixa → fração 0–1 da largura. Usa pageX e a posição da faixa na tela (o locationX do Android
+ * vem relativo à view filha tocada e dava a posição errada).
+ */
+function useSeekPress(onSeek: (f: number) => void, max: number) {
+  const ref = useRef<ComponentRef<typeof View>>(null);
+  const handler = (e: GestureResponderEvent) => {
+    const x = e.nativeEvent.pageX;
+    ref.current?.measureInWindow((left, _top, width) => {
+      if (width > 0) onSeek(Math.min(max, Math.max(0, (x - left) / width)));
+    });
+  };
+  return { ref, handler };
+}
+
 /** Só o cursor redesenha com a posição (30 Hz). */
 function SongCursor({ dur }: { dur: number }) {
   const pos = usePlayerPosition();
@@ -269,12 +287,20 @@ function SongCursor({ dur }: { dur: number }) {
   return <View style={[styles.cursor, { left: `${f * 100}%` }]} />;
 }
 
-function TakeLane({ peaks, listening }: { peaks: number[]; listening: boolean }) {
+/** Tocar num ponto = ouvir a tomada dali (ou pular, se já está ouvindo). */
+function TakeLane({ peaks, listening, onSeek, disabled }: { peaks: number[]; listening: boolean; onSeek: (f: number) => void; disabled?: boolean }) {
+  const onPress = useSeekPress(onSeek, 0.999);
   return (
-    <View style={{ flex: 1 }}>
+    <Pressable
+      ref={onPress.ref}
+      style={{ flex: 1 }}
+      disabled={disabled}
+      onPress={onPress.handler}
+      accessibilityLabel="Ouvir a tomada a partir deste ponto"
+    >
       <Bars peaks={peaks} color={C.accent} />
       {listening && <TakeCursor />}
-    </View>
+    </Pressable>
   );
 }
 
@@ -370,7 +396,7 @@ function normalize(v: number[]): number[] {
 
 // ---------------------------------------------------------------- transporte
 
-function Transport({ r, pa, take, meta, canTimbre }: { r: Recorder; pa: PlayAlong; take: RecordingFile | null; meta?: TakeMeta; canTimbre: boolean }) {
+function Transport({ r, pa, take, meta, canTimbre, onExport }: { r: Recorder; pa: PlayAlong; take: RecordingFile | null; meta?: TakeMeta; canTimbre: boolean; onExport: () => void }) {
   const rec = !!r.recording;
   const listening = !!take && pa.listening === take.mixPath;
   const pos = usePlayerPositionIf(listening);
@@ -407,6 +433,7 @@ function Transport({ r, pa, take, meta, canTimbre }: { r: Recorder; pa: PlayAlon
         onPress={() => take && pa.useTimbre(take)}
         disabled={!take || rec || !canTimbre || !meta?.hasTimbre}
       />
+      <SmallBtn label="Exportar" onPress={onExport} disabled={!take || take.recording || rec} />
       <SmallBtn
         label="Apagar"
         danger
@@ -567,6 +594,67 @@ function CalPanel({ pa }: { pa: PlayAlong }) {
         <SmallBtn label="Calibrar: fone no captador" onPress={() => pa.calibrate('captador')} disabled={!pa.canCalibrate} />
         <SmallBtn label="Calibrar tocando" onPress={() => pa.calibrate('tocar')} disabled={!pa.canCalibrate} />
       </View>
+    </View>
+  );
+}
+
+const GAINS = [0, 0.25, 0.5, 0.75, 1];
+
+function ExportPanel({ pa, take, meta }: { pa: PlayAlong; take: RecordingFile; meta?: TakeMeta }) {
+  const hasSong = !!meta?.songTitle;
+  const [content, setContent] = useState<ExportOptions['content']>(hasSong ? 'mix' : 'guitar');
+  const [gain, setGain] = useState(0.5);
+  const [format, setFormat] = useState<ExportOptions['format']>('m4a');
+  const [busy, setBusy] = useState<null | 'share' | 'save'>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const go = async (action: 'share' | 'save') => {
+    setBusy(action);
+    setMsg(null);
+    try {
+      const f = await pa.exportTake(take, { content, musicGain: gain, format });
+      if (action === 'share') KatanaPlayer!.shareFile(f.path, f.mime, f.name);
+      else {
+        await KatanaPlayer!.saveToMusic(f.path, f.name, f.mime);
+        setMsg(`Salvo em Música/Katana Editor/${f.name}`);
+      }
+    } catch (e) {
+      setMsg('Erro: ' + (e instanceof Error ? e.message : String(e)));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const seconds = take.seconds;
+  // tamanho aproximado: WAV 16 bits estéreo 48 kHz = 192 kB/s; M4A 192 kbps = 24 kB/s
+  const mb = (seconds * (format === 'wav' ? 192000 : 24000)) / 1e6;
+  return (
+    <View style={{ gap: 10 }}>
+      <Text style={styles.small}>O que exportar</Text>
+      <View style={[styles.row, { flexWrap: 'wrap' }]}>
+        <SmallBtn label={hasSong ? `Guitarra + ${meta!.songTitle}` : 'Guitarra + música'} on={content === 'mix'} onPress={() => setContent('mix')} disabled={!hasSong} />
+        <SmallBtn label="Só a guitarra" on={content === 'guitar'} onPress={() => setContent('guitar')} />
+        <SmallBtn label="Guitarra seca (DI)" on={content === 'dry'} onPress={() => setContent('dry')} disabled={!take.dryPath} />
+      </View>
+      {content === 'mix' && (
+        <>
+          <Text style={styles.small}>Nível da música (a guitarra fica em 100 %)</Text>
+          <View style={styles.row}>
+            {GAINS.map((g) => (
+              <SmallBtn key={g} label={`${Math.round(g * 100)} %`} on={gain === g} onPress={() => setGain(g)} />
+            ))}
+          </View>
+        </>
+      )}
+      <Text style={styles.small}>Formato</Text>
+      <View style={styles.row}>
+        <SmallBtn label="M4A (AAC, menor)" on={format === 'm4a'} onPress={() => setFormat('m4a')} />
+        <SmallBtn label="WAV (sem perda)" on={format === 'wav'} onPress={() => setFormat('wav')} />
+        <Text style={styles.small}>≈ {mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB</Text>
+      </View>
+      <View style={[styles.row, { marginTop: 4 }]}>
+        <SmallBtn label={busy === 'share' ? 'Preparando…' : 'Compartilhar…'} onPress={() => go('share')} disabled={!!busy} on />
+        <SmallBtn label={busy === 'save' ? 'Salvando…' : 'Salvar em Música'} onPress={() => go('save')} disabled={!!busy} />
+      </View>
+      {!!msg && <Text style={[styles.line, msg.startsWith('Erro') && { color: RED }]}>{msg}</Text>}
     </View>
   );
 }

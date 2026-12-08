@@ -202,6 +202,63 @@ class KatanaPlayerModule : Module() {
 
     Function("getOutputInfo") { eng().outputInfo() }
 
+    // ---------------- exportar ----------------
+
+    /** Pasta dos arquivos exportados (cache; o que está lá some ao limpar o cache). */
+    Function("exportDir") { Export.dir(context).path }
+
+    /** Apaga os exportados antigos (mais de `maxAgeMs`). */
+    Function("cleanExports") { maxAgeMs: Double ->
+      val now = System.currentTimeMillis()
+      Export.dir(context).listFiles()?.forEach { if (now - it.lastModified() > maxAgeMs) it.delete() }
+    }
+
+    /** WAV 16 bits → M4A (AAC-LC, `kbps`). Devolve o tamanho em bytes. */
+    AsyncFunction("encodeM4a") { wavPath: String, outPath: String, kbps: Int, promise: Promise ->
+      mixExec.execute {
+        try {
+          val t0 = System.nanoTime()
+          val bytes = Export.encodeM4a(File(wavPath), File(outPath), kbps)
+          Log.i(TAG, "m4a ${File(outPath).name}: $bytes bytes, ${(System.nanoTime() - t0) / 1_000_000} ms")
+          promise.resolve(bytes.toDouble())
+        } catch (e: Throwable) {
+          Log.e(TAG, "encodeM4a", e)
+          promise.reject(CodedException("ENCODE_FAILED", "Não consegui codificar: ${e.message}", e))
+        }
+      }
+    }
+
+    /** Abre o Compartilhar do Android com um arquivo da pasta de exportação. */
+    Function("shareFile") { path: String, mime: String, title: String ->
+      val ctx = context
+      val f = File(path)
+      if (!f.exists()) throw CodedException("NOT_FOUND", "Arquivo não existe", null)
+      val uri = Export.uriFor(ctx, f)
+      val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+        type = mime
+        putExtra(android.content.Intent.EXTRA_STREAM, uri)
+        putExtra(android.content.Intent.EXTRA_TITLE, title)
+        clipData = android.content.ClipData.newRawUri(title, uri)
+        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      val chooser = android.content.Intent.createChooser(send, title)
+      val act = appContext.currentActivity
+      if (act != null) act.startActivity(chooser)
+      else ctx.startActivity(chooser.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /** Copia para a pasta Música/Katana Editor (aparece nos apps de música/arquivos). */
+    AsyncFunction("saveToMusic") { path: String, displayName: String, mime: String, promise: Promise ->
+      mixExec.execute {
+        try {
+          promise.resolve(Export.saveToMusic(context, File(path), displayName, mime).toString())
+        } catch (e: Throwable) {
+          Log.e(TAG, "saveToMusic", e)
+          promise.reject(CodedException("SAVE_FAILED", "Não consegui salvar em Música: ${e.message}", e))
+        }
+      }
+    }
+
     // ---------------- tomada + música ----------------
 
     /** Forma de onda da música decodificada: `n` picos (0–1, maior dos dois canais), ou vazio se não decodificada. */

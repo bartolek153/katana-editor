@@ -165,6 +165,16 @@ declare class KatanaPlayerModule extends NativeModule<Events> {
    * `outPath` (WAV 16 bits estéreo). `map` = [quadroTomada, quadroMúsica, …] de `takeSync.ts` (quadro da
    * música < 0 = parada). Só para velocidade 100 % e tom 0. `songFile` vazio = só a tomada (map [0, -1]).
    */
+  /** Pasta dos arquivos exportados (cache do app). */
+  exportDir(): string;
+  /** Apaga exportados com mais de `maxAgeMs`. */
+  cleanExports(maxAgeMs: number): void;
+  /** WAV 16 bits → M4A AAC-LC. Devolve o tamanho (bytes). */
+  encodeM4a(wavPath: string, outPath: string, kbps: number): Promise<number>;
+  /** Compartilhar do Android (arquivo da pasta de exportação). */
+  shareFile(path: string, mime: string, title: string): void;
+  /** Copia para Música/Katana Editor (Android 10+). Devolve a URI. */
+  saveToMusic(path: string, displayName: string, mime: string): Promise<string>;
   /** `n` picos (0–1) da música decodificada, para desenhar a forma de onda; vazio se não decodificada. */
   songPeaks(file: string, n: number): Promise<number[]>;
   mixTake(takePath: string, songFile: string, map: number[], outPath: string, takeGain: number, musicGain: number): Promise<MixResult>;

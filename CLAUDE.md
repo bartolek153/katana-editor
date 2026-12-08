@@ -308,6 +308,18 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   (50 ms, com CPU/bateria) / `onAudioStatus`. Aba provisória `StudioTestTab.tsx` (+ `src/audio/`).
   Detalhes e roteiro de teste em `PLANO_GRAVACAO.md`.
 
+## Studio (08/12, `app/src/screens/StudioScreen.tsx`; tag `v0.1.0` = versão antes dele)
+- Layout do protótipo: faixa da música (liga na gravação, atraso do fone, A/B/Loop, vel, tom, clique), formas de onda
+  (música: `KatanaPlayer.songPeaks`; tomada: `recordingEnvelope`; tocar nelas = pular — usar `pageX` + `measureInWindow`,
+  o `locationX` do Android vinha errado), transporte, Tomadas | Músicas. Afinador e telas de teste antigas em janelas.
+- Toda tomada tem `.sync.json` v2: timbre (patch inteiro lido do amp ao gravar; "Usar este timbre" = `loadDump`) + música/
+  alinhamento. Mix (`_mix.wav`) feito ao parar; sem música = só a guitarra.
+- **Exportar** (`exportTake` em `usePlayAlong.ts`, `Export.kt`): mix com a música (nível 0–100 %), só a guitarra ou seco;
+  WAV 16 bits ou M4A (AAC-LC 192 kbps via MediaCodec; MP3 não, o Android não codifica). Arquivo em `cache/export`
+  (limpo após 24 h) → Compartilhar (FileProvider `ExportFileProvider`, `<pkg>.katanaplayer.files`) ou Salvar em Música
+  (MediaStore, `Music/Katana Editor`). Testado no celular (08/12): 86 s → mix 0,5 s + AAC 2 s. Ao codificar, esvaziar
+  TODAS as saídas do MediaCodec por volta (tirando uma por vez ficava em tempo real).
+
 ## Afinador (07/12; ligado à captura e à aba Studio → Afinador; **testado no amp com a guitarra: OK**)
 - **Ligação (07/12):** `audio_core` ganhou uma derivação `tap` (thread de escrita, quadros já saneados);
   `katana_audio.c` liga `tuner_tap` → `tuner_push(x + 2, n, 4)`; JNI `nativeTunerConfig`/`nativeTunerRead`;

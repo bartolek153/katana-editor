@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- arquivos exportados (cache/export) para o Compartilhar -->
+    <provider
+      android:name="expo.modules.katanaplayer.ExportFileProvider"
+      android:authorities="${applicationId}.katanaplayer.files"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/katana_player_paths" />
+    </provider>
+  </application>
+</manifest>
