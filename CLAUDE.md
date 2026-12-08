@@ -319,6 +319,18 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   (limpo após 24 h) → Compartilhar (FileProvider `ExportFileProvider`, `<pkg>.katanaplayer.files`) ou Salvar em Música
   (MediaStore, `Music/Katana Editor`). Testado no celular (08/12): 86 s → mix 0,5 s + AAC 2 s. Ao codificar, esvaziar
   TODAS as saídas do MediaCodec por volta (tirando uma por vez ficava em tempo real).
+- **Mix com velocidade/tom** (08/12, branch `feature/mix-velocidade`; compila e passa nos testes do PC, **falta testar no
+  celular**): `takeMap` dá a velocidade de cada ponto (`mapSpeeds`, quebra o trecho na troca de velocidade) e o
+  `mixTake(..., {speeds, semis})` passa a música pelo mesmo Sonic do player (`MusicRender.kt`: blocos de 480, 100 ms de
+  pré-rolagem, recomeça em saltos/loop). Atraso do Sonic (~20–25 ms) descontado com a **mesma estimativa do player**
+  (`bufferedInputFrames` → `Timeline.produced`): a música entra onde o relógio diz que tocou, inclusive o viés que o
+  player tem (a 0,5× o fone sai ~10 ms antes do relógio; o mix reproduz). Limite do WSOLA: cada ataque pode sair até
+  ~1 período de pitch (2,5 ms no silêncio, ~10 ms num baixo) fora do lugar, ao vivo e no mix, e os cortes não se repetem
+  iguais (o Sonic do player começou noutro ponto). Testes `MusicRenderTest` (JVM): clique seco 0,8/1,25/±3 st → média
+  < 0,6 ms, 80 %+ a < 2 ms, máx ~3 ms; contra o player simulado com fundo tonal → diferença média < 2 ms. `mixProblem`
+  só bloqueia música que não tocou ou tom mudado no meio (`pitchEnd` no `.sync.json`; o tom não está no relógio);
+  `canMixSong` recalcula (tomadas antigas passam a misturar). Mix com Sonic é mais lento que o direto (estimar ~20–50× o
+  tempo real no celular).
 
 ## Afinador (07/12; ligado à captura e à aba Studio → Afinador; **testado no amp com a guitarra: OK**)
 - **Ligação (07/12):** `audio_core` ganhou uma derivação `tap` (thread de escrita, quadros já saneados);
