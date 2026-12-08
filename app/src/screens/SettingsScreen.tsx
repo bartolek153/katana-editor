@@ -18,6 +18,7 @@ import { usePref } from '../prefs/store';
 import { COLORS } from '../protocol/katana';
 import { showValue } from '../protocol/params';
 import { Knob } from '../ui/Knob';
+import { BackupPage } from './BackupPage';
 import { VSlider } from '../ui/VSlider';
 import { EditableValue } from '../ui/EditableValue';
 import { enterItem, fadeIn, tabIn } from '../ui/motion';
@@ -25,11 +26,11 @@ import { C, glow } from '../ui/theme';
 import { draftText, parseTyped } from '../ui/valueInput';
 
 type Katana = ReturnType<typeof useKatana>;
-type Page = string; // chave da seção SYSTEM, 'prefs' ou 'about'
+type Page = string; // chave da seção SYSTEM, 'backup', 'prefs' ou 'about'
 
 const NAV: { group: string; items: { key: Page; label: string }[] }[] = [
   { group: 'AMP · GLOBAL', items: SYS_SECTIONS.map((s) => ({ key: s.key, label: s.label })) },
-  { group: 'APP', items: [{ key: 'prefs', label: 'Preferências' }, { key: 'about', label: 'Sobre' }] },
+  { group: 'APP', items: [{ key: 'backup', label: 'Backup' }, { key: 'prefs', label: 'Preferências' }, { key: 'about', label: 'Sobre' }] },
 ];
 const ORDER = NAV.flatMap((g) => g.items.map((i) => i.key));
 
@@ -129,6 +130,8 @@ export function SettingsScreen({ k, onClose }: { k: Katana; onClose: () => void 
           <ScrollView contentContainerStyle={[styles.content, { paddingRight: 20 + insets.right }]}>
             {sec ? (
               <SystemPage sec={sec} sys={sys} />
+            ) : page === 'backup' ? (
+              <BackupPage k={k} sys={sys} />
             ) : page === 'prefs' ? (
               <PrefsPage />
             ) : (

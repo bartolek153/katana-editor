@@ -245,6 +245,11 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
     Preferências em `prefs.json` (`src/prefs/`): reduzir movimento (sistema/reduzir/normal → `MotionPrefs` em `motion.ts`,
     `ReducedMotionConfig` do Reanimated) e "Nome do Katana / Pedal real" (antes era estado local). `gen_system.py` gera os
     dados; rodar de novo se o BTS mudar.
+  - **Backup do amp** (08/12, Configurações → Backup; `src/amp/backup.ts` testado com o mock, `backupStore.ts`,
+    `screens/BackupPage.tsx`; **não testado no amp**): JSON `katana-backup` v1 com o patch inteiro dos 4 canais + os 18
+    blocos SYSTEM, em `Paths.document/backups/`. Restaurar canais = `loadDump` + `savePatch` (PATCH_WRITE) por canal;
+    configurações = DT1 direto. Antes de restaurar guarda um backup automático do estado atual. Compartilhar (FileProvider
+    do katana-player, cópia em `cache/export`) e Importar (document picker).
   - `gen_app_data.py` (raiz) gera `app/src/data/` (ui.json, effects.json, icons.ts). Rodar de novo se
     `katana_ui.json`, `pedais.json` ou os ícones mudarem.
 - **App Android em React Native** (decidido 06/12). USB: o Android não vê o amp como MIDI (classe FF) →
