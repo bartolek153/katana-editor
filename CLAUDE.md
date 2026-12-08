@@ -319,6 +319,10 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   (limpo após 24 h) → Compartilhar (FileProvider `ExportFileProvider`, `<pkg>.katanaplayer.files`) ou Salvar em Música
   (MediaStore, `Music/Katana Editor`). Testado no celular (08/12): 86 s → mix 0,5 s + AAC 2 s. Ao codificar, esvaziar
   TODAS as saídas do MediaCodec por volta (tirando uma por vez ficava em tempo real).
+- **Ajuste fino de ouvido** (08/12, linha "Alinhamento" do Studio): `nudgeMs` no `.sync.json` (somado ao atraso; + = música
+  depois), −10/−1/+1/+10, mix refeito 350 ms após o último toque (`setNudge`, em fila) e a tomada continua do mesmo
+  ponto. "Usar no fone" leva atraso+ajuste para `syncDelays` da saída (modo `ouvido`) e zera o ajuste da tomada
+  (não testado no celular para não mudar a calibração do usuário).
 
 ## Afinador (07/12; ligado à captura e à aba Studio → Afinador; **testado no amp com a guitarra: OK**)
 - **Ligação (07/12):** `audio_core` ganhou uma derivação `tap` (thread de escrita, quadros já saneados);

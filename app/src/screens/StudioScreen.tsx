@@ -481,7 +481,7 @@ function AlignRow({ pa, take, meta }: { pa: PlayAlong; take: RecordingFile; meta
       <View style={{ flexShrink: 1 }}>
         <Text style={styles.alignTitle}>Alinhamento</Text>
         <Text style={styles.small} numberOfLines={1}>
-          {busy ? 'refazendo o mix…' : `atraso ${Math.round(meta.baseDelayMs + val)} ms · + = música depois`}
+          {busy ? 'refazendo o mix…' : `${Math.round(meta.baseDelayMs + val)} ms · + atrasa a música`}
         </Text>
       </View>
       <View style={{ flex: 1 }} />
