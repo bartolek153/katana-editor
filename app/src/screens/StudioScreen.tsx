@@ -20,8 +20,7 @@ import { MusicStore, useMusicLibrary } from '../player/musicStore';
 import { AmpAccess, ExportOptions, PlayAlong, TakeMeta, usePlayAlong } from '../player/usePlayAlong';
 import { Player, usePlayer, usePlayerPosition } from '../player/usePlayer';
 import { C } from '../ui/theme';
-import { PlayerTestScreen } from './PlayerTestScreen';
-import { CalibrationModal, StudioTestTab } from './StudioTestTab';
+import { CalibrationModal } from './StudioTestTab';
 import { TunerTab } from './TunerTab';
 import { StudyPanel, useSpeedTrainer, useStudy } from './StudySheet';
 import { VideoCorner } from '../video/VideoCorner';
@@ -34,7 +33,7 @@ const RED = '#F85149';
 const LANE_BARS = 160;
 const TAKE_BARS = 160;
 
-type Panel = null | 'tuner' | 'cal' | 'test' | 'export' | 'study';
+type Panel = null | 'tuner' | 'cal' | 'export' | 'study';
 
 export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; insetLeft: number; insetRight: number }) {
   const r = useRecorder();
@@ -104,7 +103,7 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
     );
   }
 
-  const top = <TopRow r={r} mode={mode} setMode={setMode} onTuner={() => setPanel('tuner')} onTest={() => setPanel('test')} />;
+  const top = <TopRow r={r} mode={mode} setMode={setMode} onTuner={() => setPanel('tuner')} />;
   return (
     <View style={[styles.root, { paddingLeft: 12 + insetLeft, paddingRight: 12 + insetRight }]}>
       {mode === 'looper' ? (
@@ -143,9 +142,6 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
       <Sheet visible={panel === 'export' && !!take} title={take ? `Exportar ${takeTitle(take)}` : 'Exportar'} onClose={() => setPanel(null)}>
         {take && <ExportPanel pa={pa} take={take} meta={pa.metas[take.path]} />}
       </Sheet>
-      <Sheet visible={panel === 'test'} title="Telas de teste" onClose={() => setPanel(null)} wide full>
-        <TestScreens r={r} p={p} pa={pa} music={music} />
-      </Sheet>
       <CalibrationModal pa={pa} />
     </View>
   );
@@ -153,8 +149,8 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
 
 // ---------------------------------------------------------------- topo
 
-function TopRow({ r, mode, setMode, onTuner, onTest }: {
-  r: Recorder; mode: 'takes' | 'looper'; setMode: (m: 'takes' | 'looper') => void; onTuner: () => void; onTest: () => void;
+function TopRow({ r, mode, setMode, onTuner }: {
+  r: Recorder; mode: 'takes' | 'looper'; setMode: (m: 'takes' | 'looper') => void; onTuner: () => void;
 }) {
   return (
     <View style={styles.row}>
@@ -172,7 +168,6 @@ function TopRow({ r, mode, setMode, onTuner, onTest }: {
       {r.recording && <Text style={styles.recLabel}>● gravando</Text>}
       <View style={{ flex: 1 }} />
       <SmallBtn label="Afinador" onPress={onTuner} />
-      <SmallBtn label="Teste" onPress={onTest} />
     </View>
   );
 }
@@ -216,6 +211,7 @@ function SongStrip({ p, pa, onCal, onPickSong, onStudy, trainerOn }: { p: Player
               : 'a gravação fica só com a guitarra'}
           </Text>
         </Pressable>
+        <SmallBtn label={trainerOn ? 'Estudo ●' : 'Estudo'} on={trainerOn} onPress={onStudy} disabled={!p.song} />
         <Pressable style={styles.calBtn} onPress={onCal} accessibilityLabel="Fone e compensação de atraso">
           <Text style={[styles.calText, !pa.delay && { color: C.warn }]}>
             🎧 {pa.delay ? `${Math.round(pa.delay.delayMs)} ms` : 'calibrar'}
@@ -235,7 +231,6 @@ function SongStrip({ p, pa, onCal, onPickSong, onStudy, trainerOn }: { p: Player
         <Stepper label="vel" text={`${speedPct}%`} onMinus={() => p.setSpeed(Math.max(50, speedPct - 5))} onPlus={() => p.setSpeed(Math.min(150, speedPct + 5))} onReset={() => p.setSpeed(100)} disabled={!loaded} />
         <Stepper label="tom" text={`${pitch > 0 ? '+' : ''}${pitch}`} onMinus={() => p.setPitch(Math.max(-6, pitch - 1))} onPlus={() => p.setPitch(Math.min(6, pitch + 1))} onReset={() => p.setPitch(0)} disabled={!loaded} />
         <SmallBtn label={`Clique ${p.click.bpm}`} on={p.click.enabled} onPress={() => p.setClick({ enabled: !p.click.enabled })} disabled={!loaded} />
-        <SmallBtn label={trainerOn ? 'Estudo ●' : 'Estudo'} on={trainerOn} onPress={onStudy} disabled={!p.song} />
       </View>
     </View>
   );
@@ -758,21 +753,6 @@ function ExportPanel({ pa, take, meta }: { pa: PlayAlong; take: RecordingFile; m
         <SmallBtn label={busy === 'save' ? 'Salvando…' : 'Salvar em Música'} onPress={() => go('save')} disabled={!!busy} />
       </View>
       {!!msg && <Text style={[styles.line, msg.startsWith('Erro') && { color: RED }]}>{msg}</Text>}
-    </View>
-  );
-}
-
-function TestScreens({ r, p, pa, music }: { r: Recorder; p: Player; pa: PlayAlong; music: MusicStore }) {
-  const [which, setWhich] = useState<'rec' | 'player'>('rec');
-  return (
-    <View style={{ flex: 1, gap: 6 }}>
-      <View style={styles.row}>
-        <SmallBtn label="Gravação (diagnóstico)" on={which === 'rec'} onPress={() => setWhich('rec')} />
-        <SmallBtn label="Player (detalhes)" on={which === 'player'} onPress={() => setWhich('player')} />
-      </View>
-      <View style={{ flex: 1 }}>
-        {which === 'rec' ? <StudioTestTab r={r} p={p} pa={pa} insetLeft={0} insetRight={0} /> : <PlayerTestScreen p={p} music={music} />}
-      </View>
     </View>
   );
 }

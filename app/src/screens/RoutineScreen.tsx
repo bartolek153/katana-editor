@@ -244,9 +244,12 @@ function PlanEditor({ plan, disabled }: { plan: WeekPlan; disabled: boolean }) {
       <Text style={styles.label}>Plano da semana</Text>
       <Row label="Tom">
         <Mini label="◂" onPress={() => set({ key: (plan.key + 11) % 12 })} disabled={disabled} />
-        <Text style={[styles.text, { minWidth: 70, textAlign: 'center' }]}>{keyName(plan.key, plan.minor)}</Text>
+        <Text style={[styles.text, { minWidth: 34, textAlign: 'center', fontWeight: '700' }]}>{NOTE_NAMES[plan.key]}</Text>
         <Mini label="▸" onPress={() => set({ key: (plan.key + 1) % 12 })} disabled={disabled} />
-        <Mini label={plan.minor ? 'm' : 'M'} onPress={() => set({ minor: !plan.minor })} disabled={disabled} />
+      </Row>
+      <Row label="Modo">
+        <Mini label="maior" wide on={!plan.minor} onPress={() => set({ minor: false })} disabled={disabled} />
+        <Mini label="menor" wide on={plan.minor} onPress={() => set({ minor: true })} disabled={disabled} />
       </Row>
       <Row label="Escala">
         {[0, 1].map((i) => (
