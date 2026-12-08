@@ -58,6 +58,8 @@ const MUSIC_GAIN = 0.5; // música −6 dB no mix (a tomada fica como saiu do am
  */
 export type SyncFile = {
   version: 1 | 2;
+  /** Ajuste fino de ouvido (ms, somado ao atraso; + = música mais tarde no mix). */
+  nudgeMs?: number;
   /** Quando a tomada começou (ms, relógio de parede). */
   startedAt?: number;
   timbre?: { name: string; dump: PatchDump } | null;
@@ -95,7 +97,14 @@ type Armed = {
 export type AmpAccess = { readCurrent(): Promise<PatchDump>; loadDump(d: PatchDump): Promise<void> } | null;
 
 /** Resumo de uma tomada para a lista (lido do .sync.json). */
-export type TakeMeta = { songTitle: string | null; timbreName: string | null; hasTimbre: boolean; startedAt: number | null };
+export type TakeMeta = {
+  songTitle: string | null; timbreName: string | null; hasTimbre: boolean; startedAt: number | null;
+  /** Dá para misturar com a música (tocou, 100 %, tom 0). */
+  canMix: boolean;
+  /** Atraso usado no mix sem o ajuste fino, e o ajuste fino (ms). */
+  baseDelayMs: number;
+  nudgeMs: number;
+};
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export const syncPathOf = (wav: string) => wav.replace(/\.wav$/, '.sync.json');
@@ -209,8 +218,7 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
   /** Faz o `_mix.wav`: com a música alinhada se der (100 %, tom 0), senão só a tomada (para ouvir/exportar). */
   /** Mapa tomada → música (gravada sem calibração e a saída agora tem uma: usa a calibrada). */
   const songMap = useCallback((sync: SyncFile) => {
-    const cal = !sync.calibrated ? delaysRef.current[sync.output] : undefined;
-    const delayMs = cal ? cal.delayMs : sync.delayMs;
+    const delayMs = baseDelay(sync, delaysRef.current) + (sync.nudgeMs ?? 0);
     return { delayMs, map: takeMap(sync.log, sync.startNs, sync.endNs, sync.frames, delayMs).map };
   }, []);
 
@@ -283,7 +291,7 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
     try {
       if (!KatanaUsb) throw new Error('módulo USB indisponível');
       await KatanaUsb.writeSyncFile(syncPathOf(res.path), JSON.stringify(sync));
-      setMetas((m) => ({ ...m, [res.path!]: metaOf(sync) }));
+      setMetas((m) => ({ ...m, [res.path!]: metaOf(sync, delaysRef.current) }));
       if (withSong) {
         setNote(
           `Alinhada com "${a.song!.title}"` +
@@ -397,6 +405,65 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
     }
   }, [mixWith]);
 
+  // ajuste fino: uma mudança por vez (o mix reescreve o mesmo arquivo)
+  const nudgeChain = useRef<Promise<void>>(Promise.resolve());
+  const listeningRef = useRef(listening);
+  listeningRef.current = listening;
+
+  /** Ajuste fino do alinhamento (ms): grava no .sync.json, refaz o mix e, se estava ouvindo, continua do mesmo ponto. */
+  const setNudge = useCallback((f: RecordingFile, nudgeMs: number) => {
+    const run = async () => {
+      const usb = KatanaUsb;
+      const P = KatanaPlayer;
+      if (!usb || !P || !f.syncPath) return;
+      try {
+        const sync = parseSync(await usb.readSyncFile(f.syncPath));
+        if (!canMixSong(sync)) return;
+        sync.nudgeMs = Math.round(nudgeMs);
+        await usb.writeSyncFile(f.syncPath, JSON.stringify(sync));
+        setMetas((m) => ({ ...m, [f.path]: metaOf(sync, delaysRef.current) }));
+        const mix = mixPathOf(f.path);
+        const was = listeningRef.current === mix;
+        const frame = was ? P.getClock().frame : 0;
+        const playing = was && P.getState().playing;
+        await mixWith(f.path, sync);
+        if (was && listeningRef.current === mix) {
+          await P.loadFile(mix);
+          P.seek(Math.round(frame));
+          if (playing) P.play();
+        }
+      } catch (e) {
+        setNote('Ajuste: ' + msg(e));
+      }
+    };
+    nudgeChain.current = nudgeChain.current.then(run);
+    return nudgeChain.current;
+  }, [mixWith]);
+
+  /** Leva o atraso desta tomada (com o ajuste fino) para o fone: vale para as próximas tomadas. */
+  const applyNudgeToOutput = useCallback(async (f: RecordingFile) => {
+    const usb = KatanaUsb;
+    if (!usb || !f.syncPath) return;
+    try {
+      await nudgeChain.current;
+      const sync = parseSync(await usb.readSyncFile(f.syncPath));
+      const d = delaysRef.current;
+      const eff = Math.round(baseDelay(sync, d) + (sync.nudgeMs ?? 0));
+      setPref('syncDelays', {
+        ...d,
+        [sync.output]: { delayMs: eff, spreadMs: d[sync.output]?.spreadMs ?? 0, at: Date.now(), label: sync.outputLabel, mode: 'ouvido' },
+      });
+      sync.delayMs = eff;
+      sync.calibrated = true;
+      sync.nudgeMs = 0;
+      await usb.writeSyncFile(f.syncPath, JSON.stringify(sync));
+      setMetas((m) => ({ ...m, [f.path]: metaOf(sync, d) }));
+      setNote(`Atraso de ${sync.outputLabel}: ${eff} ms (vale para as próximas tomadas)`);
+    } catch (e) {
+      setNote('Ajuste: ' + msg(e));
+    }
+  }, []);
+
   /** Põe o timbre gravado com a tomada no som atual do amp (patch temporário; os canais não mudam). */
   const useTimbre = useCallback(async (f: RecordingFile) => {
     const a = ampRef.current;
@@ -423,9 +490,9 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
       const add: Record<string, TakeMeta> = {};
       for (const f of missing) {
         try {
-          add[f.path] = metaOf(parseSync(await usb.readSyncFile(f.syncPath!)));
+          add[f.path] = metaOf(parseSync(await usb.readSyncFile(f.syncPath!)), delaysRef.current);
         } catch {
-          add[f.path] = { songTitle: null, timbreName: null, hasTimbre: false, startedAt: null };
+          add[f.path] = { songTitle: null, timbreName: null, hasTimbre: false, startedAt: null, canMix: false, baseDelayMs: 0, nudgeMs: 0 };
         }
       }
       if (alive) setMetas((m) => ({ ...m, ...add }));
@@ -437,7 +504,7 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
 
   return {
     loaded, withMusic, setWithMusic, delay, outputLabel: outputLabel(p.output), calib, calibrate, cancelCalibration,
-    closeCalibration, mix, mixing, note, setNote, record, listen, listening, stopListening, useTimbre, metas, exportTake,
+    closeCalibration, mix, mixing, note, setNote, record, listen, listening, stopListening, useTimbre, metas, exportTake, setNudge, applyNudgeToOutput,
     canCalibrate: loaded && !listening && r.capturing && !r.recording && calib.phase !== 'running' && calib.phase !== 'analyzing',
   };
 }
@@ -474,10 +541,17 @@ export function parseSync(text: string): SyncFile {
   return s;
 }
 
-export function metaOf(s: SyncFile): TakeMeta {
+export function metaOf(s: SyncFile, delays: Record<string, SyncDelay> = {}): TakeMeta {
   return {
     songTitle: s.song?.title ?? null, timbreName: s.timbre?.name ?? null, hasTimbre: !!s.timbre, startedAt: s.startedAt ?? null,
+    canMix: canMixSong(s), baseDelayMs: baseDelay(s, delays), nudgeMs: s.nudgeMs ?? 0,
   };
+}
+
+/** Atraso da tomada sem o ajuste fino: o da gravação, ou o calibrado agora se ela foi gravada sem calibração. */
+export function baseDelay(s: SyncFile, delays: Record<string, SyncDelay>): number {
+  const cal = !s.calibrated ? delays[s.output] : undefined;
+  return cal ? cal.delayMs : s.delayMs;
 }
 
 export function fmtSec(s: number): string {

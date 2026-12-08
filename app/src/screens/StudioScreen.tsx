@@ -72,6 +72,7 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
         <TopRow r={r} onTuner={() => setPanel('tuner')} onTest={() => setPanel('test')} />
         <SongStrip p={p} pa={pa} onCal={() => setPanel('cal')} onPickSong={() => setSide('songs')} />
         <WavePanel r={r} p={p} pa={pa} take={take} />
+        {take && !r.recording && pa.metas[take.path]?.canMix && <AlignRow pa={pa} take={take} meta={pa.metas[take.path]} />}
         <Transport r={r} pa={pa} take={take} meta={take ? pa.metas[take.path] : undefined} canTimbre={!!amp} onExport={() => setPanel('export')} />
         {!!pa.note && (
           <Text style={styles.note} numberOfLines={2} onPress={() => pa.setNote(null)}>
@@ -457,6 +458,46 @@ function Transport({ r, pa, take, meta, canTimbre, onExport }: { r: Recorder; pa
   );
 }
 
+/**
+ * Ajuste fino de ouvido do alinhamento música × guitarra. Cada toque muda o valor na hora; o mix é refeito
+ * 350 ms depois do último toque (e a tomada continua tocando do mesmo ponto).
+ */
+function AlignRow({ pa, take, meta }: { pa: PlayAlong; take: RecordingFile; meta: TakeMeta }) {
+  const [val, setVal] = useState(meta.nudgeMs);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => setVal(meta.nudgeMs), [take.path, meta.nudgeMs]);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+  const change = (v: number) => {
+    const nv = Math.max(-200, Math.min(200, v));
+    setVal(nv);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => pa.setNudge(take, nv), 350);
+  };
+  const busy = pa.mixing === take.path;
+  return (
+    <View style={styles.align}>
+      <View style={{ flexShrink: 1 }}>
+        <Text style={styles.alignTitle}>Alinhamento</Text>
+        <Text style={styles.small} numberOfLines={1}>
+          {busy ? 'refazendo o mix…' : `atraso ${Math.round(meta.baseDelayMs + val)} ms · + = música depois`}
+        </Text>
+      </View>
+      <View style={{ flex: 1 }} />
+      <SmallBtn label="−10" onPress={() => change(val - 10)} />
+      <SmallBtn label="−1" onPress={() => change(val - 1)} />
+      <Text style={styles.alignVal} onPress={() => change(0)} accessibilityLabel="Ajuste fino; toque para zerar">
+        {val > 0 ? '+' : ''}
+        {val} ms
+      </Text>
+      <SmallBtn label="+1" onPress={() => change(val + 1)} />
+      <SmallBtn label="+10" onPress={() => change(val + 10)} />
+      <SmallBtn label="Usar no fone" onPress={() => pa.applyNudgeToOutput(take)} disabled={val === 0 || busy} />
+    </View>
+  );
+}
+
 function usePlayerPositionIf(on: boolean) {
   const pos = usePlayerPosition();
   return on ? pos : null;
@@ -717,6 +758,9 @@ const styles = StyleSheet.create({
   meter: { width: 70, gap: 3 },
   meterTrack: { height: 4, borderRadius: 2, backgroundColor: C.track, overflow: 'hidden' },
   meterFill: { height: 4 },
+  align: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, backgroundColor: C.panel },
+  alignTitle: { color: C.text, fontSize: 12, fontWeight: '700' },
+  alignVal: { color: C.accent, fontSize: 14, fontWeight: '700', minWidth: 64, textAlign: 'center', fontVariant: ['tabular-nums'] },
   transport: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   recBtn: { width: 52, height: 52, borderRadius: 26, borderWidth: 2, borderColor: C.border2, alignItems: 'center', justifyContent: 'center', backgroundColor: C.control },
   recIcon: { width: 22, height: 22, borderRadius: 11, backgroundColor: RED },
