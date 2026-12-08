@@ -335,8 +335,8 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   só bloqueia música que não tocou ou tom mudado no meio (`pitchEnd` no `.sync.json`; o tom não está no relógio);
   `canMixSong` recalcula (tomadas antigas passam a misturar). Mix com Sonic é mais lento que o direto (estimar ~20–50× o
   tempo real no celular).
-- **Vídeo da câmera** (08/12, branch `feature/camera` sobre `feature/mix-velocidade`; compila, testes do PC ok, **nada
-  testado no celular**; o usuário aprova antes de mesclar). Biblioteca: **expo-camera 58** (`CameraView` = CameraX; pacote
+- **Vídeo da câmera** (08/12, branch `feature/camera`, mesclada na master em 08/12; compila, testes do PC ok, **nada
+  testado no celular**). Biblioteca: **expo-camera 58** (`CameraView` = CameraX; pacote
   do SDK, plugin de permissões, sem worklets/Nitro; o vision-camera não daria o instante do 1º quadro de graça
   também). Studio → canto do painel da forma de onda (`src/video/VideoCorner.tsx`): "Só áudio"/"Vídeo", prévia 128×72,
   ⟲ troca de câmera (frontal padrão), "▶ vídeo" abre `<tomada>_video.mp4` no player do Android (`openFile`).

@@ -7,7 +7,7 @@
  * trocar de janela); usePlayAlong grava junto, guarda timbre/alinhamento e faz o mix de cada tomada.
  */
 import { ComponentRef, memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, GestureResponderEvent, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, FlatList, GestureResponderEvent, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { KatanaPlayer, PLAYER_RATE } from '../../modules/katana-player';
 import { KatanaUsb, RecordingFile } from '../../modules/katana-usb';
 import { formatClock, meterFraction } from '../audio/meter';
@@ -36,6 +36,20 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
   const p = usePlayer();
   const music = useMusicLibrary();
   const pa = usePlayAlong(r, p, amp);
+  // som não continua fora do Studio: sair da tela ou o app ir para segundo plano pausa (e o mix sendo ouvido
+  // devolve a música ao player)
+  const paRef = useRef(pa);
+  paRef.current = pa;
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'active') KatanaPlayer?.pause();
+    });
+    return () => {
+      sub.remove();
+      KatanaPlayer?.pause();
+      if (paRef.current.listening) paRef.current.stopListening().then(() => KatanaPlayer?.pause());
+    };
+  }, []);
   const video = useTakeVideo(r, pa);
   const [side, setSide] = useState<'takes' | 'songs'>('takes');
   const [sel, setSel] = useState<string | null>(null);

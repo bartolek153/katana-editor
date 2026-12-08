@@ -5,6 +5,7 @@ import Svg, { Path } from 'react-native-svg';
 import { dropIn, dropOut, enterItem, fadeIn, reorder, sheetIn, sheetOut, tabIn } from '../ui/motion';
 import { EqTab } from './EqTab';
 import { PresetsTab } from './PresetsTab';
+import { TabIcon } from '../ui/TabIcon';
 import { StudioScreen } from './StudioScreen';
 import { SettingsButton } from './SettingsScreen';
 import { usePref } from '../prefs/store';
@@ -187,9 +188,10 @@ function TopBar({ k, tab, goTab, chanOpen, setChanOpen, onSave, saving }: { k: K
             disabled={!t.ready}
             style={[styles.tab, tab === t.id && styles.tabOn]}
             accessibilityRole="tab"
+            accessibilityLabel={t.label}
             accessibilityState={{ selected: tab === t.id, disabled: !t.ready }}
           >
-            <Text style={[styles.tabText, tab === t.id ? styles.tabTextOn : !t.ready && styles.tabTextSoon]}>{t.label}</Text>
+            <TabIcon name={t.id} color={tab === t.id ? '#FFFFFF' : t.ready ? C.muted : C.faint} />
           </Pressable>
         ))}
       </View>
@@ -247,9 +249,15 @@ function pedalType(p: PanelState, b: PedalKey) {
   return typeOf(b, f.types[f.color]);
 }
 
+/** Nome mostrado de um tipo de efeito: o pedal real de referência (preferência "Pedal real"), se houver. */
+function shownName(t: { name: string; ref?: string | null }, realNames: boolean): string {
+  return realNames && t.ref ? t.ref : t.name;
+}
+
 function PedalBlock({ k, block, selected, onOpen }: { k: Katana; block: PedalKey; selected: boolean; onOpen: () => void }) {
   const p = k.panel!;
   const t = pedalType(p, block);
+  const [realNames] = usePref('realNames');
   const on = block === 'pedalfx' ? p.pedalfx.on : p.fx[block].on;
   const led = block === 'pedalfx' ? C.accent : COLORS[p.fx[block].color].hex;
   return (
@@ -262,7 +270,7 @@ function PedalBlock({ k, block, selected, onOpen }: { k: Katana; block: PedalKey
         <PedalIcon type={t} height={67} />
       </Pressable>
       <Text style={styles.pedalLabel}>{SECTION_LABEL[block]}</Text>
-      <Text style={styles.pedalType} numberOfLines={1}>{t?.name ?? '—'}</Text>
+      <Text style={styles.pedalType} numberOfLines={1}>{t ? shownName(t, realNames) : '—'}</Text>
       <LedButton
         on={on}
         color={led}
@@ -366,8 +374,11 @@ function EditPanel({ k, block, onPick }: { k: Katana; block: Block; onPick: () =
   const isFx = block !== 'amp' && block !== 'pedalfx';
   const t = block === 'amp' ? undefined : pedalType(p, block);
   const title = SECTION_LABEL[block];
-  const typeName = block === 'amp' ? AMP_TYPES[p.amp[AMP.type]] : t?.name ?? '—';
-  const sub = block === 'amp' ? 'tipo de amplificador' : t?.ref ? `≈ ${t.ref}` : 'efeito BOSS';
+  const [realNames] = usePref('realNames');
+  const typeName = block === 'amp' ? AMP_TYPES[p.amp[AMP.type]] : t ? shownName(t, realNames) : '—';
+  // a outra forma do nome vai embaixo: com "Pedal real", o nome do Katana; senão, o pedal de referência
+  const sub =
+    block === 'amp' ? 'tipo de amplificador' : !t?.ref ? 'efeito BOSS' : realNames ? `no Katana: ${t.name}` : `≈ ${t.ref}`;
 
   const knob = (c: Control, addr: Addr, i: number) => {
     const v = vals?.[i] ?? c.min;
@@ -585,7 +596,7 @@ const styles = StyleSheet.create({
   chevron: { fontSize: 12, color: C.muted },
   dirtyDot: { position: 'absolute', top: -4, right: -4, width: 12, height: 12, borderRadius: 6, backgroundColor: C.accent, borderWidth: 2, borderColor: C.bg },
   tabs: { flexDirection: 'row', gap: 2, padding: 3, borderRadius: 12, backgroundColor: '#1B1C20', borderWidth: 1, borderColor: C.line },
-  tab: { height: 38, paddingHorizontal: 14, borderRadius: 9, justifyContent: 'center' },
+  tab: { height: 38, width: 54, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   tabOn: { backgroundColor: C.track },
   tabText: { fontSize: 13, fontWeight: '600', color: C.muted },
   tabTextOn: { color: '#FFFFFF' },
