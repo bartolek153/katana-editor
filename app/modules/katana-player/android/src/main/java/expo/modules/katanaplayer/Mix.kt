@@ -22,8 +22,11 @@ import java.nio.channels.FileChannel
 object Mix {
   class Result(val frames: Long, val clipped: Long, val musicFrames: Long)
 
-  /** WAV float 32 (tomada da captura USB), mapeado na memória. */
-  class TakeWav(file: File) {
+  /**
+   * WAV float 32 (tomada da captura USB), mapeado na memória. `growing` = a gravação ainda está em andamento
+   * (o cabeçalho é reescrito só a cada 1 s): vale o tamanho do arquivo, até `maxFrames` (≥ 0).
+   */
+  class TakeWav(file: File, growing: Boolean = false, maxFrames: Long = -1) {
     val channels: Int
     val frames: Long
     val samples: FloatBuffer
@@ -46,7 +49,7 @@ object Mix {
             tag = f.short.toInt() and 0xFFFF; nch = f.short.toInt(); rate = f.int; f.int; f.short; bits = f.short.toInt()
           } else if (id == "data") {
             dataOff = off + 8
-            dataLen = if (len == 0L || dataOff + len > size) size - dataOff else len
+            dataLen = if (growing || len == 0L || dataOff + len > size) size - dataOff else len
             break
           }
           off += 8 + len + (len and 1)
@@ -54,7 +57,7 @@ object Mix {
         if ((tag != 3 && tag != 0xFFFE) || bits != 32 || nch <= 0 || dataOff < 0) throw IOException("tomada não é WAV float 32 bits")
         if (rate != PlayerEngine.RATE) throw IOException("tomada a $rate Hz (esperado ${PlayerEngine.RATE})")
         channels = nch
-        frames = dataLen / (4L * nch)
+        frames = (dataLen / (4L * nch)).let { if (maxFrames >= 0) minOf(it, maxFrames) else it }
         samples = ch.map(FileChannel.MapMode.READ_ONLY, dataOff, frames * 4 * nch).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
       }
     }

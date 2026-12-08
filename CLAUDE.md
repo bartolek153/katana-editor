@@ -390,6 +390,36 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
 - Metrônomo (`routine/metronome.ts`): o clique nativo só toca com algo carregado → WAV de silêncio de 20 s (cache) em loop
   com nº inteiro de tempos. Tira a música do Studio (escolher de novo lá). Testes: `routine/model.test.ts`.
 
+## Looper (08/12, branch `feature/looper`, mesclada na master em 08/12; compila e passa nos testes do PC, **falta testar no celular**)
+- Studio → seletor **Tomadas | Looper** no topo (`StudioScreen.tsx` → `LooperView.tsx`; lógica em `src/looper/`).
+  Looper de pedal: a 1ª camada define o loop; REC com o loop tocando arma a próxima camada para a **volta seguinte**
+  (1 camada = 1 volta); REC durante a gravação enfileira mais uma (mesma tomada, sem buraco); ■ = Parar (a camada
+  termina ali, a fila é cancelada; sem gravação, pausa). Modos: **Compassos** (N compassos no BPM, metrônomo e
+  contagem de 1 compasso: o player começa na batida 1 do último compasso, `countInStart`) e **Livre** (REC abre,
+  REC fecha; o loop começa a tocar no tempo de quem fechou, `freeStartFrame`). Por camada: volume, mudo, solo,
+  timbre (patch lido do amp ao armar; "Timbre" = `loadDump`), ajuste fino (refaz o recorte), apagar; desfazer/refazer.
+- **Motor**: `PlayerEngine` em modo looper (`looperLoad(L)`): `LayerMixer.kt` soma N camadas float estéreo (WAV
+  mapeado na memória) em loop [0, L) sem Sonic; ganho/mudo/entrada/saída em rampa de 10 ms (camada nova entra de onde
+  o cursor estiver). Relógio igual ao da música (cada volta = salto no registro); `looperInfo()` conta as voltas
+  ouvidas (`pass`, `wrapNs`); `setClickPasses(n)` = clique só nas primeiras n voltas depois do seek (contagem).
+- **Alinhamento** (`align.ts`): a volta é achada no registro do relógio (`fitClock`, trecho que começa no quadro 0
+  perto do instante da volta); posição p ouvida em h(p) → capturada em h(p) + atraso da saída (`syncDelays`, o mesmo
+  do tocar junto) + ajuste fino → quadro da tomada pela taxa da captura. `LoopFiles.cut` recorta com Hermite (deriva
+  ~10 ppm), emenda do loop = os últimos 5 ms viram em rampa o que tocava antes da volta (pré-rolagem), Parar no meio =
+  rampa + silêncio. Recorte da tomada **enquanto ela cresce**: `KatanaUsb.recordingClock()` (C `ac_engine_rec_clock`)
+  dá início/quadros/fim da gravação em andamento; corta `delay + 300 ms` depois do fim da volta.
+- **Persistência**: `gravacoes/loop_AAAAMMDD_HHMMSS/` com `session.json` (ajustes, tamanho, camadas, refazer),
+  `layer_<id>.wav` (float 32 estéreo, L quadros) e as tomadas cruas `rec_<n>.wav` (gravadas lá com
+  `startRecording({ subdir })`; ficam para refazer o recorte; somem quando nenhuma camada usa). Funções de arquivo no
+  katana-player (`looperNewSession/Sessions/ReadText/WriteText/Delete`, só dentro de `loop_*`).
+- **Exportar**: `looperExport` = mix das camadas (volume/mudo/solo) repetido 1–16×, normaliza se passar de 0 dBFS,
+  rampa de 30 ms no fim → WAV 16 bits ou M4A → Compartilhar / Salvar em Música.
+- Sair do Looper/Studio ou ir para segundo plano: Parar nas camadas abertas, recorta o que deu, fecha a tomada,
+  `unload` (de volta em Tomadas a música é recarregada). Calibração do atraso só em Tomadas (precisa de música).
+- Testes: `src/looper/looper.test.ts` (tamanho/contagem, ganhos, desfazer, session.json, volta no relógio simulado
+  com deriva/pausa, agenda) e `LooperTest.kt` (soma, mudo, emenda sem clique, camada entrando no lugar certo, recorte
+  com deriva e emenda, Parar, arquivo crescendo, exportação).
+
 ## Afinador (07/12; ligado à captura e à aba Studio → Afinador; **testado no amp com a guitarra: OK**)
 - **Ligação (07/12):** `audio_core` ganhou uma derivação `tap` (thread de escrita, quadros já saneados);
   `katana_audio.c` liga `tuner_tap` → `tuner_push(x + 2, n, 4)`; JNI `nativeTunerConfig`/`nativeTunerRead`;

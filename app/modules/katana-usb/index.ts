@@ -42,6 +42,11 @@ declare class KatanaUsbModule extends NativeModule<Events> {
   /** Para e espera o WAV fechar. wasRecording false = não estava gravando (devolve a última gravação). */
   stopRecording(): Promise<RecordingResult & { wasRecording: boolean }>;
   audioState(): AudioState;
+  /**
+   * Relógio da gravação em andamento (o WAV pode ser lido enquanto cresce, ex. o looper): instante (ns,
+   * CLOCK_MONOTONIC) do 1º quadro, quadros já escritos e instante do fim do último. recording false = nada.
+   */
+  recordingClock(): { recording: boolean; startNs: number | null; frames: number; endNs: number | null };
   /** Gravações na pasta do app (as com cabeçalho velho, de quando o app morreu gravando, são reparadas). */
   listRecordings(): Promise<RecordingFile[]>;
   /** Pico absoluto por bloco de `hop` quadros do canal `channel` (0 = 1º) de uma gravação. */
@@ -82,6 +87,8 @@ export type RecordingOptions = {
   fadeMs?: number;
   /** Nome do arquivo (sem .wav); padrão take_AAAAMMDD_HHMMSS. */
   name?: string;
+  /** Subpasta da sessão do looper (`loop_…` dentro de gravações): a tomada não aparece na lista. */
+  subdir?: string;
 };
 
 export type EndReason = 'user' | 'device' | 'io' | 'limit' | 'capture' | 'none';

@@ -53,6 +53,9 @@ object KatanaAudio {
   /** Preenche out (S_TOTAL) e zera a janela do medidor. */
   @JvmStatic external fun nativeStatus(out: DoubleArray)
 
+  /** Relógio da gravação em andamento: out = [início ns, quadros escritos, fim ns]. 1 = gravando. */
+  @JvmStatic external fun nativeRecordingClock(out: DoubleArray): Int
+
   /** Último erro da thread USB ("" se nenhum). */
   @JvmStatic external fun nativeError(): String
 

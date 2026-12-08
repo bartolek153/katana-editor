@@ -426,6 +426,31 @@ static void test_time(void) {
   }
   CHECK(worst < 0.2e6, "erro do instante %.3f ms (jitter até %.1f ms)", worst / 1e6, maxJitter / 1e6);
   CHECK(isnan(ac_engine_index_ns(&e, 48000ull * 40)), "longe das marcas: NAN");
+
+  /* relógio da gravação em andamento (looper): bate com o resultado ao parar */
+  double rc[3];
+  CHECK(ac_engine_rec_clock(&e, rc) == 0 && isnan(rc[0]), "sem gravação: rec_clock 0");
+  char err[200], path[600];
+  snprintf(path, sizeof path, "%s/relogio.wav", dir);
+  CHECK(ac_engine_start_recording(&e, path, NULL, AC_LAYOUT_STEREO, 0, err, sizeof err) == 0, "gravar: %s", err);
+  CHECK(ac_engine_rec_clock(&e, rc) == 0, "pedida mas não adotada: 0");
+  uint64_t base = 48000ull * 30 / 384 * 384;
+  for (int k = 0; k < 250; k++) { /* 2 s */
+    push_frames(&e, 384);
+    ac_engine_consume(&e, 0);
+    ac_engine_mark_time(&e, t0 + (double)(base + (uint64_t)(k + 1) * 384) * 1e9 / 48000 * (1 - ppm));
+  }
+  CHECK(ac_engine_rec_clock(&e, rc) == 1, "gravando: rec_clock 1");
+  CHECK(rc[1] == 250 * 384, "quadros escritos %.0f", rc[1]);
+  double want0 = t0 + (double)base * 1e9 / 48000 * (1 - ppm);
+  CHECK(fabs(rc[0] - want0) < 0.2e6, "início %.3f ms fora", (rc[0] - want0) / 1e6);
+  CHECK(fabs((rc[2] - rc[0]) - rc[1] * 1e9 / 48000 * (1 - ppm)) < 0.2e6, "fim − início");
+  ac_result res;
+  ac_engine_stop_recording(&e, 0, &res); /* sem thread consumidora: só pede; o finish fecha */
+  ac_engine_finish(&e, AC_END_USER);
+  ac_engine_last_result(&e, &res);
+  CHECK(fabs(res.startNs - rc[0]) < 1, "startNs ao parar = rec_clock");
+  CHECK(ac_engine_rec_clock(&e, rc) == 0, "parou: rec_clock 0");
   ac_engine_free(&e);
 }
 

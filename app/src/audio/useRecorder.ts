@@ -11,6 +11,10 @@ import { Hold, holdPeaks } from './meter';
 
 export type Recorder = ReturnType<typeof useRecorder>;
 
+let mounts = 0;
+/** Alguma tela com o gravador aberta (o looper desliga a captura ao parar se não houver). */
+export const recorderMounted = () => mounts > 0;
+
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function useRecorder() {
@@ -48,6 +52,7 @@ export function useRecorder() {
   useEffect(() => {
     const usb = KatanaUsb;
     if (!usb) return;
+    mounts++;
     const subs = [
       usb.addListener('onAudioLevel', (l) => {
         setLevel(l);
@@ -81,6 +86,7 @@ export function useRecorder() {
     startCapture();
     refresh();
     return () => {
+      mounts--;
       subs.forEach((x) => x.remove());
       if (!usb.audioState().recording) usb.stopCapture().catch(() => {});
     };

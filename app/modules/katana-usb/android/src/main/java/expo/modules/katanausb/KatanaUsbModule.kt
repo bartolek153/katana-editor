@@ -208,7 +208,7 @@ class KatanaUsbModule : Module() {
       audio.stop()
     }
 
-    /** Começa a gravar (liga a captura se precisar). Opções: layout, fadeMs, name. */
+    /** Começa a gravar (liga a captura se precisar). Opções: layout, fadeMs, name, subdir (pasta loop_… do looper). */
     AsyncFunction("startRecording") { opts: Map<String, Any?>? ->
       if (!audio.capturing) {
         val dev = device ?: throw CodedException("NOT_OPEN", "USB não está aberto", null)
@@ -224,6 +224,11 @@ class KatanaUsbModule : Module() {
 
     Function("audioState") {
       audio.state()
+    }
+
+    /** Gravação em andamento: { recording, startNs, frames, endNs } (mesmo relógio do katana-player). */
+    Function("recordingClock") {
+      audio.recordingClock()
     }
 
     AsyncFunction("listRecordings") {

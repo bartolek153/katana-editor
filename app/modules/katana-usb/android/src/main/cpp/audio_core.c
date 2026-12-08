@@ -431,6 +431,7 @@ static void finalize(ac_engine *e, int reason, const char *error) {
   e->rec = NULL;
   pthread_mutex_lock(&e->mu);
   e->armed = 0;
+  e->recAdopted = 0;
   e->stopReq = 0;
   e->recFrames = r->frames;
   e->recLost = res.lostFrames;
@@ -490,6 +491,8 @@ size_t ac_engine_consume(ac_engine *e, double now) {
     e->rec->overrunAtStart = atomic_load(&e->overrunFrames);
     e->rec->pktErrAtStart = atomic_load(&e->pktErrors);
     e->rec->startIndex = e->consumed; /* o 1º quadro gravado é o próximo a sair do anel */
+    e->recStartIndex = e->rec->startIndex;
+    e->recAdopted = 1;
   }
   if (e->rec && e->stopReq) {
     ac_rec *r = e->rec;
@@ -586,6 +589,22 @@ void ac_engine_status(ac_engine *e, double *o) {
   o[AC_S_MISALIGNED] = atomic_load(&e->misaligned);
   o[AC_S_RING_FRAMES] = (double)(ac_ring_readable(&e->ring) / AC_FRAME);
   o[AC_S_USB_DEAD] = atomic_load(&e->usbDead);
+}
+
+int ac_engine_rec_clock(ac_engine *e, double out[3]) {
+  pthread_mutex_lock(&e->mu);
+  int on = e->armed && e->recAdopted;
+  uint64_t start = e->recStartIndex, frames = e->recFrames;
+  pthread_mutex_unlock(&e->mu);
+  if (!on) {
+    out[0] = out[2] = NAN;
+    out[1] = 0;
+    return 0;
+  }
+  out[0] = ac_engine_index_ns(e, start);
+  out[1] = (double)frames;
+  out[2] = ac_engine_index_ns(e, start + frames);
+  return 1;
 }
 
 void ac_engine_last_result(ac_engine *e, ac_result *out) {

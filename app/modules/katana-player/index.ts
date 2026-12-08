@@ -111,6 +111,8 @@ export type PlayerState = {
   volume: number;
   loop: { enabled: boolean; a: number; b: number };
   click: { enabled: boolean; bpm: number; beatsPerBar: number; offsetFrames: number; volume: number };
+  /** Modo looper (looperLoad): tamanho do loop e camadas no mixer; null/ausente = música. */
+  looper?: { length: number; layers: string[] } | null;
   /** Só nos eventos: 'ended' | 'focus' | 'noisy' | 'error'. */
   reason?: string;
 };
@@ -216,6 +218,69 @@ declare class KatanaPlayerModule extends NativeModule<Events> {
   muxVideo(camPath: string, audioPath: string, outPath: string, offsetMs: number): Promise<VideoMuxResult>;
   /** Abre o arquivo no app do Android que souber mostrar (ex.: o vídeo da tomada). */
   openFile(path: string, mime: string): void;
+
+  // ---------------- looper (src/looper/) ----------------
+  /**
+   * Modo looper: no lugar da música, um mixer de camadas de `length` quadros tocando em loop [0, length) (sem
+   * velocidade/tom). O relógio é o mesmo (posição = quadro do loop; cada volta é um salto). Pausado no início.
+   * Para voltar à música: `load` de novo (ou `unload`).
+   */
+  looperLoad(length: number): void;
+  /** Camada (WAV float 32 estéreo de `length` quadros, numa sessão): entra em rampa de 10 ms de onde o cursor estiver. */
+  looperAddLayer(id: string, path: string, gain: number): Promise<void>;
+  /** Ganho (0–4; 0 = mudo) em rampa de 10 ms. */
+  looperSetGain(id: string, gain: number): void;
+  /** Tira a camada (rampa de saída). */
+  looperRemoveLayer(id: string): void;
+  looperClearLayers(): void;
+  /** Clique só nas primeiras `n` voltas depois do seek (−1 = sempre): contagem antes da 1ª camada. */
+  setClickPasses(n: number): void;
+  looperInfo(): LooperInfo;
+  /**
+   * Recorta uma volta da tomada (`takePath`, WAV float 32 da sessão) numa camada `outPath` de `length` quadros.
+   * `map` = [posição do loop, quadro da tomada (fracionário; ≤ −1e12 = sem dado), …] de `src/looper/align.ts`.
+   */
+  looperCut(takePath: string, map: number[], outPath: string, opts: LoopCutOptions): Promise<LoopCutResult>;
+  looperPeaks(path: string, n: number): Promise<number[]>;
+  /** Mix das camadas × ganhos repetido `repeats` vezes → WAV 16 bits (normaliza se passar de 0 dBFS). */
+  looperExport(paths: string[], gains: number[], length: number, repeats: number, outPath: string, fadeOutMs: number): Promise<LoopExportResult>;
+  /** Pasta das gravações (as sessões ficam em `loop_…` dentro dela). */
+  looperRoot(): string;
+  /** Cria a pasta de uma sessão nova e devolve o caminho. */
+  looperNewSession(): Promise<string>;
+  looperSessions(): Promise<{ dir: string; name: string; modified: number; bytes: number }[]>;
+  /** Só `.json` dentro de uma sessão (troca atômica). */
+  looperWriteText(path: string, text: string): Promise<void>;
+  looperReadText(path: string): Promise<string>;
+  /** Apaga um arquivo de uma sessão ou a pasta da sessão inteira. */
+  looperDelete(path: string): Promise<void>;
 }
+
+export type LooperInfo = {
+  active: boolean;
+  length: number;
+  layers: string[];
+  /** Voltas completadas (ouvidas) desde o último seek, e o instante (ns) da última volta. */
+  pass: number;
+  wrapNs: number;
+  frame: number;
+  ns: number;
+  playing: boolean;
+  precise: boolean;
+};
+
+export type LoopCutOptions = {
+  length: number;
+  /** Quadros da tomada além deste ficam de fora (Parar no meio da volta). */
+  maxTakeFrame?: number;
+  /** Rampa nas bordas e emenda do loop (quadros; padrão 240 = 5 ms). */
+  fadeFrames?: number;
+  /** A tomada ainda está sendo gravada: vale o tamanho do arquivo, até `takeFrames`. */
+  growing?: boolean;
+  takeFrames?: number;
+};
+
+export type LoopCutResult = { path: string; frames: number; validFrames: number; peak: number; seam: boolean; ms: number };
+export type LoopExportResult = { path: string; frames: number; peak: number; gain: number; clipped: number; ms: number };
 
 export const KatanaPlayer = requireOptionalNativeModule<KatanaPlayerModule>('KatanaPlayer');
