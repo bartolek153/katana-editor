@@ -378,6 +378,18 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
 - **Timbre da música** (`Song.timbre`, patch inteiro): "Guardar o som atual"; ao carregar a música vai para o amp
   (`loadDump`, sem gravar em canal), uma vez por música (`appliedTimbreFor`).
 
+## Rotina de estudo (08/12, EXPERIMENTAL; aba com ícone de calendário; `screens/RoutineScreen.tsx`, `src/routine/`)
+- Do e-book do usuário (`assets/ebook_removed.pdf`, curso de 30 min/dia): 3 blocos (técnica, harmonia, vocabulário),
+  ciclo A (posições: escalas e tríades) → B (conexão e ritmo) → C (expressão, 2 cordas, ouvido) → livre. Textos resumidos
+  com palavras nossas em `routine/model.ts` (`DAYS`); plano da semana (tom maior/menor, 2 formas CAGED da escala, 2 de
+  acordes, grupo de tríades, par de cordas), progresso em `routine.json` (dia de hoje, BPM por exercício, sessões).
+- Ferramentas: 2 digitações sorteadas das 24 permutações, braço 0–15 com a escala + regiões CAGED **aproximadas**
+  (`cagedRegion`; menor = região da forma maior equivalente da relativa), tríades do campo no grupo de cordas (3 inversões
+  em cores), campo harmônico + progressão sorteada, divisões 1–4 por tempo. Sessão: cronômetro por exercício, Próximo,
+  registra e passa para o próximo dia.
+- Metrônomo (`routine/metronome.ts`): o clique nativo só toca com algo carregado → WAV de silêncio de 20 s (cache) em loop
+  com nº inteiro de tempos. Tira a música do Studio (escolher de novo lá). Testes: `routine/model.test.ts`.
+
 ## Afinador (07/12; ligado à captura e à aba Studio → Afinador; **testado no amp com a guitarra: OK**)
 - **Ligação (07/12):** `audio_core` ganhou uma derivação `tap` (thread de escrita, quadros já saneados);
   `katana_audio.c` liga `tuner_tap` → `tuner_push(x + 2, n, 4)`; JNI `nativeTunerConfig`/`nativeTunerRead`;
