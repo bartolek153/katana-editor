@@ -174,6 +174,12 @@ public class Sonic {
     public void setPitch(
         float pitch)
     {
+        // A taxa da reamostragem (rate*pitch) muda: as posições da anterior não valem mais (sem isso
+        // adjustRate lê fora da sincTable e o player cai; como no sonicSetPitch do sonic.c).
+        if (pitch != this.pitch) {
+            this.oldRatePosition = 0;
+            this.newRatePosition = 0;
+        }
         this.pitch = pitch;
     }
 
@@ -875,6 +881,11 @@ public class Sonic {
         }
         if(numOutputSamples == originalNumOutputSamples) {
             return;
+        }
+        // Defesa: posições de outra taxa (não deveria acontecer depois do setPitch/setRate).
+        if(oldRatePosition >= oldSampleRate || newRatePosition > newSampleRate) {
+            oldRatePosition = 0;
+            newRatePosition = 0;
         }
         moveNewSamplesToPitchBuffer(originalNumOutputSamples);
         // Leave at least N pitch samples in the buffer
