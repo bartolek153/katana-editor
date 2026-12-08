@@ -7,7 +7,7 @@
  * trocar de janela); usePlayAlong grava junto, guarda timbre/alinhamento e faz o mix de cada tomada.
  */
 import { ComponentRef, memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, FlatList, GestureResponderEvent, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, FlatList, GestureResponderEvent, Modal, ScrollView, Pressable, StyleSheet, Text, View } from 'react-native';
 import { KatanaPlayer, PLAYER_RATE } from '../../modules/katana-player';
 import { KatanaUsb, RecordingFile } from '../../modules/katana-usb';
 import { formatClock, meterFraction } from '../audio/meter';
@@ -21,6 +21,7 @@ import { C } from '../ui/theme';
 import { PlayerTestScreen } from './PlayerTestScreen';
 import { CalibrationModal, StudioTestTab } from './StudioTestTab';
 import { TunerTab } from './TunerTab';
+import { StudyPanel, useSpeedTrainer, useStudy } from './StudySheet';
 import { VideoCorner } from '../video/VideoCorner';
 import { hasVideo } from '../video/exportVideo';
 import { TakeVideo, useTakeVideo } from '../video/useTakeVideo';
@@ -29,13 +30,15 @@ const RED = '#F85149';
 const LANE_BARS = 160;
 const TAKE_BARS = 160;
 
-type Panel = null | 'tuner' | 'cal' | 'test' | 'export';
+type Panel = null | 'tuner' | 'cal' | 'test' | 'export' | 'study';
 
 export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; insetLeft: number; insetRight: number }) {
   const r = useRecorder();
   const p = usePlayer();
   const music = useMusicLibrary();
   const pa = usePlayAlong(r, p, amp);
+  const study = useStudy(p, music, amp, pa.setNote);
+  const trainer = useSpeedTrainer(p);
   // som não continua fora do Studio: sair da tela ou o app ir para segundo plano pausa (e o mix sendo ouvido
   // devolve a música ao player)
   const paRef = useRef(pa);
@@ -88,7 +91,7 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
     <View style={[styles.root, { paddingLeft: 12 + insetLeft, paddingRight: 12 + insetRight }]}>
       <View style={styles.main}>
         <TopRow r={r} onTuner={() => setPanel('tuner')} onTest={() => setPanel('test')} />
-        <SongStrip p={p} pa={pa} onCal={() => setPanel('cal')} onPickSong={() => setSide('songs')} />
+        <SongStrip p={p} pa={pa} onCal={() => setPanel('cal')} onPickSong={() => setSide('songs')} onStudy={() => setPanel('study')} trainerOn={trainer.active} />
         <WavePanel r={r} p={p} pa={pa} take={take} video={video} />
         {take && !r.recording && pa.metas[take.path]?.canMix && <AlignRow pa={pa} take={take} meta={pa.metas[take.path]} />}
         <Transport r={r} pa={pa} take={take} meta={take ? pa.metas[take.path] : undefined} canTimbre={!!amp} onExport={() => setPanel('export')} video={video} />
@@ -104,6 +107,11 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
         <View style={{ height: 300 }}>
           <TunerTab capturing={r.capturing} />
         </View>
+      </Sheet>
+      <Sheet visible={panel === 'study'} title={study.song ? `Estudo · ${study.song.title}` : 'Estudo'} onClose={() => setPanel(null)} wide>
+        <ScrollView style={{ maxHeight: 280 }}>
+          <StudyPanel p={p} study={study} trainer={trainer} canTimbre={!!amp} />
+        </ScrollView>
       </Sheet>
       <Sheet visible={panel === 'cal'} title="Fone e atraso" onClose={() => setPanel(null)}>
         <CalPanel pa={pa} />
@@ -138,7 +146,7 @@ function TopRow({ r, onTuner, onTest }: { r: Recorder; onTuner: () => void; onTe
 
 // ---------------------------------------------------------------- faixa da música
 
-function SongStrip({ p, pa, onCal, onPickSong }: { p: Player; pa: PlayAlong; onCal: () => void; onPickSong: () => void }) {
+function SongStrip({ p, pa, onCal, onPickSong, onStudy, trainerOn }: { p: Player; pa: PlayAlong; onCal: () => void; onPickSong: () => void; onStudy: () => void; trainerOn: boolean }) {
   const st = p.state;
   const loaded = pa.loaded && !pa.listening;
   const loop = st?.loop;
@@ -194,6 +202,7 @@ function SongStrip({ p, pa, onCal, onPickSong }: { p: Player; pa: PlayAlong; onC
         <Stepper label="vel" text={`${speedPct}%`} onMinus={() => p.setSpeed(Math.max(50, speedPct - 5))} onPlus={() => p.setSpeed(Math.min(150, speedPct + 5))} onReset={() => p.setSpeed(100)} disabled={!loaded} />
         <Stepper label="tom" text={`${pitch > 0 ? '+' : ''}${pitch}`} onMinus={() => p.setPitch(Math.max(-6, pitch - 1))} onPlus={() => p.setPitch(Math.min(6, pitch + 1))} onReset={() => p.setPitch(0)} disabled={!loaded} />
         <SmallBtn label={`Clique ${p.click.bpm}`} on={p.click.enabled} onPress={() => p.setClick({ enabled: !p.click.enabled })} disabled={!loaded} />
+        <SmallBtn label={trainerOn ? 'Estudo ●' : 'Estudo'} on={trainerOn} onPress={onStudy} disabled={!p.song} />
       </View>
     </View>
   );

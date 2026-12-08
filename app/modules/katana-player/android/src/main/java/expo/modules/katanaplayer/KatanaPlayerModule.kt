@@ -204,6 +204,25 @@ class KatanaPlayerModule : Module() {
 
     Function("getOutputInfo") { eng().outputInfo() }
 
+    // ---------------- andamento ----------------
+
+    /** BPM e batida da música decodificada (null se não decodificada ou sem pulso claro). Ver Tempo.kt. */
+    AsyncFunction("analyzeTempo") { file: String, promise: Promise ->
+      mixExec.execute {
+        try {
+          val f = cacheFor(file)
+          if (!f.exists()) { promise.resolve(null); return@execute }
+          val t0 = System.nanoTime()
+          val r = Tempo.analyze(Wav16(f))
+          Log.i(TAG, "andamento $file: ${r?.bpm} BPM (${r?.minBpm}–${r?.maxBpm}), batida ${r?.beatFrame}, conf ${r?.confidence}, ${(System.nanoTime() - t0) / 1_000_000} ms")
+          promise.resolve(r?.let { mapOf("bpm" to it.bpm, "beatFrame" to it.beatFrame.toDouble(), "confidence" to it.confidence, "minBpm" to it.minBpm, "maxBpm" to it.maxBpm) })
+        } catch (e: Throwable) {
+          Log.e(TAG, "analyzeTempo", e)
+          promise.reject(CodedException("TEMPO_FAILED", "Não consegui analisar o andamento: ${e.message}", e))
+        }
+      }
+    }
+
     // ---------------- exportar ----------------
 
     /** Pasta dos arquivos exportados (cache; o que está lá some ao limpar o cache). */

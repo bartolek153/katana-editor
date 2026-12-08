@@ -3,6 +3,8 @@
  * em musicStore.ts e os áudios no módulo nativo (files/music/<file>).
  */
 
+import { PatchDump, isCompleteDump } from '../amp/patch';
+
 export type Song = {
   id: string;
   /** Nome do arquivo em files/music (chave no módulo nativo). */
@@ -21,6 +23,10 @@ export type Song = {
   /** Quadro (48 kHz) de uma batida 1, para o clique cair no tempo da música. */
   beatFrame?: number | null;
   loop?: { a: number; b: number } | null; // quadros
+  /** Faixa de andamento achada na análise (min ≠ max: a música muda de andamento). null = não analisada. */
+  tempoRange?: { min: number; max: number } | null;
+  /** Timbre lembrado: vai para o amp (som atual, sem gravar em canal) ao carregar a música. */
+  timbre?: { name: string; dump: PatchDump } | null;
 };
 
 export type MusicLibrary = { v: 1; songs: Song[] };
@@ -75,6 +81,9 @@ export function parseMusicLibrary(text: string | null): MusicLibrary {
         bpm: isNum(s.bpm) ? s.bpm : null,
         beatFrame: isNum(s.beatFrame) ? s.beatFrame : null,
         loop,
+        // campos novos só quando existem (músicas antigas continuam iguais ao salvar/ler)
+        ...(s.tempoRange && isNum(s.tempoRange.min) && isNum(s.tempoRange.max) ? { tempoRange: { min: s.tempoRange.min, max: s.tempoRange.max } } : {}),
+        ...(s.timbre && typeof s.timbre.name === 'string' && isCompleteDump(s.timbre.dump) ? { timbre: { name: s.timbre.name, dump: s.timbre.dump } } : {}),
       });
     }
     return { v: 1, songs };
@@ -138,7 +147,7 @@ export function removeSong(lib: MusicLibrary, id: string): MusicLibrary {
 export function updateSong(
   lib: MusicLibrary,
   id: string,
-  patch: Partial<Pick<Song, 'title' | 'artist' | 'bpm' | 'beatFrame' | 'loop' | 'durationMs'>>,
+  patch: Partial<Pick<Song, 'title' | 'artist' | 'bpm' | 'beatFrame' | 'loop' | 'durationMs' | 'tempoRange' | 'timbre'>>,
 ): MusicLibrary {
   return {
     ...lib,

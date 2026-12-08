@@ -366,6 +366,18 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   só guitarra, Compartilhar e Salvar (Filmes); (f) vídeo de 3–5 min: tempo de montar, tamanho, memória; (g) negar o
   microfone: grava sem som e alinha pelo relógio; (h) trocar de aba gravando (a tela desmonta: o vídeo se perde).
 
+## Estudo com a música (08/12, Studio → botão "Estudo"; `screens/StudySheet.tsx`; não testado no celular)
+- **BPM automático** (`Tempo.kt`, `KatanaPlayer.analyzeTempo`): ataques a cada 10 ms (graves <150 Hz + agudos >2 kHz, log,
+  subida), autocorrelação 60–200 BPM com peso em 120 e reforço do 2× lag, refino do período pela grade, fase = grade
+  com mais ataques. Em janelas de 20 s: mediana das confiáveis e refino só no trecho que bate (±3 %); `tempoRange`
+  guarda a faixa (música que muda de andamento). Testes JVM `TempoTest` (sintético 76–142 BPM: < 0,05 BPM, fase < 7 ms;
+  `TEMPO_WAV=arquivo.wav` analisa um real — backing do solo de Stairway: intro ~86, depois 97–99 → 99,2 BPM, batida em
+  390 ms). Música sem BPM é analisada sozinha ao carregar; "Detectar BPM" e "Batida 1 aqui" no Estudo.
+- **Treino de velocidade** (`player/trainer.ts` testado + `useSpeedTrainer`): loop A–B começa em X %, sobe Y % a cada N
+  voltas até a meta (volta detectada pela posição voltando ao começo do loop).
+- **Timbre da música** (`Song.timbre`, patch inteiro): "Guardar o som atual"; ao carregar a música vai para o amp
+  (`loadDump`, sem gravar em canal), uma vez por música (`appliedTimbreFor`).
+
 ## Afinador (07/12; ligado à captura e à aba Studio → Afinador; **testado no amp com a guitarra: OK**)
 - **Ligação (07/12):** `audio_core` ganhou uma derivação `tap` (thread de escrita, quadros já saneados);
   `katana_audio.c` liga `tuner_tap` → `tuner_push(x + 2, n, 4)`; JNI `nativeTunerConfig`/`nativeTunerRead`;

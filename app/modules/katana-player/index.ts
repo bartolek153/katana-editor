@@ -89,6 +89,8 @@ export type VideoMuxResult = {
 
 export type SharedItem = { uri: string; mime: string | null };
 
+export type TempoInfo = { bpm: number; beatFrame: number; confidence: number; minBpm: number; maxBpm: number };
+
 export type PositionEvent = {
   frame: number;
   ns: number;
@@ -181,6 +183,8 @@ declare class KatanaPlayerModule extends NativeModule<Events> {
    * `outPath` (WAV 16 bits estéreo). `map` = [quadroTomada, quadroMúsica, …] de `takeSync.ts` (quadro da
    * música < 0 = parada). Só para velocidade 100 % e tom 0. `songFile` vazio = só a tomada (map [0, -1]).
    */
+  /** BPM e batida (quadro) da música decodificada; null se não decodificada ou sem pulso claro. */
+  analyzeTempo(file: string): Promise<TempoInfo | null>;
   /** Pasta dos arquivos exportados (cache do app). */
   exportDir(): string;
   /** Apaga exportados com mais de `maxAgeMs`. */
