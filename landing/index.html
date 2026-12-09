@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Katana Editor</title>
-<meta name="claude:search" content="Página de apresentação de portfólio de um app Android que edita os timbres de um amplificador de guitarra pelo USB, com gravação, looper, afinador, player de backing track e rotina de estudo. Estilo japonês em preto e branco, como um livro impresso com tinta sumi: um ensō de pincel em volta da foto do amp, um cabo USB animado até o celular, uma corda de guitarra que vibra e toca ao clicar e capturas de tela do app. Landing page, vitrine de projeto pessoal.">
+<meta name="claude:search" content="Página de apresentação de portfólio de um app Android que edita os timbres de um amplificador de guitarra pelo USB, com gravação, looper, afinador, player de backing track e rotina de estudo. Estilo japonês em preto e branco, como um livro impresso com tinta sumi: um ensō de pincel em volta da foto do amp, um cabo USB animado até o celular e capturas de tela do app. Landing page, vitrine de projeto pessoal.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE  occasion, hushed but alive: a portfolio piece shown like a printed Japanese art book that moves when touched
    IDEA   a sumi-ink book of plates: washi page, black ink, a brush ensō, vertical captions, the kanji 刀 as the seal
-   PICTURE the real amp inside a freshly painted ensō, a USB cable pulsing from it to a phone running the app; a guitar string to pluck
+   PICTURE the real amp inside a freshly painted ensō, a USB cable pulsing from it to a phone running the app
    COLOUR paper white and sumi black only (inverted at night); screenshots in grey ink, colour on touch
    TYPE   Shippori Mincho (titles, kanji) + Zen Kaku Gothic New (text)
-   LAYOUT laptop: title and text left, the amp/ensō/phone stage right, string band beneath; phone: seal, title, stage, string, text */
+   LAYOUT laptop: title and text left, the amp/ensō/phone stage right; phone: seal, title, stage, text */
 :root{color-scheme:light dark;--bg:light-dark(#f7f6f2,#0b0b0b);--ink:light-dark(#0b0b0b,#f2f1ec);--soft:light-dark(#55534e,#a9a7a0);--line:light-dark(#0b0b0b,#f2f1ec);--hair:light-dark(#d6d4cd,#2b2a28);--glow:light-dark(rgba(0,0,0,0),rgba(242,241,236,.13))}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
@@ -80,12 +80,6 @@ nav .links a:hover,nav .links a:focus-visible{color:var(--ink)}
 .hanko{width:58px;height:58px;border:2px solid var(--ink);border-radius:8px;display:grid;place-items:center;transform:rotate(-6deg)}
 .hanko .kanji{width:40px}
 .cap{margin:10px 0 0;font-size:14px;line-height:1.5;color:var(--soft);text-align:center}
-.string{padding-block:0}
-.str{position:relative;height:150px;border-block:1px solid var(--hair);cursor:crosshair;touch-action:pan-y}
-.str canvas{position:absolute;inset:0;width:100%;height:100%}
-.strcap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:10px 0 0;font-size:14px;color:var(--soft)}
-.strcap b{font-family:"Shippori Mincho",serif;color:var(--ink);font-size:18px;margin-right:8px}
-.note{font-variant-numeric:tabular-nums;white-space:nowrap}
 .plate{margin:0;position:relative}
 .frame{position:relative;border:1.5px solid var(--line);border-radius:28px;padding:clamp(8px,1.2vw,14px);background:var(--ink);transform:perspective(1100px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .5s cubic-bezier(.2,.7,.2,1)}
 .frame::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle at var(--gx,50%) var(--gy,50%),rgba(255,255,255,.22),transparent 45%);opacity:0;transition:opacity .4s}
@@ -94,7 +88,7 @@ nav .links a:hover,nav .links a:focus-visible{color:var(--ink)}
 .plate:hover img,.plate:focus-within img,.plate.color img{filter:none}
 .plate figcaption{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:14px;color:var(--soft)}
 .plate button{font:inherit;font-size:14px;color:var(--ink);background:none;border:1px solid var(--hair);border-radius:999px;padding:8px 16px;min-height:44px;cursor:pointer}
-.plate button:focus-visible,nav a:focus-visible,.cta a:focus-visible,.str:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.plate button:focus-visible,nav a:focus-visible,.cta a:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 .rule{border:0;border-top:1px solid var(--line);margin:0}
 .sec{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(18px,3vw,48px);align-items:start}
 .side{position:sticky;top:90px;display:flex;gap:14px;align-items:flex-start}
@@ -150,7 +144,7 @@ footer .end{width:clamp(80px,10vw,130px)}
 footer p{margin:0 0 6px}
 footer .cta{margin-top:10px}
 @media(max-width:900px){.split,.split.even{grid-template-columns:minmax(0,1fr)}.trio{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.flow div:nth-child(2){border-right:0}.flow div:nth-child(-n+2){border-bottom:1px solid var(--bg)}.hero{grid-template-columns:minmax(0,1fr)}.stage{max-width:640px;margin:0 auto}}
-@media(max-width:600px){.sec{grid-template-columns:minmax(0,1fr)}.side{position:static}.vline{display:none}.kan{writing-mode:horizontal-tb;font-size:64px}.kan small{display:inline;margin:0 0 0 12px;letter-spacing:.2em}nav .links{gap:14px}.frame{border-radius:18px}.frame img{border-radius:10px}.hanko{width:46px;height:46px}.hanko .kanji{width:32px}.str{height:120px}footer .wrap{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.sec{grid-template-columns:minmax(0,1fr)}.side{position:static}.vline{display:none}.kan{writing-mode:horizontal-tb;font-size:64px}.kan small{display:inline;margin:0 0 0 12px;letter-spacing:.2em}nav .links{gap:14px}.frame{border-radius:18px}.frame img{border-radius:10px}.hanko{width:46px;height:46px}.hanko .kanji{width:32px}footer .wrap{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.pin::after{animation:none}.reveal,.amp img,.shadow,.phone .dev,.cable .p,.flow div::before,.flow .tok{animation:none}.reveal{stroke-dashoffset:0}.lay,.frame,.frame img,.cta a,.brush path{transition:none}.brush path{stroke-dashoffset:0}.flow .tok{display:none}}
 </style>
 </head>
@@ -195,13 +189,6 @@ footer .cta{margin-top:10px}
     </div>
   </div>
 </header>
-
-<section class="band string" aria-label="Corda de guitarra interativa">
-  <div class="wrap">
-    <div class="str" id="str" tabindex="0" role="button" aria-label="Corda de guitarra: toque ou clique para ouvir uma nota"><canvas id="strc"></canvas></div>
-    <div class="strcap"><span><b lang="ja">弦</b>Passe o dedo ou o mouse na corda. Toque para ouvir: cada ponto é uma casa, de E2 até a oitava.</span><span class="note" id="note" aria-live="polite">E2 · 82,4 Hz</span></div>
-  </div>
-</section>
 
 <section class="band" style="padding-top:clamp(28px,4vw,56px)">
   <div class="wrap">
@@ -498,89 +485,6 @@ footer .cta{margin-top:10px}
   addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
   addEventListener('resize', onScroll);
   onScroll();
-
-  // corda: equação da onda em 1D; o ponteiro puxa a corda e solta ao sair; toque toca a nota (Karplus-Strong)
-  const box = document.getElementById('str'), cv = document.getElementById('strc'), ctx = cv.getContext('2d');
-  const noteEl = document.getElementById('note');
-  const NAMES = ['E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B', 'C', 'C♯', 'D', 'D♯', 'E'];
-  let W = 0, H = 0, N = 0, y = [], v = [], ink = '#000', soft = '#888', running = false, pull = null, audio = null;
-  const colors = () => { const cs = getComputedStyle(box); ink = cs.color; soft = getComputedStyle(noteEl).color; };
-  const size = () => {
-    const r = box.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
-    W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    N = Math.max(60, (W / 5) | 0); y = new Float32Array(N); v = new Float32Array(N); colors(); draw();
-  };
-  const draw = () => {
-    ctx.clearRect(0, 0, W, H);
-    const mid = H * 0.45;
-    // casas: marcas de traste e pontos nas casas 3, 5, 7, 9, 12
-    ctx.fillStyle = soft; ctx.strokeStyle = soft; ctx.lineWidth = 1;
-    for (let f = 1; f <= 12; f++) {
-      const x = W * f / 12.5;
-      ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.moveTo(x, mid - 26); ctx.lineTo(x, mid + 26); ctx.stroke();
-      ctx.globalAlpha = 0.8;
-      if ([3, 5, 7, 9].includes(f)) { ctx.beginPath(); ctx.arc(x - W / 25, H - 18, 3.5, 0, 7); ctx.fill(); }
-      if (f === 12) { for (const dx of [-7, 7]) { ctx.beginPath(); ctx.arc(x - W / 25 + dx, H - 18, 3.5, 0, 7); ctx.fill(); } }
-    }
-    ctx.globalAlpha = 1; ctx.strokeStyle = ink; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
-    ctx.beginPath();
-    for (let i = 0; i < N; i++) { const x = W * i / (N - 1); i ? ctx.lineTo(x, mid + y[i]) : ctx.moveTo(x, mid + y[i]); }
-    ctx.stroke();
-  };
-  const step = () => {
-    let e = 0;
-    for (let k = 0; k < 3; k++) {
-      for (let i = 1; i < N - 1; i++) v[i] += (y[i - 1] + y[i + 1] - 2 * y[i]) * 0.45;
-      for (let i = 1; i < N - 1; i++) { v[i] *= 0.993; y[i] += v[i]; }
-    }
-    if (pull) {
-      const c = Math.round(pull.x / W * (N - 1));
-      for (let i = 1; i < N - 1; i++) { const g = Math.exp(-(((i - c) / 3) ** 2)); y[i] += (pull.dy - y[i]) * g * 0.5; v[i] *= 1 - g * 0.5; }
-    }
-    for (let i = 0; i < N; i++) e += Math.abs(y[i]) + Math.abs(v[i]);
-    draw();
-    if (e > 0.5 || pull) requestAnimationFrame(step); else { y.fill(0); v.fill(0); draw(); running = false; }
-  };
-  const kick = () => { if (!running && !reduce) { running = true; requestAnimationFrame(step); } };
-  const pluck = (x, amp) => {
-    const c = Math.round(x / W * (N - 1));
-    for (let i = 1; i < N - 1; i++) { const d = i < c ? i / c : (N - 1 - i) / (N - 1 - c); y[i] = amp * Math.max(0, d); }
-    kick();
-  };
-  const fretAt = x => Math.max(0, Math.min(12, Math.round(x / W * 12.5)));
-  const showNote = f => { const hz = 82.41 * 2 ** (f / 12); noteEl.textContent = `${NAMES[f]}${f >= 8 ? 3 : 2} · ${hz.toFixed(1).replace('.', ',')} Hz`; return hz; };
-  box.addEventListener('pointermove', e => {
-    const r = box.getBoundingClientRect(), x = e.clientX - r.left, dy = e.clientY - r.top - H * 0.45;
-    showNote(fretAt(x));
-    if (reduce) return;
-    pull = Math.abs(dy) < 34 ? { x, dy: Math.max(-30, Math.min(30, dy)) } : null;
-    kick();
-  });
-  box.addEventListener('pointerleave', () => { pull = null; });
-  const play = x => {
-    const hz = showNote(fretAt(x));
-    try {
-      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-      const sr = audio.sampleRate, len = (sr * 2.4) | 0, p = Math.round(sr / hz), buf = audio.createBuffer(1, len, sr), o = buf.getChannelData(0);
-      let last = 0;
-      for (let n = 0; n < p; n++) { last = 0.6 * last + 0.4 * (Math.random() * 2 - 1); o[n] = last; }
-      o[p] = o[0];
-      for (let n = p + 1; n < len; n++) o[n] = 0.4985 * (o[n - p] + o[n - p - 1]);
-      const src = audio.createBufferSource(), g = audio.createGain();
-      g.gain.value = 0.35; src.buffer = buf; src.connect(g).connect(audio.destination); src.start();
-    } catch (err) { /* sem áudio: só a corda vibra */ }
-    pluck(x, 22 * (Math.random() < 0.5 ? -1 : 1));
-  };
-  box.addEventListener('click', e => play(e.clientX - box.getBoundingClientRect().left));
-  box.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); play(W * (0.2 + Math.random() * 0.6)); } });
-  const ro = new ResizeObserver(size);
-  ro.observe(box);
-  const mo = new MutationObserver(() => { colors(); draw(); });
-  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { colors(); draw(); });
-  // um toque sozinho na primeira vez que a corda aparece, para mostrar que ela vibra
-  const once = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { once.disconnect(); setTimeout(() => pluck(W * 0.3, 18), 900); } }, { threshold: 0.6 });
-  once.observe(box);
 }
 
   // painel: passar o mouse num item destaca o marcador na foto

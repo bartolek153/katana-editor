@@ -56,7 +56,10 @@ class Decoder(
       codec = MediaCodec.createDecoderByType(mime)
       // Pede saída em float (sem quantizar em 16 bits antes do resampler nem cortar o overshoot do MP3).
       // Nem todo decodificador aceita: aí configura sem pedir e a saída vem em 16 bits.
+      // WAV (audio/raw): o "decodificador" só repassa os bytes; pedir float faz o formato de saída dizer float com
+      // os bytes ainda em 16 bits (lidos como float = lixo/NaN). Para ele, usa o formato do próprio arquivo.
       try {
+        if (mime == "audio/raw") throw IllegalStateException("PCM: sem conversão")
         val f = MediaFormat(inFmt).apply { setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_FLOAT) }
         codec.configure(f, null, null, 0)
       } catch (e: Exception) {
