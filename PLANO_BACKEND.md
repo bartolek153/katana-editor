@@ -96,8 +96,37 @@ Um usuário só → `PK=USER` e `Query` por prefixo de SK. Listagens incrementai
   - Issue pública: título, descrição, versão do app/Android/modelo do celular/amp, labels `bug`|`enhancement` + `via-app`,
     e **só o ID do reporte** para log/print (privados no S3: `reports/<id>/log.txt`, `screenshot.png`).
     `katana-cli reports show <id>` baixa log e print; `katana-cli idea "texto"` / `katana-cli bug "texto"` registram pelo PC. Repositório/labels/modelo do corpo no SSM (`github/repo`,
-    `github/labels`, `github/issue_template`); token em SecureString `github/token` (fine-grained PAT só com Issues: write
+    `github/labels_bug` / `github/labels_idea`, `github/issue_template`); token em SecureString `github/token` (fine-grained PAT só com Issues: write
     no repo). Limite: 20 reportes/dia (SSM `reports/daily_limit`).
+  - **Implementado** (`internal/reports`, `internal/githubissues`, `cmd/katana-cli/cmd_reports.go`):
+    - Item `REPORT#<id>` com `status` `draft|submitted`, `version`, `submittingUntil` (trava de 1 min contra dois /submit
+      simultâneos → 409) e TTL de 180 dias (igual ao ciclo de vida de `reports/` no S3).
+    - Limite diário conta os reportes **criados** no dia em America/Sao_Paulo; `reports/daily_limit` ≤ 0 = sem limite.
+    - Bug exige `app.version` e `device.model` (a CLI manda `katana-cli` + `PC <so>/<arq>`); ideia aceita sem.
+    - Corpo da issue: descrição + tabela (App, Android, Celular, Amp) + "Anexos privados: log ✓/— / print ✓/— — ID do
+      reporte". Menções viram `@`+espaço de largura zero (não notificam); células sem `|`, quebras de linha nem crases,
+      ≤ 80 caracteres. Nunca o log nem URL assinada. `github/issue_template` (text/template, campos de `reports.IssueData`:
+      `.ID .Kind .Title .Description .App .Android .Device .Amp .HasLog .HasScreenshot`); inválido = usa o padrão.
+    - Erro do GitHub → 502 `upstream` (trava solta, dá para repetir: `katana-cli reports submit <id>`); token/repo faltando → 500.
+    - CLI: `bug "título" [--desc t] [--log arq]` (últimos 200 KB do log), `idea "título" [--desc t]`,
+      `reports show <id> [--save pasta]` (padrão `reporte-<id>/`), `reports submit <id>`.
+  - **Configuração manual (uma vez por ambiente; não executado)**:
+    1. Token: GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate:
+       Resource owner = `bartolek153`, Repository access = **Only select repositories** → `katana-editor`,
+       Permissions → Repository → **Issues: Read and write** (o resto "No access"; Metadata: read entra sozinho),
+       validade de até 1 ano (anotar para renovar). Gravar no SSM (o Terraform cria o parâmetro vazio e ignora o valor):
+       ```
+       aws ssm put-parameter --region us-east-1 --name /katana/dev/github/token --type SecureString \
+         --value 'github_pat_...' --overwrite
+       ```
+       (repetir com `/katana/prod/...`; o valor vale em até 5 min, cache do `config.Params`). Evitar o token no
+       histórico do shell: `--value "$(cat /caminho/token)"` ou começar a linha com espaço.
+    2. Labels no repo (precisam existir antes; não contar com a API criando label que falta):
+       ```
+       gh label create bug --repo bartolek153/katana-editor --color d73a4a --description "Algo não funciona" --force
+       gh label create enhancement --repo bartolek153/katana-editor --color a2eeef --description "Ideia de melhoria" --force
+       gh label create via-app --repo bartolek153/katana-editor --color 1F6FEB --description "Enviado pelo app/CLI" --force
+       ```
 
 ## Worker (Lambda `katana-worker-<env>`, timeout 900 s)
 Eventos (JSON): `{type: "publish", postId}`, `{type: "refresh-ig-token"}`, `{type: "run-due"}`.

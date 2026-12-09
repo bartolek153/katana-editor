@@ -332,6 +332,8 @@ paths:
     post:
       tags: [reportes]
       summary: Cria a issue no GitHub (idempotente)
+      description: |
+        Se já tem issue, devolve a mesma. 409 = outro /submit do mesmo reporte em andamento (trava de 1 min).
       responses:
         '200':
           description: Issue criada
@@ -340,6 +342,7 @@ paths:
               schema: { $ref: '#/components/schemas/Report' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '502':
           description: GitHub recusou ou fora do ar (tentar de novo)
           content:
