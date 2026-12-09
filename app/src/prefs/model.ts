@@ -17,9 +17,11 @@ export type Prefs = {
   /** Atraso calibrado por saída de áudio (chave `outputKey` de src/player/usePlayAlong.ts). */
   syncDelays: Record<string, SyncDelay>;
   videoQuality: VideoQualityPref;
+  /** Tamanho da prévia da câmera no Studio. */
+  videoPreview: 'small' | 'large';
 };
 
-export const DEFAULT_PREFS: Prefs = { reduceMotion: 'system', realNames: false, syncDelays: {}, videoQuality: '720p' };
+export const DEFAULT_PREFS: Prefs = { reduceMotion: 'system', realNames: false, syncDelays: {}, videoQuality: '720p', videoPreview: 'small' };
 
 function parseSyncDelays(v: unknown): Record<string, SyncDelay> {
   const out: Record<string, SyncDelay> = {};
@@ -56,5 +58,6 @@ export function parsePrefs(text: string | null | undefined): Prefs {
     videoQuality: VIDEO_QUALITIES.includes(raw.videoQuality as VideoQualityPref)
       ? (raw.videoQuality as VideoQualityPref)
       : DEFAULT_PREFS.videoQuality,
+    videoPreview: raw.videoPreview === 'large' ? 'large' : 'small',
   };
 }

@@ -314,6 +314,14 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   Detalhes e roteiro de teste em `PLANO_GRAVACAO.md`.
 
 ## Studio (08/12, `app/src/screens/StudioScreen.tsx`; tag `v0.1.0` = versão antes dele)
+- **Reorganizado (08/12 à noite, pedido do usuário após testes; não testado no celular)**: modos Tomadas | Estudo | Looper
+  (lembrados entre montagens, junto com a música); Estudo = A–B num botão só (Marcar A → Marcar B → Limpar), vel, tom e o
+  antigo StudyPanel; ▶ grande toca o item da lateral aberta (tomada ou música); vídeo numa janela (`VideoSheetBody`),
+  prévia pequena/grande (pref `videoPreview`); alinhamento fino e "ver vídeo" na janela Exportar; afinador na barra do
+  pedalboard (`TunerButton.tsx`); músicas renomeáveis (segurar); Salvar = ícone de disquete; indicador DESCONECTADO.
+  **Calibração sem música**: o player toca o clique sobre `silence.ts` (WAV de silêncio) com 8 s de aquecimento
+  (`CAL_PRE_ROLL_S`, o atraso do BT cai ~20 ms no começo) e depois devolve a música; no Looper o looper sai do player
+  durante a calibração (`whenIdle`). Configurações abrem com Modal transparente (o opaco piscava branco).
 - Layout do protótipo: faixa da música (liga na gravação, atraso do fone, A/B/Loop, vel, tom, clique), formas de onda
   (música: `KatanaPlayer.songPeaks`; tomada: `recordingEnvelope`; tocar nelas = pular — usar `pageX` + `measureInWindow`,
   o `locationX` do Android vinha errado), transporte, Tomadas | Músicas. Afinador e telas de teste antigas em janelas.

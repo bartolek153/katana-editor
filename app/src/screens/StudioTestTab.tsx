@@ -227,15 +227,19 @@ export function CalibrationModal({ pa }: { pa: PlayAlong }) {
   let body = '';
   let beat: number | null = null;
   if (c.phase === 'running') {
-    beat = Math.floor((Date.now() - c.startedAt - 500) / c.beatMs);
+    const t = Date.now() - c.startedAt - c.preMs;
+    beat = Math.floor(t / c.beatMs);
+    const warm = t < 0 ? `Aquecendo o fone… ${Math.ceil(-t / 1000)}` : null;
     if (c.mode === 'captador') {
-      title = beat < 0 ? 'Prepare-se…' : beat < c.beats ? `Clique ${beat + 1} de ${c.beats}` : 'Pronto…';
+      title = warm ?? (beat < c.beats ? `Clique ${beat + 1} de ${c.beats}` : 'Pronto…');
       body =
         'Encoste o lado do fone que toca no captador da guitarra (o do braço ou o do meio), volume do celular alto, ' +
         'e abafe as cordas com a mão. Não toque: o captador ouve o clique pelo ímã do fone.';
     } else {
-      title = beat < 0 ? 'Prepare-se…' : beat < c.countIn ? `Contagem: ${beat + 1}` : beat < c.countIn + c.beats ? `Toque! ${beat - c.countIn + 1} de ${c.beats}` : 'Pronto…';
-      body = `Ouça o clique no fone. Depois de ${c.countIn} de contagem, toque uma nota curta e abafada (palm mute) junto com cada clique, ${c.beats} vezes.`;
+      title = warm ?? (beat < c.countIn ? `Contagem: ${beat + 1}` : beat < c.countIn + c.beats ? `Toque! ${beat - c.countIn + 1} de ${c.beats}` : 'Pronto…');
+      body = warm
+        ? 'Ouça o clique e entre no tempo, ainda sem tocar. Os primeiros segundos de um fone Bluetooth têm atraso instável e não contam.'
+        : `Depois de ${c.countIn} de contagem, toque uma nota curta e abafada (palm mute, palheta firme) junto com cada clique, ${c.beats} vezes.`;
     }
   } else if (c.phase === 'analyzing') {
     title = 'Analisando…';
@@ -244,7 +248,11 @@ export function CalibrationModal({ pa }: { pa: PlayAlong }) {
     title = r.ok ? `Atraso: ${Math.round(r.delayMs!)} ms` : 'Não deu para medir';
     body = r.ok
       ? `${c.output}: ${r.used.length} de ${r.clicks} notas usadas, variação ±${Math.round(r.spreadMs ?? 0)} ms. Guardado para esta saída.` +
-        ((r.spreadMs ?? 0) > 15 ? ' Variação alta: vale repetir.' : '')
+        ((r.spreadMs ?? 0) > 15
+          ? c.mode === 'tocar'
+            ? ' Variação alta: é normal tocando (o tempo da mão varia 10–30 ms). Para medir só os aparelhos, use "fone no captador".'
+            : ' Variação alta: vale repetir.'
+          : '')
       : c.mode === 'captador'
         ? `${r.notes} cliques captados de ${r.clicks} (sinal ${Math.round(r.peakDb)} dBFS, ruído ${Math.round(r.floorDb)}). Aumente o volume do celular e encoste o fone bem no captador.`
         : `${r.notes} notas encontradas, ${r.used.length} perto dos cliques (precisa de metade). Toque mais forte e curto, junto com o clique.`;
@@ -258,7 +266,7 @@ export function CalibrationModal({ pa }: { pa: PlayAlong }) {
       <View style={styles.modalBg}>
         <View style={styles.modal}>
           <Text style={styles.modalTitle}>{title}</Text>
-          {beat != null && c.phase === 'running' && c.countIn + c.beats <= 16 && (
+          {beat != null && c.phase === 'running' && beat >= 0 && c.countIn + c.beats <= 16 && (
             <View style={[styles.row, { justifyContent: 'center' }]}>
               {Array.from({ length: c.countIn + c.beats }, (_, i) => (
                 <View

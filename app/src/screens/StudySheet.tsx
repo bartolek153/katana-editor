@@ -1,5 +1,5 @@
 /**
- * Ferramentas de estudo com a música (Studio → "Estudo"): clique com BPM detectado sozinho, treino de
+ * Ferramentas de estudo com a música (Studio → modo Estudo): clique com BPM detectado sozinho, treino de
  * velocidade no loop A–B e o timbre lembrado por música.
  *
  * useStudy: ao carregar uma música, põe o timbre dela no amp (som atual, sem gravar em canal) e, se ela
@@ -197,7 +197,7 @@ export function StudyPanel({ p, study, trainer, canTimbre }: { p: Player; study:
 
       <Section title="Treino de velocidade">
         {!hasLoop ? (
-          <Text style={styles.hint}>Marque um trecho com A e B na faixa da música; o treino toca esse trecho em loop.</Text>
+          <Text style={styles.hint}>Marque um trecho com o botão A–B (acima); o treino toca esse trecho em loop.</Text>
         ) : (
           <>
             <View style={[styles.row, { flexWrap: 'wrap' }]}>
@@ -220,8 +220,8 @@ export function StudyPanel({ p, study, trainer, canTimbre }: { p: Player; study:
 
       <Section title="Cortar a música">
         <Text style={styles.hint}>
-          Marque A e B na faixa da música (toque na forma de onda para ir ao ponto, depois A ou B). O corte vira uma música
-          nova; a inteira continua na lista (as tomadas antigas dependem dela).
+          Marque o trecho com o botão A–B (toque na forma de onda para ir ao ponto). O corte vira uma música nova; a
+          inteira continua na lista (as tomadas antigas dependem dela).
         </Text>
         {hasLoop && loop ? (
           <View style={[styles.row, { flexWrap: 'wrap' }]}>

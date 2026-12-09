@@ -752,6 +752,8 @@ export function useLooper(amp: AmpAccess, output: OutputInfo | null, active: boo
 
   const activeRef = useRef(active);
   activeRef.current = active;
+  /** Fim do último shutdown (a calibração espera o looper sair do player antes de usá-lo). */
+  const idle = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     if (!active || !P) return;
     let alive = true;
@@ -766,7 +768,7 @@ export function useLooper(amp: AmpAccess, output: OutputInfo | null, active: boo
     })();
     return () => {
       alive = false;
-      shutdown();
+      idle.current = shutdown().catch(() => {});
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
@@ -785,7 +787,7 @@ export function useLooper(amp: AmpAccess, output: OutputInfo | null, active: boo
     canEdit: !plan.pending.length && !firstFree && !rec.current,
     delayMs: delay?.delayMs ?? null, outputLabel: outputLabel(output),
     recPress, stopPress, undo, redo, deleteLayer, setGain, toggleMute, toggleSolo, setSettings, useTimbre, setNudge,
-    applyNudgeToOutput, exportLoop,
+    applyNudgeToOutput, exportLoop, whenIdle: () => idle.current,
   };
 }
 

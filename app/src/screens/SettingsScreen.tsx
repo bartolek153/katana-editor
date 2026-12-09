@@ -54,13 +54,17 @@ export function SettingsButton({ k }: { k: Katana }) {
       {open && (
         <Modal
           visible
+          transparent
           animationType="none"
           onRequestClose={() => setOpen(false)}
           supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}
           statusBarTranslucent
           navigationBarTranslucent
         >
-          <SettingsScreen k={k} onClose={() => setOpen(false)} />
+          {/* transparente + fundo escuro próprio: o Modal opaco do Android abre branco antes de desenhar (piscava) */}
+          <View style={{ flex: 1, backgroundColor: C.bg }}>
+            <SettingsScreen k={k} onClose={() => setOpen(false)} />
+          </View>
         </Modal>
       )}
     </>
@@ -78,7 +82,7 @@ export function SettingsScreen({ k, onClose }: { k: Katana; onClose: () => void 
     setPage(p);
   };
   const sec = SYS_SECTIONS.find((s) => s.key === page);
-  const conn = k.link === 'reconnecting' ? 'RECONECTANDO' : k.kind === 'usb' ? 'USB' : 'SIMULADO';
+  const conn = k.link === 'reconnecting' ? 'RECONECTANDO' : k.kind === 'usb' ? 'USB' : 'DESCONECTADO';
 
   return (
     <Reanimated.View entering={fadeIn} style={styles.root}>
@@ -343,6 +347,7 @@ function PrefsPage() {
   const [motion, setMotion] = usePref('reduceMotion');
   const [realNames, setRealNames] = usePref('realNames');
   const [videoQuality, setVideoQuality] = usePref('videoQuality');
+  const [videoPreview, setVideoPreview] = usePref('videoPreview');
   const [sysReduce, setSysReduce] = useState<boolean | null>(null);
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setSysReduce);
@@ -370,13 +375,19 @@ function PrefsPage() {
       </PrefBlock>
       <PrefBlock
         title="Vídeo da câmera"
-        text="Resolução do vídeo gravado junto com a tomada no Studio. Maior = arquivo maior. Se o celular não tiver a escolhida, usa a maior que tiver. Vale a partir da próxima gravação."
+        text="Resolução do vídeo gravado junto com a tomada no Studio e tamanho da prévia da câmera (grande = ocupa a altura do painel da forma de onda). Maior = arquivo maior. Se o celular não tiver a escolhida, usa a maior que tiver. Vale a partir da próxima gravação."
       >
         <Seg
           label="RESOLUÇÃO"
           options={[[0, '720p'], [1, '1080p'], [2, '4K']]}
           value={VIDEO_QUALITIES.indexOf(videoQuality)}
           onPick={(i) => setVideoQuality(VIDEO_QUALITIES[i])}
+        />
+        <Seg
+          label="PRÉVIA"
+          options={[[0, 'PEQUENA'], [1, 'GRANDE']]}
+          value={videoPreview === 'large' ? 1 : 0}
+          onPick={(i) => setVideoPreview(i === 1 ? 'large' : 'small')}
         />
       </PrefBlock>
     </View>

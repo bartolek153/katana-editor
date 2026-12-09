@@ -11,6 +11,7 @@ import { usePlayerPosition } from '../player/usePlayer';
 import { LoopExport, Looper } from '../looper/useLooper';
 import { LoopLayer, LoopSettings, RATE, barBeat, beatPeriod, countInStart, effectiveGains, fmtLen, layerName, sessionTitle } from '../looper/model';
 import { C } from '../ui/theme';
+import { CalButton } from '../ui/CalButton';
 
 const RED = '#F85149';
 const COLORS = ['#58A6FF', '#3FB950', '#E8B500', '#DB61A2', '#A371F7', '#F0883E', '#39C5CF', '#FF7B72'];
@@ -81,9 +82,7 @@ function SettingsStrip({ lp, onSessions, onCal }: { lp: Looper; onSessions: () =
         <SmallBtn label="Metrônomo" on={bars && st.metronome} onPress={() => lp.setSettings({ metronome: !st.metronome })} disabled={!bars} />
         <SmallBtn label="Contagem" on={bars && st.countIn} onPress={() => lp.setSettings({ countIn: !st.countIn })} disabled={!bars} />
         <Stepper label="clique" text={`${Math.round(st.clickVolume * 100)}%`} onMinus={() => lp.setSettings({ clickVolume: st.clickVolume - 0.1 })} onPlus={() => lp.setSettings({ clickVolume: st.clickVolume + 0.1 })} disabled={!bars} />
-        <Pressable style={styles.calBtn} onPress={onCal} accessibilityLabel="Fone e compensação de atraso">
-          <Text style={[styles.calText, lp.delayMs == null && { color: C.warn }]}>🎧 {lp.delayMs != null ? `${Math.round(lp.delayMs)} ms` : 'calibrar'}</Text>
-        </Pressable>
+        <CalButton delayMs={lp.delayMs} onPress={onCal} />
         <View style={{ flex: 1 }} />
         <SmallBtn label="Sessões" onPress={onSessions} />
       </View>
@@ -535,8 +534,6 @@ const styles = StyleSheet.create({
   stepBtn: { width: 28, height: 30, alignItems: 'center', justifyContent: 'center' },
   stepText: { color: C.text, fontSize: 16, fontWeight: '700' },
   stepVal: { color: C.text, fontSize: 12, fontWeight: '700', minWidth: 44, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  calBtn: { height: 30, paddingHorizontal: 10, borderRadius: 8, justifyContent: 'center', backgroundColor: C.control },
-  calText: { color: C.accent, fontSize: 12, fontWeight: '700' },
   loop: { flex: 1, minHeight: 90, gap: 4, padding: 8, borderRadius: 12, backgroundColor: C.panel },
   waveTitle: { color: C.text, fontSize: 13, fontWeight: '700' },
   counter: { color: C.accent, fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'], minWidth: 48, textAlign: 'right' },

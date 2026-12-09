@@ -88,7 +88,8 @@ export function useRecorder() {
     return () => {
       mounts--;
       subs.forEach((x) => x.remove());
-      if (!usb.audioState().recording) usb.stopCapture().catch(() => {});
+      // outro usuário da captura aberto (ex.: afinador por cima do Studio): continua ligada
+      if (mounts === 0 && !usb.audioState().recording) usb.stopCapture().catch(() => {});
     };
   }, [refresh, startCapture]);
 

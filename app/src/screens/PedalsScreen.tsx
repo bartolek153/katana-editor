@@ -1,5 +1,5 @@
 import { ComponentRef, RefObject, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Reanimated from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { dropIn, dropOut, enterItem, fadeIn, reorder, sheetIn, sheetOut, tabIn } from '../ui/motion';
@@ -9,6 +9,7 @@ import { TabIcon } from '../ui/TabIcon';
 import { RoutineScreen } from './RoutineScreen';
 import { StudioScreen } from './StudioScreen';
 import { SettingsButton } from './SettingsScreen';
+import { TunerButton } from './TunerButton';
 import { usePref } from '../prefs/store';
 import { usePresets } from '../amp/presetStore';
 import { BlurTargetView, BlurView } from 'expo-blur';
@@ -202,10 +203,11 @@ function TopBar({ k, tab, goTab, chanOpen, setChanOpen, onSave, saving }: { k: K
         ))}
       </View>
       <SettingsButton k={k} />
+      <TunerButton />
       <View style={{ flex: 1 }} />
       <View style={styles.conn}>
         <View style={[styles.connDot, { backgroundColor: k.link === 'reconnecting' ? C.warn : k.kind === 'usb' ? C.ok : C.warn }]} />
-        <Text style={styles.connText}>{k.link === 'reconnecting' ? 'RECONECTANDO' : k.kind === 'usb' ? 'USB' : 'SIMULADO'}</Text>
+        <Text style={styles.connText}>{k.link === 'reconnecting' ? 'RECONECTANDO' : k.kind === 'usb' ? 'USB' : 'DESCONECTADO'}</Text>
       </View>
       <Pressable
         onPress={revert}
@@ -222,15 +224,23 @@ function TopBar({ k, tab, goTab, chanOpen, setChanOpen, onSave, saving }: { k: K
       <Pressable
         onPress={onSave}
         disabled={!canSave}
-        style={[styles.saveBtn, k.dirty || saving ? styles.saveOn : styles.saveOff]}
-        accessibilityLabel="Salvar no canal"
+        style={[styles.iconBtn, (k.dirty || saving) && styles.saveOn, !canSave && !saving && { opacity: 0.35 }]}
+        accessibilityLabel={saving ? 'Gravando no canal' : k.dirty || !WRITABLE_PATCHES.includes(p.patch) ? 'Salvar no canal' : 'Salvo'}
         accessibilityState={{ disabled: !canSave, busy: saving }}
       >
-        <Text style={[styles.saveText, { color: k.dirty || saving ? '#FFFFFF' : C.muted }]}>
-          {saving ? 'Gravando…' : k.dirty || !WRITABLE_PATCHES.includes(p.patch) ? 'Salvar' : 'Salvo'}
-        </Text>
+        {saving ? <ActivityIndicator color="#FFFFFF" /> : <FloppyIcon color={k.dirty ? '#FFFFFF' : C.text} />}
       </Pressable>
     </View>
+  );
+}
+
+function FloppyIcon({ color }: { color: string }) {
+  return (
+    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+      <Path d="M7 3v5h8V3" />
+      <Path d="M7 21v-7h10v7" />
+    </Svg>
   );
 }
 
@@ -612,10 +622,7 @@ const styles = StyleSheet.create({
   connText: { fontSize: 12, color: C.muted },
   iconBtn: { width: 44, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.border2 },
   // minWidth: cabe "Gravando…" sem deslocar o topo
-  saveBtn: { minWidth: 112, height: 44, paddingHorizontal: 18, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   saveOn: { backgroundColor: C.accentFill, borderColor: C.accentFill },
-  saveOff: { backgroundColor: 'transparent', borderColor: C.border },
-  saveText: { fontSize: 14, fontWeight: '700' },
 
   board: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: C.band },
   pedal: { width: 80, alignItems: 'center', gap: 6 },

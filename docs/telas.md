@@ -19,7 +19,7 @@ flowchart TD
   Sim --> Main
 
   subgraph Main["PedalsScreen"]
-    Top["Barra do topo<br/>canal + bolinha de alterado, Reverter, Salvar,<br/>indicador USB / RECONECTANDO / SIMULADO, engrenagem"]
+    Top["Barra do topo<br/>canal + bolinha de alterado, engrenagem, afinador,<br/>indicador USB / RECONECTANDO / DESCONECTADO, Reverter, Salvar (disquete)"]
     Top --> Tabs{"Abas"}
     Tabs --> Pedais["Pedais"]
     Tabs --> Mais["EQ e mais"]
@@ -34,6 +34,7 @@ flowchart TD
   Salvar -- "sim" --> Picker["ChannelPicker<br/>escolher canal"] --> Conf
   Top -- "Reverter" --> Rev["Descartar alterações?<br/>PATCH_SELECT do próprio canal"]
   Top -- "engrenagem" --> Settings
+  Top -- "diapasão" --> Afinador["Janela Afinador"]
 
   Pedais -- "tocar no ícone" --> Knobs["Painel de knobs do bloco"]
   Pedais -- "tocar no pedal já selecionado" --> Tipo["Seletor de tipo<br/>fundo com blur"]
@@ -42,14 +43,13 @@ flowchart TD
   Presets -- "segurar" --> Ren["Renomear / Apagar com Desfazer"]
   Presets -- "Gravar em canal" --> Picker
 
-  Studio --> Modo{"Tomadas | Looper"}
+  Studio --> Modo{"Tomadas | Estudo | Looper"}
   Modo --> Tomadas["Tomadas<br/>faixa da música, formas de onda,<br/>transporte, Tomadas | Músicas"]
+  Modo --> Estudo["Estudo<br/>A–B, velocidade, tom, BPM/clique,<br/>treino, cortar, timbre; lista de músicas"]
   Modo --> Looper["Looper<br/>camadas, REC / Parar"]
-  Tomadas -- "Afinador" --> Afinador["Janela Afinador"]
-  Tomadas -- "Estudo" --> Estudo["Janela Estudo<br/>BPM, cortar trecho, treino de velocidade, timbre da música"]
-  Tomadas -- "atraso do fone" --> Cal["Janela Fone e atraso<br/>calibração"]
-  Tomadas -- "Exportar" --> Exp["Janela Exportar<br/>conteúdo, formato, Compartilhar / Salvar"]
-  Looper -- "Afinador" --> Afinador
+  Tomadas -- "atraso do fone" --> Cal["Janela Fone e atraso<br/>calibração (sem música)"]
+  Tomadas -- "Vídeo / prévia" --> Vid["Janela Vídeo<br/>só áudio / vídeo, câmera, tamanho da prévia"]
+  Tomadas -- "Exportar" --> Exp["Janela Exportar<br/>alinhamento, ver vídeo, conteúdo, formato"]
   Looper -- "atraso do fone" --> Cal
 
   subgraph Settings["Configurações - modal com navegação lateral"]
@@ -95,16 +95,20 @@ Biblioteca no celular (`presets.json`). Busca, filtro por estilo, grade ou lista
 
 ### Studio
 
-Captura USB ligada enquanto a aba está aberta. Seletor no topo: **Tomadas | Looper**.
+Captura USB ligada enquanto a aba está aberta. Seletor no topo: **Tomadas | Estudo | Looper** (lembrado ao trocar
+de aba do app e voltar; a música escolhida também).
 
-- **Tomadas**: à esquerda a faixa da música (liga/desliga na gravação, atraso do fone, A/B/Loop, velocidade
-  50–150 %, tom ±6, clique), as formas de onda da música e da tomada (tocar = pular), o transporte (gravar,
-  ouvir, "Usar este timbre", apagar), alinhamento fino (−10/−1/+1/+10 ms, "Usar no fone") e o canto de vídeo
-  ("Só áudio"/"Vídeo", prévia, trocar câmera, "▶ vídeo"); à direita a lista **Tomadas | Músicas** ("Adicionar
-  música" pelo seletor de arquivos; o app também aparece no "Compartilhar" de arquivos de áudio/vídeo).
+- **Tomadas**: faixa da música (liga/desliga na gravação, resumo de velocidade/tom/A–B/clique, botão do fone com o
+  atraso), formas de onda da música e da tomada (tocar = pular; prévia da câmera no canto ou grande ao lado), transporte
+  (gravar, ▶ do item escolhido na lateral — a tomada em Tomadas, a música em Músicas —, Vídeo, Timbre, Exportar,
+  Apagar); à direita **Tomadas | Músicas** (segurar uma música = Renomear / Apagar).
+- **Estudo**: a música com ▶, forma de onda maior, um botão A–B (Marcar A → Marcar B → Limpar; segurar religa o último),
+  velocidade e tom; abaixo clique/BPM, treino de velocidade, cortar e timbre da música; à direita a lista de músicas.
 - **Looper**: ver [looper.md](looper.md).
-- Janelas: **Afinador**, **Estudo** (BPM, "Detectar BPM", "Batida 1 aqui", cortar um trecho da música como música nova, treino de velocidade, "Guardar o
-  som atual" como timbre da música), **Fone e atraso** (calibração), **Exportar**.
+- Janelas: **Fone e atraso** (calibração no captador ou tocando; não precisa de música, 8 s de aquecimento do fone),
+  **Vídeo** (só áudio/vídeo, frontal/traseira, prévia pequena/grande), **Exportar** (alinhamento fino com ▶ Ouvir e
+  "Usar este atraso no fone", ver o vídeo, conteúdo e formato).
+- O **afinador** fica na barra de cima (ícone de diapasão), em qualquer aba.
 
 ### Rotina de estudo (experimental)
 

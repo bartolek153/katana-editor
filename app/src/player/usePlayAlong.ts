@@ -11,7 +11,8 @@ import { PatchDump, dumpName } from '../amp/patch';
 import { SyncDelay } from '../prefs/model';
 import { setPref, usePrefs } from '../prefs/store';
 import { ClockLog } from './clock';
-import { fitClock, fittedClickTimesNs } from './clockFit';
+import { fitClock, fittedClickTimesNs, fittedFrameAt } from './clockFit';
+import { silentWav } from './silence';
 import { TakeCalibration, TakeCalibrationOptions, calibrateFromTake, mixProblem, takeMap } from './takeSync';
 import { Player } from './usePlayer';
 import { exportVideo } from '../video/exportVideo';
@@ -38,13 +39,16 @@ export function outputLabel(o: OutputInfo | null): string {
  */
 export type CalMode = 'captador' | 'tocar';
 /**
- * Clique de cada modo. No captador são 40 cliques (20 s): no fone BT o atraso cai ~20 ms nos primeiros 8 s
- * depois do play (07/12) e o log mostra a curva (`pairs`) para ver onde estabiliza.
+ * Clique de cada modo. No fone BT o atraso cai ~20 ms nos primeiros ~8 s depois do play (07/12): a
+ * calibração toca o clique sobre silêncio por CAL_PRE_ROLL_S antes dos cliques que contam (antes, os 8 toques
+ * caíam justo nessa rampa e a variação ficava grande). Sem música: o player toca um WAV de silêncio.
  */
 export const CAL_PLAN: Record<CalMode, { bpm: number; countIn: number; beats: number }> = {
-  tocar: { bpm: 90, countIn: 4, beats: 8 },
-  captador: { bpm: 120, countIn: 0, beats: 40 },
+  tocar: { bpm: 90, countIn: 4, beats: 12 },
+  captador: { bpm: 120, countIn: 0, beats: 24 },
 };
+export const CAL_PRE_ROLL_S = 8;
+const CAL_SILENCE_S = 30;
 const CAL_COUNT_IN = CAL_PLAN.tocar.countIn;
 const CAL_OPTS: Record<CalMode, TakeCalibrationOptions> = {
   tocar: { skipClicks: CAL_COUNT_IN, delay: { minMs: -150 } },
@@ -86,7 +90,7 @@ export type SyncFile = {
 
 export type CalibState =
   | { phase: 'idle' }
-  | { phase: 'running'; startedAt: number; beatMs: number; mode: CalMode; countIn: number; beats: number }
+  | { phase: 'running'; startedAt: number; preMs: number; beatMs: number; mode: CalMode; countIn: number; beats: number }
   | { phase: 'analyzing' }
   | { phase: 'done'; result: TakeCalibration; output: string; mode: CalMode }
   | { phase: 'error'; message: string };
@@ -329,46 +333,56 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
     }
   }, [r.last, finish]);
 
-  /** Mede o atraso: música muda, clique a 90 BPM, grava o seco e compara as notas com os cliques. */
-  const calibrate = useCallback(async (mode: CalMode) => {
+  /**
+   * Mede o atraso: o player toca só o clique (sobre um WAV de silêncio: não precisa de música), aquece o fone
+   * por CAL_PRE_ROLL_S, grava o seco e compara as notas com os cliques. A música que estava carregada volta
+   * depois no mesmo ponto (`restore: false` = não volta: o looper põe as camadas de novo).
+   */
+  const calibrate = useCallback(async (mode: CalMode, opts: { restore?: boolean } = {}) => {
     const P = KatanaPlayer;
     const usb = KatanaUsb;
-    const st = p.state;
-    if (!P || !usb || !st?.loaded || r.recording || !r.capturing) return;
+    if (!P || !usb || r.recording || !r.capturing) return;
     cancelCal.current = false;
     setNote(null);
-    const saved = { volume: st.volume, click: p.click, loop: st.loop, frame: P.getClock().frame, playing: st.playing };
+    const st0 = P.getState();
+    const song = st0.loaded && p.song ? p.song : null;
+    const saved = { click: p.click, loop: st0.loop, frame: P.getClock().frame, speed: st0.speed || 1 };
     const out = p.output;
-    if (st.playing) p.pause();
+    P.pause();
     let path: string | null = null;
+    let swapped = false;
     try {
       const plan = CAL_PLAN[mode];
-      const speed = st.speed || 1;
-      const beatMs = 60000 / plan.bpm / speed;
+      const beatMs = 60000 / plan.bpm;
+      const preMs = CAL_PRE_ROLL_S * 1000;
       const total = plan.countIn + plan.beats;
-      const needFrames = ((total + 2) * beatMs * PLAYER_RATE * speed) / 1000;
-      const f0 = st.durationFrames - saved.frame > needFrames ? saved.frame : 0;
-      const beatFrame = f0 + 0.5 * PLAYER_RATE * speed;
-      if (saved.loop) p.setLoop(false, saved.loop.a, saved.loop.b);
-      P.seek(f0);
-      p.setVolume(0);
-      p.setClick({ enabled: true, bpm: plan.bpm, beatFrame, volume: 1 });
+      const beatFrame = CAL_PRE_ROLL_S * PLAYER_RATE;
+      await P.loadFile(await silentWav(CAL_SILENCE_S));
+      swapped = true;
+      P.setSpeed(1);
+      P.setLoop(false, 0, 0);
+      P.seek(0);
+      P.setClick(true, plan.bpm, 4, beatFrame, 1);
       const rec = await usb.startRecording({ layout: 'stereo+dry', fadeMs: 0, name: `calib_${Date.now()}` });
       path = rec.path;
-      p.play();
+      if (!P.play()) throw new Error('o Android negou o áudio');
       const startedAt = Date.now();
-      setCalib({ phase: 'running', startedAt, beatMs, mode, countIn: plan.countIn, beats: plan.beats });
-      const until = startedAt + 500 + (total + 0.6) * beatMs;
+      setCalib({ phase: 'running', startedAt, preMs, beatMs, mode, countIn: plan.countIn, beats: plan.beats });
+      const until = startedAt + preMs + (total + 0.6) * beatMs;
       while (Date.now() < until && !cancelCal.current) await sleep(50);
       const res = await usb.stopRecording();
-      p.pause();
+      P.pause();
       if (cancelCal.current) throw new Error('cancelada');
       setCalib({ phase: 'analyzing' });
       if (res.startNs == null || res.endNs == null) throw new Error('a captura não marcou o tempo da tomada');
       const env = await usb.recordingEnvelope(res.dryPath ?? rec.path, 0, CAL_HOP);
       const log = P.getClockLog(res.startNs - 3e9);
       const segs = fitClock(log);
-      const clicks = fittedClickTimesNs(segs, beatFrame, plan.bpm, res.startNs, res.endNs);
+      // só os cliques depois do aquecimento (o clique também soa antes, para ir pegando o tempo)
+      const period = (PLAYER_RATE * 60) / plan.bpm;
+      const clicks = fittedClickTimesNs(segs, beatFrame, plan.bpm, res.startNs, res.endNs).filter(
+        (t) => (fittedFrameAt(segs, t) ?? -1) >= beatFrame - period / 2,
+      );
       const result = calibrateFromTake(env.peak, CAL_HOP, res.startNs, res.endNs, res.frames, clicks, CAL_OPTS[mode]);
       // diagnóstico: âncoras do relógio (precisas = timestamp do AudioTrack) e atraso medido/informado
       const inTake = log.ns.map((t, i) => [t, i] as const).filter(([t]) => t >= res.startNs! && t <= res.endNs!);
@@ -380,7 +394,7 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
       );
       if (result.ok && result.delayMs != null) {
         setPref('syncDelays', {
-          ...delays,
+          ...delaysRef.current,
           [outputKey(out)]: {
             delayMs: result.delayMs, spreadMs: result.spreadMs ?? 0, at: Date.now(), label: outputLabel(out), mode,
           },
@@ -392,15 +406,26 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
       if (usb.audioState().recording) await usb.stopRecording().catch(() => {});
     } finally {
       // devolve o player como estava
-      p.pause();
-      p.setVolume(saved.volume);
-      p.setClick(saved.click);
-      if (saved.loop) p.setLoop(saved.loop.enabled, saved.loop.a, saved.loop.b);
-      P.seek(saved.frame);
+      P.pause();
+      P.setClick(false, saved.click.bpm, saved.click.beatsPerBar, saved.click.beatFrame, saved.click.volume);
+      if (swapped) {
+        P.unload();
+        if (song && opts.restore !== false) {
+          try {
+            await p.load(song);
+            p.setSpeed(Math.round(saved.speed * 100));
+            p.setClick(saved.click);
+            if (saved.loop) p.setLoop(saved.loop.enabled, saved.loop.a, saved.loop.b);
+            P.seek(saved.frame);
+          } catch {
+            // a música não voltou: fica sem (escolher de novo em Músicas)
+          }
+        }
+      }
       if (path) await usb.deleteRecording(path).catch(() => {});
       r.refresh();
     }
-  }, [p, r, delays]);
+  }, [p, r]);
 
   const cancelCalibration = useCallback(() => {
     cancelCal.current = true;
@@ -518,7 +543,7 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
   return {
     loaded, withMusic, setWithMusic, delay, outputLabel: outputLabel(p.output), calib, calibrate, cancelCalibration,
     closeCalibration, mix, mixing, note, setNote, record, listen, listening, stopListening, useTimbre, metas, exportTake, setNudge, applyNudgeToOutput,
-    canCalibrate: loaded && !listening && r.capturing && !r.recording && calib.phase !== 'running' && calib.phase !== 'analyzing',
+    canCalibrate: !listening && r.capturing && !r.recording && calib.phase !== 'running' && calib.phase !== 'analyzing',
   };
 }
 
