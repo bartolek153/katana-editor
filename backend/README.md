@@ -9,6 +9,7 @@ cd backend
 make lint          # gofmt + go vet
 make test          # go test -race ./...  (store, S3 e Cognito falsos; não precisa de AWS)
 make run           # API local em :8080 (go run ./cmd/api -local :8080)
+                   # Swagger em http://localhost:8080/docs/ (o token de teste aparece no log: Authorize → colar)
 make cli           # bin/katana-cli
 make dist          # zips arm64 das Lambdas (dist/api.zip, dist/worker.zip)
 ```

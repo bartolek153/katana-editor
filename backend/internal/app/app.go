@@ -18,6 +18,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/scheduler"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 
+	"github.com/bartolek153/katana-editor/backend/api"
 	"github.com/bartolek153/katana-editor/backend/internal/auth"
 	"github.com/bartolek153/katana-editor/backend/internal/blob"
 	"github.com/bartolek153/katana-editor/backend/internal/config"
@@ -49,13 +50,17 @@ type Deps struct {
 
 // Modules lista os módulos da API. Cada funcionalidade acrescenta a sua linha aqui.
 func Modules(d *Deps) []httpapi.Module {
-	return []httpapi.Module{
+	mods := []httpapi.Module{
 		httpapi.Health{Version: d.Version, Env: d.Env.Name},
 		presets.New(d.Store, d.Now),
 		takes.New(d.Store, d.Blob, d.Params, d.Now),
 		posts.New(posts.Deps{Store: d.Store, Blob: d.Blob, Params: d.Params, Invoker: d.Invoker, Scheduler: d.Scheduler, Now: d.Now, Log: d.Log}),
 		reports.New(d.Store, d.Blob, d.Params, githubissues.FromParams(d.Params), d.Now),
 	}
+	if d.Env.Docs { // Swagger UI em /docs: só dev/local (KATANA_DOCS)
+		mods = append(mods, httpapi.Docs{Spec: api.OpenAPI})
+	}
+	return mods
 }
 
 // Handler monta o http.Handler com todos os módulos.

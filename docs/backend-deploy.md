@@ -246,6 +246,8 @@ backend/bin/katana-cli whoami                        # seu usuário
 backend/bin/katana-cli presets list                  # [] no começo
 backend/bin/katana-cli idea "teste do backend"       # só se github/token estiver no SSM: cria uma issue de verdade
 ```
+Swagger (só em dev): abra `${API_URL%/}/docs/` no navegador. Para usar "Try it out" nas rotas protegidas, clique
+em **Authorize** e cole um access token (o `katana-cli` guarda o seu em `~/.config/katana/credentials`, campo `accessToken`, válido por 1 h).
 O `login` abre o navegador: no 1º acesso chega um código no e-mail e o Cognito oferece criar a passkey.
 No app (depois de recompilar o APK): Configurações → Nuvem → URL da API (`$API_URL`), domínio (`$DOMINIO`), client
 (`$APP_CLIENT`) → Entrar. Logs: `aws logs tail /aws/lambda/$NOME-api --follow`.
@@ -314,6 +316,7 @@ aws iam delete-role-policy --role-name $NOME-app --policy-name app && aws iam de
 | `KATANA_APP_CLIENT_IDS` | ids dos clients `app` e `cli`, separados por vírgula |
 | `KATANA_SCHEDULER_GROUP` | `katana-<ENV>` |
 | `KATANA_SCHEDULER_ROLE_ARN` | `arn:aws:iam::<CONTA>:role/katana-<ENV>-scheduler` |
+| `KATANA_DOCS` | opcional: Swagger UI em `/docs`. Vazio = ligado em dev, desligado em prod; `on`/`off` força |
 
 **Parâmetros do SSM** (`/katana/<ENV>/…`): `takes/max_bytes`, `takes/allowed_kinds`, `takes/max_total_bytes`
 (opcional, padrão 2 GiB), `reports/daily_limit`, `github/repo`, `github/labels_bug`, `github/labels_idea`,

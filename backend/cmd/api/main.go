@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-lambda-go/lambda"
@@ -45,14 +46,14 @@ func runLocal(addr string, log *slog.Logger) {
 	signer := authtest.NewSigner()
 	deps := &app.Deps{
 		Version:  version,
-		Env:      config.Env{Name: "local", Region: "us-east-1", Table: "memoria", MediaBucket: "memoria"},
+		Env:      config.Env{Name: "local", Region: "us-east-1", Table: "memoria", MediaBucket: "memoria", Docs: true},
 		Params:   config.NewParams(config.MapSource{}, time.Minute),
 		Store:    store.NewMemory(),
 		Blob:     blob.NewMemory(),
 		Verifier: signer.Verifier(),
 		Log:      log,
 	}
-	log.Info("servidor local", "addr", addr, "token", signer.Token(func(c map[string]any) {
+	log.Info("servidor local", "addr", addr, "swagger", "http://localhost"+addr[strings.LastIndex(addr, ":"):]+"/docs/", "token", signer.Token(func(c map[string]any) {
 		c["exp"] = time.Now().Add(24 * time.Hour).Unix()
 	}))
 	srv := &http.Server{Addr: addr, Handler: app.Handler(deps), ReadHeaderTimeout: 5 * time.Second}
