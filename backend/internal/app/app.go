@@ -20,6 +20,7 @@ import (
 	"github.com/bartolek153/katana-editor/backend/internal/config"
 	"github.com/bartolek153/katana-editor/backend/internal/httpapi"
 	"github.com/bartolek153/katana-editor/backend/internal/store"
+	"github.com/bartolek153/katana-editor/backend/internal/takes"
 )
 
 // Deps são as dependências compartilhadas pelos módulos.
@@ -41,7 +42,7 @@ func Modules(d *Deps) []httpapi.Module {
 	return []httpapi.Module{
 		httpapi.Health{Version: d.Version, Env: d.Env.Name},
 		// presets.New(d.Store, d.Now),
-		// takes.New(...),
+		takes.New(d.Store, d.Blob, d.Params, d.Now),
 		// posts.New(...),
 		// reports.New(...),
 	}

@@ -74,9 +74,12 @@ Um usuário só → `PK=USER` e `Query` por prefixo de SK. Listagens incrementai
 - **Tomadas** (só as que o usuário escolher sincronizar):
   - `POST /v1/takes {id, title, syncJson, files: [{name, kind: "mix"|"m4a"|"video"|"dry"|"wav", size, contentType}]}` →
     `{uploads: [{name, url, headers}]}` (PUT assinado, 1 h; limites de tamanho/tipos vindos do SSM `takes/max_bytes`,
-    `takes/allowed_kinds`; padrão: m4a + video, sem WAV cru).
-  - `POST /v1/takes/{id}/complete` (confere os objetos com HeadObject → `ready`).
-  - `GET /v1/takes`, `GET /v1/takes/{id}` (com URLs GET assinadas), `DELETE /v1/takes/{id}`.
+    `takes/allowed_kinds`, `takes/max_total_bytes` (soma por tomada, padrão 2 GiB); padrão: m4a + video, sem WAV cru).
+    contentType fixo por kind (m4a `audio/mp4`, video `video/mp4`, wav/mix/dry `audio/wav`); `syncJson` ≤ 64 KB.
+    Id já pronto → 409; id pendente → recomeça (apaga o que já subiu, URLs novas).
+  - `POST /v1/takes/{id}/complete` (confere os objetos com HeadObject, tamanho igual → `ready`; senão 409 dizendo qual).
+  - `GET /v1/takes` (mais recentes primeiro, sem `syncJson`), `GET /v1/takes/{id}` (com URLs GET assinadas, só se
+    `ready`), `DELETE /v1/takes/{id}` (204 mesmo se não existe).
   - S3: `media-<conta>-<env>/takes/<id>/<name>`; privado, SSE-S3, bloqueio de acesso público, CORS não precisa (app nativo).
     Ciclo de vida: uploads incompletos abortados em 1 dia; `reports/` expira em 180 dias.
 - **Posts no Instagram**:
