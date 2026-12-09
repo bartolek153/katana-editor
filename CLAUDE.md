@@ -314,14 +314,19 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   Detalhes e roteiro de teste em `PLANO_GRAVACAO.md`.
 
 ## Studio (08/12, `app/src/screens/StudioScreen.tsx`; tag `v0.1.0` = versão antes dele)
-- **Reorganizado (08/12 à noite, pedido do usuário após testes; não testado no celular)**: modos Tomadas | Estudo | Looper
-  (lembrados entre montagens, junto com a música); Estudo = A–B num botão só (Marcar A → Marcar B → Limpar), vel, tom e o
-  antigo StudyPanel; ▶ grande toca o item da lateral aberta (tomada ou música); vídeo numa janela (`VideoSheetBody`),
-  prévia pequena/grande (pref `videoPreview`); alinhamento fino e "ver vídeo" na janela Exportar; afinador na barra do
-  pedalboard (`TunerButton.tsx`); músicas renomeáveis (segurar); Salvar = ícone de disquete; indicador DESCONECTADO.
-  **Calibração sem música**: o player toca o clique sobre `silence.ts` (WAV de silêncio) com 8 s de aquecimento
-  (`CAL_PRE_ROLL_S`, o atraso do BT cai ~20 ms no começo) e depois devolve a música; no Looper o looper sai do player
-  durante a calibração (`whenIdle`). Configurações abrem com Modal transparente (o opaco piscava branco).
+- **Reorganizado (08/12 à noite, pedidos do usuário após testes)**: modos Tomadas | Looper (lembrados entre montagens,
+  junto com a música; o modo Estudo foi criado e depois **removido** a pedido — o código do StudyPanel/A–B/treino/cortar
+  continua em `StudySheet.tsx`, só `useStudy` segue em uso: timbre da música e BPM automático). Nenhuma tomada selecionada
+  por padrão (tocar seleciona/deseleciona); tocar de novo na música = tirar (grava só a guitarra); ▶ grande toca o item da
+  lateral (sem tomada escolhida = a música). Tomadas renomeáveis (`title` no `.sync.json`, segurar → Renomear / Usar o
+  timbre); "▶ vídeo" na lista; transporte com ícones (câmera, exportar, lixeira). **Loops como música**: Músicas → "+ Loop"
+  → `renderSession` (mix repetido até ~2 min) → `music.fromLoop` (sourceName `loop:<dir>`, de novo = atualiza). Sessões do
+  looper com `title` (renomear em Sessões ou na lista de loops). Vídeo numa janela (`VideoSheetBody`), prévia pequena/grande
+  (pref `videoPreview`); alinhamento fino e "ver vídeo" na janela Exportar; afinador na barra do pedalboard
+  (`TunerButton.tsx`); Salvar = disquete; indicador DESCONECTADO; Presets com filtro de estilo num menu.
+  **Calibração sem música**: clique sobre `silence.ts` com 8 s de aquecimento (`CAL_PRE_ROLL_S`) e depois devolve a música;
+  no Looper ele sai do player durante a calibração (`whenIdle`). Configurações com Modal transparente (o opaco piscava).
+  **Decoder**: WAV (`audio/raw`) não pede saída float (o repasse dizia float com bytes de 16 bits → NaN); testado com o loop.
 - Layout do protótipo: faixa da música (liga na gravação, atraso do fone, A/B/Loop, vel, tom, clique), formas de onda
   (música: `KatanaPlayer.songPeaks`; tomada: `recordingEnvelope`; tocar nelas = pular — usar `pageX` + `measureInWindow`,
   o `locationX` do Android vinha errado), transporte, Tomadas | Músicas. Afinador e telas de teste antigas em janelas.
