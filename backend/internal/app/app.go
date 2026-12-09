@@ -18,7 +18,9 @@ import (
 	"github.com/bartolek153/katana-editor/backend/internal/auth"
 	"github.com/bartolek153/katana-editor/backend/internal/blob"
 	"github.com/bartolek153/katana-editor/backend/internal/config"
+	"github.com/bartolek153/katana-editor/backend/internal/githubissues"
 	"github.com/bartolek153/katana-editor/backend/internal/httpapi"
+	"github.com/bartolek153/katana-editor/backend/internal/reports"
 	"github.com/bartolek153/katana-editor/backend/internal/store"
 )
 
@@ -43,7 +45,7 @@ func Modules(d *Deps) []httpapi.Module {
 		// presets.New(d.Store, d.Now),
 		// takes.New(...),
 		// posts.New(...),
-		// reports.New(...),
+		reports.New(d.Store, d.Blob, d.Params, githubissues.FromParams(d.Params), d.Now),
 	}
 }
 
