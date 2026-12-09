@@ -109,6 +109,13 @@ Sem dependências externas; falam com o amp pelo raw MIDI do ALSA (`/dev/snd/mid
 Os scripts `gen_*` leem a interface HTML/JS embutida no instalador do BOSS Tone Studio, extraída localmente
 para `bts_extract/`. Esse material é da BOSS/Roland e **não está no repositório** (`.gitignore`).
 
+## Backend (em construção)
+
+API em Go na AWS (Lambda + Function URL, DynamoDB, S3, Cognito) para presets na nuvem, tomadas, posts no Instagram e
+reporte de bugs; infraestrutura em Terraform (`infra/`), CI/CD no GitHub Actions com OIDC (sem chaves no repo) e a
+landing publicada no GitHub Pages. Plano em [`PLANO_BACKEND.md`](PLANO_BACKEND.md); como pôr no ar em
+[docs/backend-deploy.md](docs/backend-deploy.md).
+
 ## Documentação
 
 - [docs/README.md](docs/README.md) — índice

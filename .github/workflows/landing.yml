@@ -1,0 +1,58 @@
+# Publica a landing (landing/) e a documentação da API (Redoc de backend/api/openapi.yaml, em /api/)
+# no GitHub Pages. Pages precisa estar com a fonte "GitHub Actions" (Settings → Pages).
+name: landing
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "landing/**"
+      - "backend/api/openapi.yaml"
+      - ".github/workflows/landing.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  REDOCLY_VERSION: "2.88.0"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      # Só arquivos versionados chegam ao runner; landing/shots/ (PNG originais das capturas) não é usado
+      # pelo index.html e fica de fora.
+      - name: Montar o site
+        run: |
+          mkdir -p _site
+          rsync -a --exclude 'shots/' landing/ _site/
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # A documentação da API é um extra: se o openapi.yaml não montar, a landing sai assim mesmo.
+      - name: Documentação da API (/api/)
+        continue-on-error: true
+        run: npx --yes @redocly/cli@${REDOCLY_VERSION} build-docs backend/api/openapi.yaml -o _site/api/index.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

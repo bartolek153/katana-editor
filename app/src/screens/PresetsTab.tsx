@@ -18,6 +18,9 @@ import { UI } from '../protocol/params';
 import { enterItem, fadeIn } from '../ui/motion';
 import { PedalIcon } from '../ui/PedalIcon';
 import { C } from '../ui/theme';
+import { SyncUi, syncPresets, usePresetSyncUi } from '../cloud/presetSyncService';
+import { useCloudStatus } from '../cloud/session';
+import { CloudIcon } from './cloudUi';
 
 type Katana = ReturnType<typeof useKatana>;
 type Busy = { text: string; done: number; total: number } | null;
@@ -45,6 +48,18 @@ export function PresetsTab({ k, pr, insetLeft, insetRight }: { k: Katana; pr: Pr
   const shown = useMemo(() => filterPresets(pr.lib.presets, q, tag), [pr.lib.presets, q, tag]);
   const chips = tagChips(pr.lib.presets);
   const [tagOpen, setTagOpen] = useState(false);
+
+  // nuvem: sincroniza ao abrir a aba (sem nuvem configurada não faz nada); conflito vira aviso
+  const sync = usePresetSyncUi();
+  useEffect(() => {
+    syncPresets().catch(() => {});
+  }, []);
+  const lastNote = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const note = sync.state === 'ok' ? sync.note : undefined;
+    if (note && note !== lastNote.current) setToast({ text: note });
+    lastNote.current = note;
+  }, [sync]);
 
   useEffect(() => {
     if (!toast) return;
@@ -158,6 +173,10 @@ export function PresetsTab({ k, pr, insetLeft, insetRight }: { k: Katana; pr: Pr
           <Text style={[styles.chipText, { color: tag != null ? '#FFFFFF' : C.muted }]}>▾</Text>
         </Pressable>
         <View style={{ flex: 1 }} />
+        <SyncBadge ui={sync} onPress={(text) => {
+          setToast({ text });
+          syncPresets().catch(() => {});
+        }} />
         <View style={styles.seg} accessibilityRole="radiogroup" accessibilityLabel="Exibição">
           {(['grid', 'list'] as ViewMode[]).map((v) => (
             <Pressable
@@ -293,6 +312,30 @@ export function PresetsTab({ k, pr, insetLeft, insetRight }: { k: Katana; pr: Pr
   );
 }
 
+/**
+ * Estado da sincronização com a nuvem (ícone discreto, tamanho fixo: não mexe no layout ao mudar). Some sem nuvem
+ * configurada/sem login. Tocar = mostra o estado e sincroniza agora.
+ */
+function SyncBadge({ ui, onPress }: { ui: SyncUi; onPress: (text: string) => void }) {
+  const st = useCloudStatus();
+  if (st.phase !== 'signedIn') return null;
+  const [color, mark, text]: [string, 'ok' | 'off' | 'sync' | 'err', string] =
+    ui.state === 'syncing'
+      ? [C.accent, 'sync', 'Sincronizando com a nuvem…']
+      : ui.state === 'ok'
+        ? [C.muted, 'ok', `Presets sincronizados às ${new Date(ui.at).toLocaleTimeString().slice(0, 5)}`]
+        : ui.state === 'offline'
+          ? [C.warn, 'off', `Sem conexão: ${ui.pending} mudança(s) esperando para subir`]
+          : ui.state === 'error'
+            ? ['#F85149', 'err', `Nuvem: ${ui.message}`]
+            : [C.faint, 'sync', 'Sincronizar com a nuvem'];
+  return (
+    <Pressable onPress={() => onPress(text)} style={styles.syncBadge} accessibilityRole="button" accessibilityLabel={text} hitSlop={4}>
+      <CloudIcon color={color} mark={mark} size={20} />
+    </Pressable>
+  );
+}
+
 type ItemProps = { p: Preset; sum: PanelState | undefined; active: boolean; onLoad: () => void; onMenu: () => void; onChannel: () => void };
 
 function describe(sum: PanelState | undefined) {
@@ -422,6 +465,7 @@ function SaveDialog({ k, preset, onClose, onSave }: { k: Katana; preset: Preset 
 }
 
 const styles = StyleSheet.create({
+  syncBadge: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center' },
   head: { height: 60, flexDirection: 'row', alignItems: 'center', gap: 8 },
   search: { width: 170, height: 44, paddingHorizontal: 12, borderRadius: 10, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border, color: C.text, fontSize: 14 },
   chips: { flexDirection: 'row', alignItems: 'center', gap: 6 },

@@ -2,6 +2,7 @@
   "expo": {
     "name": "Katana Editor",
     "slug": "katana-editor",
+    "scheme": "katana",
     "version": "1.0.0",
     "orientation": "landscape",
     "icon": "./assets/icon.png",
@@ -26,6 +27,8 @@
     "plugins": [
       "./plugins/withKatanaUsb",
       "./plugins/withKatanaPlayer",
+      "expo-secure-store",
+      "expo-web-browser",
       [
         "expo-camera",
         {

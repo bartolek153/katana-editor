@@ -37,3 +37,17 @@ app/modules/katana-player/android/.gradle/
 
 # Testes do afinador no host
 app/native/tuner/build/
+
+# Backend / Terraform
+backend/bin/
+backend/dist/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+
+# Worktrees dos agentes e arquivos pessoais/de terceiros (repo público)
+.claude/worktrees/
+/*.mp3
+assets/ebook_removed.pdf
