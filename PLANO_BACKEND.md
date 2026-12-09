@@ -41,7 +41,7 @@ Function URL) → o mesmo `http.Handler` serve local e na Lambda. AWS SDK Go v2.
 ## Autenticação (Cognito)
 - User pool `katana-<env>` (Terraform), **um usuário** (você), cadastro público desligado (`allow_admin_create_user_only`).
 - Login **sem senha com passkey** (decidido 08/12): plano **Essentials** + **login gerenciado** (managed login v2) com
-  `USER_AUTH`, fatores `WEB_AUTHN` + `EMAIL_OTP`. O Cognito só registra uma passkey para quem já entrou: no 1º acesso
+  `USER_AUTH`, fatores `WEB_AUTHN` + `EMAIL_OTP` (`PASSWORD` também fica na política porque o Cognito exige, mas o usuário é criado sem convite/senha). O Cognito só registra uma passkey para quem já entrou: no 1º acesso
   entra com o **código por e-mail** e o login gerenciado oferece criar a passkey; depois é só a digital (no PC: passkey
   sincronizada do Gerenciador de Senhas do Google ou celular via QR). E-mail pelo remetente padrão do Cognito (cota
   baixa, suficiente). **A confirmar no deploy**: passkey com o domínio-prefixo `amazoncognito.com` (senão, domínio próprio).
@@ -51,7 +51,8 @@ Function URL) → o mesmo `http.Handler` serve local e na Lambda. AWS SDK Go v2.
   `katana://auth`); a CLI abre o navegador com redirect `http://localhost:<porta>/callback` (`katana-cli login`).
 - Backend: middleware Go valida o **access token** (JWKS do user pool em cache, `iss`, `client_id`, `token_use=access`,
   expiração). Sem API Gateway. Rotas sem auth: só `GET /v1/health`.
-- Revogar um aparelho = `katana-cli logout --global` (GlobalSignOut) ou revogar o refresh token.
+- Revogar um aparelho = `katana-cli logout` (revoga o refresh token em `/oauth2/revoke` e apaga o arquivo). `--global`
+  (GlobalSignOut) ficou de fora: exige o escopo `aws.cognito.signin.user.admin` no token, que os clients não pedem.
 - Smoke test do deploy: só `GET /v1/health` (o fluxo M2M do Cognito é cobrado; não usar).
 - Domínio do login gerenciado: prefixo `katana-<env>-<conta>.auth.us-east-1.amazoncognito.com` (grátis).
 

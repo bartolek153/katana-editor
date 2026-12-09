@@ -20,6 +20,7 @@ import (
 	"github.com/bartolek153/katana-editor/backend/internal/config"
 	"github.com/bartolek153/katana-editor/backend/internal/githubissues"
 	"github.com/bartolek153/katana-editor/backend/internal/httpapi"
+	"github.com/bartolek153/katana-editor/backend/internal/presets"
 	"github.com/bartolek153/katana-editor/backend/internal/reports"
 	"github.com/bartolek153/katana-editor/backend/internal/store"
 	"github.com/bartolek153/katana-editor/backend/internal/takes"
@@ -43,7 +44,7 @@ type Deps struct {
 func Modules(d *Deps) []httpapi.Module {
 	return []httpapi.Module{
 		httpapi.Health{Version: d.Version, Env: d.Env.Name},
-		// presets.New(d.Store, d.Now),
+		presets.New(d.Store, d.Now),
 		takes.New(d.Store, d.Blob, d.Params, d.Now),
 		// posts.New(...),
 		reports.New(d.Store, d.Blob, d.Params, githubissues.FromParams(d.Params), d.Now),
