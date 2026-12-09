@@ -1,5 +1,5 @@
 # Bootstrap (roda uma vez, com estado LOCAL): bucket do estado do Terraform.
-# O papel IAM do GitHub Actions (OIDC) é acrescentado aqui pelo agente de CI/CD.
+# Também cria o provedor OIDC do GitHub e os papéis do CI (github_oidc.tf).
 #   cd infra/bootstrap && terraform init && terraform apply
 terraform {
   required_version = ">= 1.10"

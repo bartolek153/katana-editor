@@ -1,0 +1,90 @@
+# Deploy do backend em prod a cada push na master (= PR mesclado) que mexa no backend/infra.
+# Pulado (sem falhar) enquanto a variável do repo AWS_DEPLOY_ROLE_ARN não existir.
+name: backend-deploy
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "backend/**"
+      - "infra/**"
+      - ".github/workflows/backend-*.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Um deploy de cada vez; o seguinte espera (não cancela um apply no meio).
+concurrency:
+  group: backend-deploy-prod
+  cancel-in-progress: false
+
+env:
+  TF_VERSION: "1.15.9"
+
+jobs:
+  deploy:
+    name: Deploy prod
+    if: vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    # Aprovação e regra de branch (só master) configuradas no environment do GitHub.
+    environment: prod
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TF_VAR_owner_email: ${{ secrets.OWNER_EMAIL }}
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Testes
+        run: make -C backend test
+      - name: Build das Lambdas (arm64)
+        run: make -C backend dist VERSION=${{ github.sha }}
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: katana-deploy-${{ github.run_id }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - name: init (estado de prod)
+        run: |
+          test -n "$TF_STATE_BUCKET" || { echo "::error::variável do repo TF_STATE_BUCKET não definida"; exit 1; }
+          terraform -chdir=infra/main init -input=false \
+            -backend-config=../envs/prod.backend.hcl -backend-config="bucket=$TF_STATE_BUCKET"
+      - name: apply
+        run: |
+          terraform -chdir=infra/main apply -auto-approve -input=false -no-color -lock-timeout=300s \
+            -var-file=../envs/prod.tfvars
+      - name: Smoke test (GET /v1/health)
+        env:
+          EXPECTED: ${{ github.sha }}
+        run: |
+          api_url="$(terraform -chdir=infra/main output -raw api_url)"
+          url="${api_url%/}/v1/health"
+          echo "API: $url"
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            if body="$(curl -fsS --max-time 10 "$url")"; then
+              version="$(jq -r .version <<<"$body")"
+              if [ "$version" = "$EXPECTED" ]; then
+                echo "ok: version=$version"
+                echo "Deploy ok: \`$version\` em $url" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              echo "tentativa $i: version=$version (esperado $EXPECTED)"
+            else
+              echo "tentativa $i: health falhou"
+            fi
+            sleep 6
+          done
+          echo "::error::smoke test falhou: /v1/health não devolveu a versão $EXPECTED"
+          exit 1
