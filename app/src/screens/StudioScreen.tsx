@@ -104,16 +104,8 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // tomada nova (ou a primeira da lista) fica selecionada
-  const lastRec = useRef<string | null>(null);
-  useEffect(() => {
-    if (r.recording) lastRec.current = r.recording.path;
-    else if (lastRec.current && r.files.some((f) => f.path === lastRec.current)) {
-      setSel(lastRec.current);
-      lastRec.current = null;
-    }
-  }, [r.recording, r.files]);
-  const take = r.files.find((f) => f.path === sel) ?? r.files.find((f) => !f.recording) ?? null;
+  // nenhuma tomada escolhida por padrão: só ao tocar nela na lista (tocar de novo tira a seleção)
+  const take = r.files.find((f) => f.path === sel && !f.recording) ?? null;
 
   // música recebida pelo Compartilhar: já carrega
   useEffect(() => {
@@ -704,7 +696,7 @@ function SidePanel({
   side, setSide, r, p, pa, music, sel, setSel, only,
 }: {
   side: Side; setSide: (s: Side) => void; r: Recorder; p: Player; pa: PlayAlong; music: MusicStore;
-  sel: string | null; setSel: (p: string) => void; only?: 'songs';
+  sel: string | null; setSel: (p: string | null) => void; only?: 'songs';
 }) {
   const songs = useMemo(() => searchSongs(music.lib, ''), [music.lib]);
   const takes = r.files;
@@ -755,7 +747,12 @@ function SidePanel({
             const m = pa.metas[item.path];
             const on = item.path === sel;
             return (
-              <Pressable style={[styles.item, on && styles.itemOn]} onPress={() => setSel(item.path)} disabled={item.recording}>
+              <Pressable style={[styles.item, on && styles.itemOn]} onPress={() => {
+                  // trocar/tirar a seleção para de ouvir a tomada que estava tocando
+                  if (pa.listening) pa.stopListening();
+                  setSel(on ? null : item.path);
+                }}
+                disabled={item.recording}>
                 <View style={[styles.row, { gap: 6 }]}>
                   <Text style={[styles.itemTitle, { flex: 1 }]} numberOfLines={1}>{takeTitle(item)}</Text>
                   <Text style={styles.small}>{item.recording ? '● gravando' : formatClock(item.seconds)}</Text>
