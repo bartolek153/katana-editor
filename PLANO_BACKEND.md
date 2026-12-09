@@ -149,7 +149,7 @@ Eventos (JSON): `{type: "publish", postId}`, `{type: "refresh-ig-token"}`, `{typ
   `go test -race ./...`, build arm64, `terraform fmt -check` + `validate` + `plan` (comentado no PR).
 - `backend-deploy.yml` — `push` na `master` (= PR mesclado): build arm64 → zip → `terraform apply` (`prod`) → smoke test
   (`GET /v1/health`). Proteção do ambiente `prod` no GitHub.
-- Role IAM do OIDC criada em `infra/bootstrap/` (só `repo:bartolek153/katana-editor:ref:refs/heads/master` e PRs, plan só leitura).
+- Papéis IAM do OIDC em `infra/bootstrap/github_oidc.tf`: `katana-gha-plan` (só `pull_request`, leitura) e `katana-gha-deploy` (só o environment `prod`, que exige aprovação e aceita só a master). Passo a passo em `docs/backend-deploy.md`.
 - `landing.yml` — publica `landing/` no **GitHub Pages** (grátis) ao mudar a pasta.
 
 ## App (React Native) — `app/src/cloud/`

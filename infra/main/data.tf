@@ -69,7 +69,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "media" {
 }
 
 # Parâmetros (SSM Standard = grátis). Não secretos vêm de var.params; segredos são criados com valor
-# provisório e ignorados depois (o valor real é posto à mão e não passa pelo estado do Terraform).
+# provisório e só escrita (value_wo): o valor real é posto à mão e não passa pelo estado do Terraform.
 resource "aws_ssm_parameter" "plain" {
   for_each = var.params
   name     = "${local.prefix}${each.key}"
@@ -81,8 +81,8 @@ resource "aws_ssm_parameter" "secret" {
   for_each = toset(var.secret_params)
   name     = "${local.prefix}${each.key}"
   type     = "SecureString"
-  value    = "definir"
-  lifecycle {
-    ignore_changes = [value]
-  }
+  # value_wo (write-only): o valor nunca vai para o estado do Terraform. O valor real é posto à mão
+  # (aws ssm put-parameter --overwrite) e não é lido de volta.
+  value_wo         = "definir"
+  value_wo_version = 1
 }
