@@ -98,9 +98,8 @@ aws ssm put-parameter --overwrite --type SecureString --name /katana/prod/github
 aws ssm put-parameter --overwrite --type SecureString --name /katana/prod/instagram/token --value '<token de longa duração>'
 ```
 
-A Lambda relê o SSM a cada ~5 min (cache por contêiner). Atenção: o Terraform relê esses parâmetros no `plan`/`apply`
-e o valor real vai para o **estado** (bucket privado e criptografado). Se isso incomodar, trocar `value` por
-`value_wo` (write-only, Terraform ≥ 1.11) no `infra/main/data.tf`.
+A Lambda relê o SSM a cada ~5 min (cache por contêiner). Os segredos são `value_wo` (só escrita) no
+`infra/main/data.tf`: o Terraform cria o parâmetro com um valor provisório e nunca lê o valor real, que não vai para o estado.
 
 ## 6. Custos esperados
 
