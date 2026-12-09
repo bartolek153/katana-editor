@@ -82,7 +82,7 @@ resource "aws_lambda_function" "api" {
   memory_size      = 256
   timeout          = 15
   environment {
-    variables = merge(local.common_env, local.auth_env)
+    variables = merge(local.common_env, local.auth_env, local.scheduler_env)
   }
   depends_on = [aws_cloudwatch_log_group.api]
 }
@@ -103,7 +103,7 @@ resource "aws_lambda_function" "worker" {
   memory_size      = 256
   timeout          = 900
   environment {
-    variables = merge(local.common_env, local.auth_env)
+    variables = merge(local.common_env, local.auth_env, local.scheduler_env)
   }
   depends_on = [aws_cloudwatch_log_group.worker]
 }
