@@ -109,8 +109,63 @@ Eventos (JSON): `{type: "publish", postId}`, `{type: "refresh-ig-token"}`, `{typ
 - Post agendado cria um schedule único `at(yyyy-mm-ddThh:mm:ss)` (fuso `America/Sao_Paulo`, `ActionAfterCompletion=DELETE`)
   que invoca o worker com `{type: "publish", postId}`; cancelar = apagar o schedule. Grupo `katana-<env>`, role própria.
 - Token do Instagram renovado por um schedule fixo `rate(7 days)` → `{type: "refresh-ig-token"}`.
-- Worker também aceita `{type: "run-due"}` (publica posts `scheduled` atrasados) — chamado pelo schedule semanal como rede
-  de segurança.
+- Worker também aceita `{type: "run-due"}` (publica posts `scheduled` atrasados, `queued` parados há 15 min e `processing`
+  parados há 20 min) — chamado por um schedule fixo `rate(1 day)` como rede de segurança.
+- Implementação (agente do Instagram, 08/12): `internal/instagram` (cliente da Graph API + `igtest`, Graph API falsa),
+  `internal/posts` (rotas, legenda, worker; `aws.go` = Lambda Invoke `Event`, Scheduler, SSM PutParameter), `cmd/worker`,
+  `infra/main/scheduler.tf`, CLI `katana-cli posts list|get|publish|cancel|caption`.
+  - Schedule do post: nome `post-<id>`, `at(...)` na hora de São Paulo, `FlexibleTimeWindow OFF`, `ActionAfterCompletion
+    DELETE`, alvo = `KATANA_WORKER_ARN` (ARN montado pelo nome no Terraform, sem ciclo), papel `KATANA_SCHEDULER_ROLE_ARN`.
+  - `publishAt`: de 1 min a 75 dias à frente (senão 400). Falha ao invocar/agendar → post `failed` e 502 `upstream`.
+  - Tomada para postar: `status = ready` e um arquivo `kind = video` (ou o `file` pedido, se for vídeo); senão 400.
+  - Legenda: `{{.Title}}` (título da tomada ou `syncJson.title`), `{{.Timbre}}` (`syncJson.timbre.name`), `{{.Song}}`
+    (`syncJson.song.title`), `{{.BPM}}` (`syncJson.bpm` ou `syncJson.song.bpm` — **o .sync.json do app ainda não tem BPM**:
+    o app deve acrescentar `song.bpm` ao subir a tomada), `{{.Date}}` (dd/mm/aaaa de `syncJson.startedAt`, senão da tomada).
+    Campos ausentes = texto vazio (`{{if .Song}}`). Modelo inválido → modelo padrão (log de aviso). Hashtags aceitam
+    `a, b #c` → `#a #b #c`. Limite 2200 caracteres.
+  - Idempotência do worker: `version` no item (escrita condicional). Já publicado/cancelado/`failed` → nada; `processing`
+    recente → outra execução cuida; container de execução anterior é reaproveitado; o `igMediaId` é gravado logo depois do
+    `media_publish`. Falha da publicação → `failed` + `error` e o worker devolve sucesso (sem repetição do Lambda).
+  - `refresh-ig-token` grava `instagram/token` (SecureString, Overwrite) e `instagram/token_expires_at` (String, RFC 3339).
+
+### Instagram: obter o ig user id e o token (passo a passo para o usuário; nada disso é feito pelo Terraform)
+Requisito comum: conta do Instagram **profissional** (Criador de conteúdo ou Empresa — Configurações → Tipo de conta).
+Um app da Meta em **modo de desenvolvimento** basta para publicar na própria conta (quem tem papel no app não precisa de
+revisão do app). Criar em <https://developers.facebook.com/apps> → "Criar app" → caso de uso de Instagram.
+
+**Opção A — Instagram API com Instagram Login** (`instagram/api_host = graph.instagram.com`; mais simples, sem Página):
+1. No app: produto "Instagram" → "API setup with Instagram login". Em "Roles → Instagram testers" adicionar a conta e aceitar
+   o convite no Instagram (Configurações → Apps e sites → Convites de testador).
+2. Em "Generate access tokens", "Add account" com a conta e gerar o token (permissões `instagram_business_basic` e
+   `instagram_business_content_publish`). Esse token já é de **longa duração** (60 dias).
+3. O **ig user id** aparece ao lado da conta nessa tela; ou: `curl "https://graph.instagram.com/v23.0/me?fields=user_id,username&access_token=TOKEN"`
+   (usar `user_id`).
+4. Renovação: automática pelo worker (`refresh_access_token`, só precisa do próprio token; o token precisa ter > 24 h).
+
+**Opção B — Instagram API com Facebook Login** (`instagram/api_host = graph.facebook.com`, padrão):
+1. A conta do Instagram precisa estar ligada a uma **Página do Facebook** (Central de Contas / configurações da Página).
+2. No app: produto "Facebook Login for Business"; no Graph API Explorer escolher o app, "Get User Access Token" com
+   `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement` (e `business_management` se a
+   Página estiver num portfólio empresarial). Esse token é de **curta duração** (1–2 h).
+3. Trocar por um de longa duração (60 dias):
+   `curl "https://graph.facebook.com/v23.0/oauth/access_token?grant_type=fb_exchange_token&client_id=APP_ID&client_secret=APP_SECRET&fb_exchange_token=TOKEN_CURTO"`.
+4. **ig user id**: `curl "https://graph.facebook.com/v23.0/me/accounts?fields=name,instagram_business_account&access_token=TOKEN"` →
+   `instagram_business_account.id` da Página.
+5. Renovação pelo worker: precisa de `instagram/app_id` (String) e `instagram/app_secret` (SecureString) no SSM. Sem eles o
+   worker só registra um aviso (serve para token de **usuário do sistema** do Business Manager, que não expira).
+
+Gravar no SSM (pelo console ou CLI, fora do Terraform e do git; `<env>` = dev ou prod):
+```
+aws ssm put-parameter --name /katana/<env>/instagram/user_id --type String --value IG_USER_ID
+aws ssm put-parameter --name /katana/<env>/instagram/token --type SecureString --value TOKEN --overwrite
+# só na opção B, para o worker renovar o token:
+aws ssm put-parameter --name /katana/<env>/instagram/app_id --type String --value APP_ID
+aws ssm put-parameter --name /katana/<env>/instagram/app_secret --type SecureString --value APP_SECRET
+```
+`instagram/api_host`, `instagram/graph_version`, `instagram/caption_template` e `instagram/hashtags` vêm de
+`infra/envs/<env>.tfvars`. Teste: `katana-cli posts caption <takeId>` (só lê), depois `katana-cli posts publish <takeId>`.
+Limites da Meta: 50 posts publicados por 24 h via API; vídeo do Reel 3 s–15 min, MP4/MOV H.264 + AAC, a URL do S3 precisa
+continuar válida enquanto a Meta baixa o vídeo (2 h).
 
 ## CI/CD (GitHub Actions, autenticação na AWS por **OIDC**, sem chaves no repo)
 - `backend-ci.yml` — `pull_request` para `master` com mudanças em `backend/**`, `infra/**`: `gofmt`/`go vet`/`staticcheck`,
