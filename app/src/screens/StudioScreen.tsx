@@ -34,6 +34,8 @@ import { TakeVideo, useTakeVideo } from '../video/useTakeVideo';
 import { Looper, SessionInfo, useLooper } from '../looper/useLooper';
 import { sessionTitle } from '../looper/model';
 import { LooperView, sessionSub } from './LooperView';
+import { TakeCloudPanel } from './TakeCloudPanel';
+import { cloudIdOf, useCloudTakes } from '../cloud/cloudTakes';
 
 const RED = '#F85149';
 const LANE_BARS = 160;
@@ -41,7 +43,7 @@ const TAKE_BARS = 160;
 
 type Mode = 'takes' | 'looper';
 type Side = 'takes' | 'songs';
-type Panel = null | 'cal' | 'export' | 'video' | 'loops';
+type Panel = null | 'cal' | 'export' | 'video' | 'loops' | 'cloud';
 
 /** Lembrados entre montagens: a aba Studio desmonta ao trocar de aba do app. */
 let lastMode: Mode = 'takes';
@@ -154,14 +156,17 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
             {top}
             <SongStrip p={p} pa={pa} onCal={() => setPanel('cal')} onPickSong={() => setSide('songs')} />
             <WavePanel r={r} p={p} pa={pa} take={take} focusSong={side === 'songs' || !take} video={video} videoSheet={panel === 'video'} onVideo={() => setPanel('video')} />
-            <Transport r={r} p={p} pa={pa} take={take} focusSong={side === 'songs' || !take} meta={take ? pa.metas[take.path] : undefined} canTimbre={!!amp} onExport={() => setPanel('export')} video={video} onVideo={() => setPanel('video')} />
+            <Transport r={r} p={p} pa={pa} take={take} focusSong={side === 'songs' || !take} meta={take ? pa.metas[take.path] : undefined} canTimbre={!!amp} onExport={() => setPanel('export')} onCloud={() => setPanel('cloud')} video={video} onVideo={() => setPanel('video')} />
             {!!note && (
               <Text style={styles.note} numberOfLines={2} onPress={() => (video.status ? video.setStatus(null) : pa.setNote(null))}>
                 {note}
               </Text>
             )}
           </View>
-          <SidePanel side={side} setSide={setSide} r={r} p={p} pa={pa} music={music} sel={take?.path ?? null} setSel={setSel} onLoops={() => setPanel('loops')} onVideo={video.open} />
+          <SidePanel side={side} setSide={setSide} r={r} p={p} pa={pa} music={music} sel={take?.path ?? null} setSel={setSel} onLoops={() => setPanel('loops')} onVideo={video.open} onCloud={(f) => {
+            setSel(f.path);
+            setPanel('cloud');
+          }} />
         </>
       )}
 
@@ -173,6 +178,9 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
       </Sheet>
       <Sheet visible={panel === 'export' && !!take} title={take ? `Exportar ${takeTitle(take, pa.metas[take.path])}` : 'Exportar'} onClose={() => setPanel(null)} wide>
         {take && <ExportPanel pa={pa} take={take} meta={pa.metas[take.path]} video={video} />}
+      </Sheet>
+      <Sheet visible={panel === 'cloud' && !!take} title={take ? `Nuvem · ${takeTitle(take, pa.metas[take.path])}` : 'Nuvem'} onClose={() => setPanel(null)} wide>
+        {take && <TakeCloudPanel take={take} title={takeTitle(take, pa.metas[take.path])} meta={pa.metas[take.path]} pa={pa} />}
       </Sheet>
       <Sheet visible={panel === 'loops'} title="Tocar junto com um loop" onClose={() => setPanel(null)} wide>
         <LoopPicker
@@ -446,9 +454,9 @@ function normalize(v: number[]): number[] {
 
 // ---------------------------------------------------------------- transporte
 
-function Transport({ r, p, pa, take, focusSong, meta, canTimbre, onExport, video, onVideo }: {
+function Transport({ r, p, pa, take, focusSong, meta, canTimbre, onExport, onCloud, video, onVideo }: {
   r: Recorder; p: Player; pa: PlayAlong; take: RecordingFile | null; focusSong: boolean; meta?: TakeMeta; canTimbre: boolean;
-  onExport: () => void; video: TakeVideo; onVideo: () => void;
+  onExport: () => void; onCloud: () => void; video: TakeVideo; onVideo: () => void;
 }) {
   const rec = !!r.recording;
   const listening = !!take && pa.listening === take.mixPath;
@@ -501,6 +509,7 @@ function Transport({ r, p, pa, take, focusSong, meta, canTimbre, onExport, video
         <IconBtn icon="camera" label={video.enabled ? 'Vídeo ligado' : 'Vídeo'} on={video.enabled} onPress={onVideo} disabled={video.recordingVideo} />
       )}
       <IconBtn icon="export" label="Exportar" onPress={onExport} disabled={focusSong || takeOff} />
+      <IconBtn icon="cloud" label="Nuvem e Instagram" onPress={onCloud} disabled={focusSong || takeOff} />
       <IconBtn
         icon="trash"
         label="Apagar tomada"
@@ -574,12 +583,14 @@ function usePlayerPositionIf(on: boolean) {
 // ---------------------------------------------------------------- lateral
 
 function SidePanel({
-  side, setSide, r, p, pa, music, sel, setSel, only, onLoops, onVideo,
+  side, setSide, r, p, pa, music, sel, setSel, only, onLoops, onVideo, onCloud,
 }: {
   side: Side; setSide: (s: Side) => void; r: Recorder; p: Player; pa: PlayAlong; music: MusicStore;
   sel: string | null; setSel: (p: string | null) => void; only?: 'songs'; onLoops?: () => void; onVideo?: (path: string) => void;
+  onCloud?: (f: RecordingFile) => void;
 }) {
   const songs = useMemo(() => searchSongs(music.lib, ''), [music.lib]);
+  const cloudTakes = useCloudTakes();
   const takes = r.files;
   const [renaming, setRenaming] = useState<{ kind: 'song'; s: Song } | { kind: 'take'; f: RecordingFile; title: string } | null>(null);
   const songMenu = (s: Song) =>
@@ -642,6 +653,7 @@ function SidePanel({
                   Alert.alert(takeTitle(item, m), undefined, [
                     { text: 'Renomear', onPress: () => setRenaming({ kind: 'take', f: item, title: m?.title ?? '' }) },
                     ...(m?.hasTimbre ? [{ text: `Usar o timbre${m.timbreName ? ` "${m.timbreName}"` : ''}`, onPress: () => pa.useTimbre(item) }] : []),
+                    ...(onCloud ? [{ text: cloudTakes.saved.takes[cloudIdOf(item)] ? 'Nuvem / Instagram' : 'Enviar para a nuvem', onPress: () => onCloud(item) }] : []),
                     { text: 'Cancelar', style: 'cancel' as const },
                   ]);
                 }}
@@ -651,8 +663,12 @@ function SidePanel({
                     <Text style={styles.itemTitle} numberOfLines={1}>{takeTitle(item, m)}</Text>
                     <Text style={styles.small} numberOfLines={2}>{takeSub(item, m)}</Text>
                   </View>
-                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                    <Text style={styles.small}>{item.recording ? '● gravando' : formatClock(item.seconds)}</Text>
+                  {/* largura mínima fixa: o ☁ (ou a % do envio) aparece sem empurrar o título */}
+                  <View style={{ alignItems: 'flex-end', gap: 4, minWidth: 76 }}>
+                    <Text style={styles.small}>
+                      {cloudMark(cloudTakes, item)}
+                      {item.recording ? '● gravando' : formatClock(item.seconds)}
+                    </Text>
                     {!!item.videoPath && !item.recording && onVideo && (
                       <Pressable onPress={() => onVideo(item.videoPath!)} style={styles.vidPill} hitSlop={6} accessibilityLabel="Ver o vídeo da tomada">
                         <Text style={styles.vidPillText}>▶ vídeo</Text>
@@ -784,6 +800,14 @@ function LoopPicker({ lp, music, onUse }: { lp: Looper; music: MusicStore; onUse
       {!!err && <Text style={[styles.line, { color: RED }]}>{err}</Text>}
     </View>
   );
+}
+
+/** ☁ antes da duração: enviada (ou a porcentagem enquanto envia, ! se falhou). */
+function cloudMark(ct: ReturnType<typeof useCloudTakes>, f: RecordingFile): string {
+  const id = cloudIdOf(f);
+  const job = ct.jobs[id];
+  if (job) return job.phase === 'error' ? '☁! ' : job.phase === 'upload' ? `☁${Math.round(job.fraction * 100)}% ` : '☁… ';
+  return ct.saved.takes[id] ? '☁ ' : '';
 }
 
 /** "take_20261207_175025.wav" → "Tomada 07/12 17:50". */
@@ -942,10 +966,11 @@ function ExportPanel({ pa, take, meta, video }: { pa: PlayAlong; take: Recording
   );
 }
 
-type IconName = 'camera' | 'export' | 'trash';
+type IconName = 'camera' | 'export' | 'trash' | 'cloud';
 const ICON_PATHS: Record<IconName, string[]> = {
   camera: ['M23 7l-7 5 7 5V7z', 'M3 5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z'],
   export: ['M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7', 'M16 6l-4-4-4 4', 'M12 2v13'],
+  cloud: ['M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z', 'M12 17v-5', 'M9.5 14.5L12 12l2.5 2.5'],
   trash: ['M3 6h18', 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2', 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6', 'M10 11v6', 'M14 11v6'],
 };
 

@@ -6,15 +6,11 @@
  * O login gerenciado cuida do código por e-mail e da passkey; acontece uma vez por aparelho (refresh token de
  * 10 anos). O access token (1 h) é renovado sozinho por auth.ts.
  */
-import * as AuthSession from 'expo-auth-session';
-import * as SecureStore from 'expo-secure-store';
-import * as WebBrowser from 'expo-web-browser';
 import { useSyncExternalStore } from 'react';
 import { getPrefs } from '../prefs/store';
 import { Auth, REDIRECT_URI, SCOPES, TokenStore, Tokens, discovery, isConfigured } from './auth';
-import { CloudClient, describeError } from './client';
-
-WebBrowser.maybeCompleteAuthSession();
+import { CloudClient, CloudError, describeError } from './client';
+import { authSessionMod, cloudNativeAvailable, secureStoreMod } from './native';
 
 const K_REFRESH = 'katana_cloud_refresh';
 const K_ACCESS = 'katana_cloud_access';
@@ -22,6 +18,8 @@ const K_ACCESS = 'katana_cloud_access';
 /** Refresh token numa chave e o resto (access token, vencimento, e-mail) noutra: cada valor fica < 2 KB. */
 const secureStore: TokenStore = {
   async load() {
+    const SecureStore = secureStoreMod();
+    if (!SecureStore) return null;
     try {
       const refresh = await SecureStore.getItemAsync(K_REFRESH);
       const rest = await SecureStore.getItemAsync(K_ACCESS);
@@ -34,11 +32,15 @@ const secureStore: TokenStore = {
     }
   },
   async save(t) {
+    const SecureStore = secureStoreMod();
+    if (!SecureStore) throw new CloudError('not_configured', 'este APK não tem o módulo de login; recompile o app');
     const { refreshToken, ...rest } = t;
     await SecureStore.setItemAsync(K_REFRESH, refreshToken);
     await SecureStore.setItemAsync(K_ACCESS, JSON.stringify(rest));
   },
   async clear() {
+    const SecureStore = secureStoreMod();
+    if (!SecureStore) return;
     await SecureStore.deleteItemAsync(K_REFRESH).catch(() => {});
     await SecureStore.deleteItemAsync(K_ACCESS).catch(() => {});
   },
@@ -49,6 +51,7 @@ export const auth = new Auth({ config: cloudConfig, store: secureStore });
 export const cloud = new CloudClient({ baseUrl: () => cloudConfig().apiUrl, token: (force) => auth.accessToken(force) });
 
 export type CloudStatus =
+  | { phase: 'unavailable' } // APK sem os módulos nativos (recompilar)
   | { phase: 'off' } // sem configuração
   | { phase: 'signedOut'; message?: string }
   | { phase: 'signingIn' }
@@ -83,6 +86,10 @@ export function useCloudStatus(): CloudStatus {
 
 /** Relê a situação (depois de mudar a configuração, por exemplo). */
 export async function refreshStatus(): Promise<CloudStatus> {
+  if (!cloudNativeAvailable) {
+    setStatus({ phase: 'unavailable' });
+    return status;
+  }
   if (!isConfigured(cloudConfig())) {
     setStatus({ phase: 'off' });
     return status;
@@ -100,6 +107,11 @@ export function canUseCloud(): boolean {
 /** Abre o login gerenciado do Cognito no navegador. */
 export async function signIn(): Promise<CloudStatus> {
   const cfg = cloudConfig();
+  const AuthSession = authSessionMod();
+  if (!AuthSession) {
+    setStatus({ phase: 'unavailable' });
+    return status;
+  }
   if (!isConfigured(cfg)) {
     setStatus({ phase: 'off' });
     return status;
