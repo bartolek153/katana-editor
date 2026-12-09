@@ -1,0 +1,149 @@
+# CI do backend (Go + OpenAPI + Terraform) nos PRs para a master.
+# O plan de prod só roda se a variável do repo AWS_PLAN_ROLE_ARN existir (ver docs/backend-deploy.md).
+name: backend-ci
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - "backend/**"
+      - "infra/**"
+      - ".github/workflows/backend-*.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  TF_VERSION: "1.15.9"
+  REDOCLY_VERSION: "2.88.0"
+
+jobs:
+  go:
+    name: Go (lint, testes, staticcheck, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: gofmt + go vet + testes (-race)
+        run: make -C backend lint test
+      - name: staticcheck
+        run: make -C backend staticcheck
+      - name: Build das Lambdas (arm64)
+        run: make -C backend dist VERSION=${{ github.event.pull_request.head.sha }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lambdas
+          path: backend/dist/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  openapi:
+    name: OpenAPI (lint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # Só erros reprovam; avisos (operationId, license...) aparecem no log.
+      - run: npx --yes @redocly/cli@${REDOCLY_VERSION} lint backend/api/openapi.yaml
+
+  terraform:
+    name: Terraform (fmt, validate)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive -diff infra
+      - name: validate infra/main
+        run: |
+          terraform -chdir=infra/main init -backend=false -input=false
+          terraform -chdir=infra/main validate
+      - name: validate infra/bootstrap
+        run: |
+          terraform -chdir=infra/bootstrap init -backend=false -input=false
+          terraform -chdir=infra/bootstrap validate
+
+  plan:
+    name: Terraform plan (prod)
+    needs: [go, terraform]
+    # Só com o papel configurado e PR de branch do próprio repo (forks não recebem token OIDC nem secrets).
+    if: vars.AWS_PLAN_ROLE_ARN != '' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    env:
+      TF_VAR_owner_email: ${{ secrets.OWNER_EMAIL }}
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: lambdas
+          path: backend/dist
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          role-session-name: katana-plan-pr${{ github.event.pull_request.number }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - name: init (estado de prod)
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          test -n "$TF_STATE_BUCKET" || { echo "::error::variável do repo TF_STATE_BUCKET não definida"; exit 1; }
+          terraform -chdir=infra/main init -input=false \
+            -backend-config=../envs/prod.backend.hcl -backend-config="bucket=$TF_STATE_BUCKET"
+      - name: plan
+        run: |
+          terraform -chdir=infra/main plan -input=false -no-color -lock-timeout=120s \
+            -var-file=../envs/prod.tfvars -out=tfplan
+      - name: Resumo do plan
+        run: |
+          {
+            echo '<!-- katana-plan -->'
+            echo '### Terraform plan (prod)'
+            echo
+            terraform -chdir=infra/main show -no-color tfplan | grep -E '^(Plan:|No changes\.|Changes to Outputs:)' || true
+            echo
+            echo '| ação | recurso |'
+            echo '|---|---|'
+            terraform -chdir=infra/main show -json tfplan | jq -r '
+              .resource_changes[]?
+              | select(.change.actions != ["no-op"] and .change.actions != ["read"])
+              | "| \(.change.actions | join(" → ")) | `\(.address)` |"'
+            echo
+            echo "Commit \`${{ github.event.pull_request.head.sha }}\` — detalhes no log do job."
+          } > plan.md
+          cat plan.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Comentar no PR
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('plan.md', 'utf8').slice(0, 60000);
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const old = comments.find(c => c.user.type === 'Bot' && c.body.startsWith('<!-- katana-plan -->'));
+            if (old) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: old.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
