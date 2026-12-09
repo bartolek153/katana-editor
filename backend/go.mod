@@ -8,7 +8,9 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.33.28
 	github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue v1.21.27
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.74.5
+	github.com/aws/aws-sdk-go-v2/service/lambda v1.119.0
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.2
+	github.com/aws/aws-sdk-go-v2/service/scheduler v1.27.4
 	github.com/aws/aws-sdk-go-v2/service/ssm v1.84.4
 	github.com/awslabs/aws-lambda-go-api-proxy v0.16.2
 )

@@ -7,12 +7,15 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/lambda"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/scheduler"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 
 	"github.com/bartolek153/katana-editor/backend/internal/auth"
@@ -20,6 +23,7 @@ import (
 	"github.com/bartolek153/katana-editor/backend/internal/config"
 	"github.com/bartolek153/katana-editor/backend/internal/githubissues"
 	"github.com/bartolek153/katana-editor/backend/internal/httpapi"
+	"github.com/bartolek153/katana-editor/backend/internal/posts"
 	"github.com/bartolek153/katana-editor/backend/internal/presets"
 	"github.com/bartolek153/katana-editor/backend/internal/reports"
 	"github.com/bartolek153/katana-editor/backend/internal/store"
@@ -38,6 +42,9 @@ type Deps struct {
 	AWS      aws.Config // vazio na execução local
 	// Now permite fixar o relógio nos testes.
 	Now func() time.Time
+	// Worker (Lambda Invoke assíncrono) e EventBridge Scheduler, usados pelos posts; nil = indisponível (local).
+	Invoker   posts.Invoker
+	Scheduler posts.Scheduler
 }
 
 // Modules lista os módulos da API. Cada funcionalidade acrescenta a sua linha aqui.
@@ -46,7 +53,7 @@ func Modules(d *Deps) []httpapi.Module {
 		httpapi.Health{Version: d.Version, Env: d.Env.Name},
 		presets.New(d.Store, d.Now),
 		takes.New(d.Store, d.Blob, d.Params, d.Now),
-		// posts.New(...),
+		posts.New(posts.Deps{Store: d.Store, Blob: d.Blob, Params: d.Params, Invoker: d.Invoker, Scheduler: d.Scheduler, Now: d.Now, Log: d.Log}),
 		reports.New(d.Store, d.Blob, d.Params, githubissues.FromParams(d.Params), d.Now),
 	}
 }
@@ -83,5 +90,8 @@ func FromAWS(ctx context.Context, version string, log *slog.Logger) (*Deps, erro
 		Log:      log,
 		AWS:      cfg,
 		Now:      time.Now,
+		Invoker:  posts.LambdaInvoker{Client: lambda.NewFromConfig(cfg), Function: env.WorkerFunc},
+		Scheduler: posts.EventBridgeScheduler{Client: scheduler.NewFromConfig(cfg), Group: env.SchedulerGroup,
+			RoleARN: env.SchedulerRoleARN, TargetARN: os.Getenv("KATANA_WORKER_ARN")},
 	}, nil
 }
