@@ -6,14 +6,15 @@ implementa a sua parte sem mudar o que está aqui; mudança de contrato passa po
 ## Decisões
 - **Go** (módulo `github.com/bartolek153/katana-editor/backend`, Go 1.27), Lambda `provided.al2023`, **arm64**, binário `bootstrap`.
 - **Região us-east-1**, conta já existente. Meta: ficar no gratuito permanente (Lambda 1M req, DynamoDB 25 GB, CloudWatch 5 GB);
-  S3 pago a partir do 13º mês (centavos com M4A/MP4). **Alerta de orçamento** (AWS Budgets, US$ 1) criado pelo Terraform.
+  S3 pago a partir do 13º mês (centavos com M4A/MP4). **Alerta de orçamento** (AWS Budgets, US$ 1), criado à mão.
 - **Sem API Gateway**: Lambda **Function URL** (gratuita), `AuthType NONE`; o Go valida o JWT do Cognito.
-- **Terraform** em `infra/` (estado em S3 com lock nativo `use_lockfile`; bucket criado por `infra/bootstrap/`).
+- **Infraestrutura manual** (decidido 09/12: o Terraform foi removido). Passo a passo e políticas IAM em
+  `docs/backend-deploy.md` e `docs/aws/`.
 - **Cognito** (gratuito permanente: 10.000 MAU no Lite/Essentials), login **uma vez** por aparelho, sem senha (ver Autenticação).
-- **Tudo parametrizável**: variáveis do Terraform → env da Lambda (nomes de recursos) + **SSM Parameter Store**
+- **Tudo parametrizável**: variáveis de ambiente da Lambda (nomes de recursos) + **SSM Parameter Store**
   (`/katana/<env>/...`, Standard = grátis; segredos em SecureString com a chave `aws/ssm`, grátis). `internal/config`
   lê env + SSM uma vez por contêiner (cache com TTL de 5 min).
-- Ambientes: `dev` e `prod` = duas instâncias do mesmo Terraform (`infra/envs/<env>.tfvars`).
+- Ambientes: `dev` e `prod` = os mesmos recursos com sufixo `<env>` (mesmo guia).
 - **Repo público** (`bartolek153/katana-editor`): nada de segredo no git; issues públicas → log/print ficam no S3 privado.
 
 ## Estrutura
@@ -30,7 +31,7 @@ backend/
   internal/httpapi/ roteador (net/http ServeMux do Go 1.22+), middlewares (auth, log JSON, erros, limite de corpo)
   internal/presets/ internal/takes/ internal/posts/ internal/reports/ internal/instagram/ internal/githubissues/
   api/openapi.yaml  contrato HTTP (fonte da verdade das rotas abaixo)
-infra/              Terraform (módulos: data, auth (Cognito), api, worker, scheduler, budget, github_oidc)
+docs/aws/           políticas IAM e ciclo de vida do S3 em JSON (para criar à mão)
 .github/workflows/  backend-ci.yml (PR), backend-deploy.yml (push na master), landing.yml
 landing/            já existe — publicada no GitHub Pages
 app/src/cloud/      cliente no app (assinatura, sincronização de presets, upload de tomadas, posts, reporte)
@@ -39,7 +40,7 @@ Lambda adapter: `github.com/aws/aws-lambda-go` + `github.com/awslabs/aws-lambda-
 Function URL) → o mesmo `http.Handler` serve local e na Lambda. AWS SDK Go v2.
 
 ## Autenticação (Cognito)
-- User pool `katana-<env>` (Terraform), **um usuário** (você), cadastro público desligado (`allow_admin_create_user_only`).
+- User pool `katana-<env>` (criado à mão), **um usuário** (você), cadastro público desligado (`allow_admin_create_user_only`).
 - Login **sem senha com passkey** (decidido 08/12): plano **Essentials** + **login gerenciado** (managed login v2) com
   `USER_AUTH`, fatores `WEB_AUTHN` + `EMAIL_OTP` (`PASSWORD` também fica na política porque o Cognito exige, mas o usuário é criado sem convite/senha). O Cognito só registra uma passkey para quem já entrou: no 1º acesso
   entra com o **código por e-mail** e o login gerenciado oferece criar a passkey; depois é só a digital (no PC: passkey
@@ -115,7 +116,7 @@ Um usuário só → `PK=USER` e `Query` por prefixo de SK. Listagens incrementai
     1. Token: GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate:
        Resource owner = `bartolek153`, Repository access = **Only select repositories** → `katana-editor`,
        Permissions → Repository → **Issues: Read and write** (o resto "No access"; Metadata: read entra sozinho),
-       validade de até 1 ano (anotar para renovar). Gravar no SSM (o Terraform cria o parâmetro vazio e ignora o valor):
+       validade de até 1 ano (anotar para renovar). Gravar no SSM :
        ```
        aws ssm put-parameter --region us-east-1 --name /katana/dev/github/token --type SecureString \
          --value 'github_pat_...' --overwrite
@@ -146,9 +147,9 @@ Eventos (JSON): `{type: "publish", postId}`, `{type: "refresh-ig-token"}`, `{typ
   parados há 20 min) — chamado por um schedule fixo `rate(1 day)` como rede de segurança.
 - Implementação (agente do Instagram, 08/12): `internal/instagram` (cliente da Graph API + `igtest`, Graph API falsa),
   `internal/posts` (rotas, legenda, worker; `aws.go` = Lambda Invoke `Event`, Scheduler, SSM PutParameter), `cmd/worker`,
-  `infra/main/scheduler.tf`, CLI `katana-cli posts list|get|publish|cancel|caption`.
+  agendador criado à mão (docs/backend-deploy.md), CLI `katana-cli posts list|get|publish|cancel|caption`.
   - Schedule do post: nome `post-<id>`, `at(...)` na hora de São Paulo, `FlexibleTimeWindow OFF`, `ActionAfterCompletion
-    DELETE`, alvo = `KATANA_WORKER_ARN` (ARN montado pelo nome no Terraform, sem ciclo), papel `KATANA_SCHEDULER_ROLE_ARN`.
+    DELETE`, alvo = `KATANA_WORKER_ARN` (variável de ambiente da Lambda), papel `KATANA_SCHEDULER_ROLE_ARN`.
   - `publishAt`: de 1 min a 75 dias à frente (senão 400). Falha ao invocar/agendar → post `failed` e 502 `upstream`.
   - Tomada para postar: `status = ready` e um arquivo `kind = video` (ou o `file` pedido, se for vídeo); senão 400.
   - Legenda: `{{.Title}}` (título da tomada ou `syncJson.title`), `{{.Timbre}}` (`syncJson.timbre.name`), `{{.Song}}`
@@ -161,7 +162,7 @@ Eventos (JSON): `{type: "publish", postId}`, `{type: "refresh-ig-token"}`, `{typ
     `media_publish`. Falha da publicação → `failed` + `error` e o worker devolve sucesso (sem repetição do Lambda).
   - `refresh-ig-token` grava `instagram/token` (SecureString, Overwrite) e `instagram/token_expires_at` (String, RFC 3339).
 
-### Instagram: obter o ig user id e o token (passo a passo para o usuário; nada disso é feito pelo Terraform)
+### Instagram: obter o ig user id e o token (passo a passo para o usuário)
 Requisito comum: conta do Instagram **profissional** (Criador de conteúdo ou Empresa — Configurações → Tipo de conta).
 Um app da Meta em **modo de desenvolvimento** basta para publicar na própria conta (quem tem papel no app não precisa de
 revisão do app). Criar em <https://developers.facebook.com/apps> → "Criar app" → caso de uso de Instagram.
@@ -187,7 +188,7 @@ revisão do app). Criar em <https://developers.facebook.com/apps> → "Criar app
 5. Renovação pelo worker: precisa de `instagram/app_id` (String) e `instagram/app_secret` (SecureString) no SSM. Sem eles o
    worker só registra um aviso (serve para token de **usuário do sistema** do Business Manager, que não expira).
 
-Gravar no SSM (pelo console ou CLI, fora do Terraform e do git; `<env>` = dev ou prod):
+Gravar no SSM (pelo console ou CLI, fora do git; `<env>` = dev ou prod):
 ```
 aws ssm put-parameter --name /katana/<env>/instagram/user_id --type String --value IG_USER_ID
 aws ssm put-parameter --name /katana/<env>/instagram/token --type SecureString --value TOKEN --overwrite
@@ -195,17 +196,17 @@ aws ssm put-parameter --name /katana/<env>/instagram/token --type SecureString -
 aws ssm put-parameter --name /katana/<env>/instagram/app_id --type String --value APP_ID
 aws ssm put-parameter --name /katana/<env>/instagram/app_secret --type SecureString --value APP_SECRET
 ```
-`instagram/api_host`, `instagram/graph_version`, `instagram/caption_template` e `instagram/hashtags` vêm de
-`infra/envs/<env>.tfvars`. Teste: `katana-cli posts caption <takeId>` (só lê), depois `katana-cli posts publish <takeId>`.
+`instagram/api_host`, `instagram/graph_version`, `instagram/caption_template` e `instagram/hashtags` são parâmetros do SSM
+(tabela em `docs/backend-deploy.md`). Teste: `katana-cli posts caption <takeId>` (só lê), depois `katana-cli posts publish <takeId>`.
 Limites da Meta: 50 posts publicados por 24 h via API; vídeo do Reel 3 s–15 min, MP4/MOV H.264 + AAC, a URL do S3 precisa
 continuar válida enquanto a Meta baixa o vídeo (2 h).
 
 ## CI/CD (GitHub Actions, autenticação na AWS por **OIDC**, sem chaves no repo)
-- `backend-ci.yml` — `pull_request` para `master` com mudanças em `backend/**`, `infra/**`: `gofmt`/`go vet`/`staticcheck`,
-  `go test -race ./...`, build arm64, `terraform fmt -check` + `validate` + `plan` (comentado no PR).
-- `backend-deploy.yml` — `push` na `master` (= PR mesclado): build arm64 → zip → `terraform apply` (`prod`) → smoke test
+- `backend-ci.yml` — `pull_request` para `master` com mudanças em `backend/**`: `gofmt`/`go vet`/`staticcheck`,
+  `go test -race ./...`, build arm64, lint do OpenAPI.
+- `backend-deploy.yml` — `push` na `master` (= PR mesclado): build arm64 → zip → `aws lambda update-function-code` nas duas Lambdas de prod (só o código) → smoke test
   (`GET /v1/health`). Proteção do ambiente `prod` no GitHub.
-- Papéis IAM do OIDC em `infra/bootstrap/github_oidc.tf`: `katana-gha-plan` (só `pull_request`, leitura) e `katana-gha-deploy` (só o environment `prod`, que exige aprovação e aceita só a master). Passo a passo em `docs/backend-deploy.md`.
+- Papel IAM do OIDC `katana-gha-deploy` (criado à mão; só o environment `prod`, que exige aprovação e aceita só a master; só UpdateFunctionCode nas duas Lambdas). Passo a passo em `docs/backend-deploy.md`.
 - `landing.yml` — publica `landing/` no **GitHub Pages** (grátis) ao mudar a pasta.
 
 ## App (React Native) — `app/src/cloud/`
@@ -245,8 +246,8 @@ continuar válida enquanto a Meta baixa o vídeo (2 h).
 
 ## Divisão para os agentes (depois do esqueleto)
 0. **Esqueleto (eu)**: `go.mod`, `config`, `store`/`blob` (interfaces + fakes), `httpapi`, `auth` (validação de JWT com JWKS falso nos testes), `openapi.yaml`,
-   `infra/` base (tabela, bucket, Lambdas, Function URL, SSM, budget). Compila e testa vazio.
-1. **Presets + Cognito** (user pool no Terraform, `katana-cli login`, backend de presets).
+   (infra base em Terraform — removida em 09/12). Compila e testa vazio.
+1. **Presets + Cognito** (user pool, `katana-cli login`, backend de presets).
 2. **Tomadas/S3** (backend + CLI `takes`).
 3. **Instagram** (posts, worker, EventBridge Scheduler).
 4. **Reportes → issues** (backend + CLI `reports show`).

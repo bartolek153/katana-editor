@@ -112,7 +112,7 @@ para `bts_extract/`. Esse material é da BOSS/Roland e **não está no repositó
 ## Backend (em construção)
 
 API em Go na AWS (Lambda + Function URL, DynamoDB, S3, Cognito) para presets na nuvem, tomadas, posts no Instagram e
-reporte de bugs; infraestrutura em Terraform (`infra/`), CI/CD no GitHub Actions com OIDC (sem chaves no repo) e a
+reporte de bugs; infraestrutura configurada à mão (guia e políticas IAM em `docs/`), CI/CD no GitHub Actions com OIDC (sem chaves no repo) e a
 landing publicada no GitHub Pages. Plano em [`PLANO_BACKEND.md`](PLANO_BACKEND.md); como pôr no ar em
 [docs/backend-deploy.md](docs/backend-deploy.md).
 

@@ -1,5 +1,5 @@
-// Package config lê a configuração do backend: nomes de recursos vêm de variáveis de ambiente (definidas pelo
-// Terraform) e ajustes/segredos vêm do SSM Parameter Store em /katana/<env>/..., com cache por contêiner.
+// Package config lê a configuração do backend: nomes de recursos vêm de variáveis de ambiente (configuradas
+// à mão na Lambda, ver docs/backend-deploy.md) e ajustes/segredos vêm do SSM Parameter Store em /katana/<env>/..., com cache por contêiner.
 package config
 
 import (

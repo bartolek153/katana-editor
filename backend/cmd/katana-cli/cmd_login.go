@@ -6,7 +6,7 @@ package main
 //	katana-cli whoami
 //	katana-cli logout
 //
-// Os valores saem de `terraform output` (api_url, cognito_domain, cli_client_id). Depois do primeiro login ficam no
+// Os valores vêm da configuração na AWS (Function URL, domínio do Cognito, client cli; docs/backend-deploy.md). Depois do primeiro login ficam no
 // arquivo de credenciais e podem ser omitidos.
 
 import (
@@ -31,7 +31,7 @@ import (
 )
 
 const (
-	callbackPort = 53682 // igual ao callback do client "cli" no Terraform (infra/main/auth.tf)
+	callbackPort = 53682 // igual ao callback do client "cli" no Cognito (docs/backend-deploy.md)
 	callbackPath = "/callback"
 	loginScopes  = "openid email profile"
 	loginTimeout = 5 * time.Minute
@@ -263,14 +263,14 @@ func cmdLogin(args []string) error {
 		prev = &Credentials{}
 	}
 	fs := flag.NewFlagSet("login", flag.ContinueOnError)
-	apiURL := fs.String("api-url", firstNonEmpty(os.Getenv("KATANA_API_URL"), prev.APIURL), "URL da API (terraform output api_url)")
-	domain := fs.String("domain", firstNonEmpty(os.Getenv("KATANA_COGNITO_DOMAIN"), prev.Domain), "domínio do login gerenciado (terraform output cognito_domain)")
-	clientID := fs.String("client-id", firstNonEmpty(os.Getenv("KATANA_CLI_CLIENT_ID"), prev.ClientID), "app client da CLI (terraform output cli_client_id)")
+	apiURL := fs.String("api-url", firstNonEmpty(os.Getenv("KATANA_API_URL"), prev.APIURL), "URL da API (Function URL)")
+	domain := fs.String("domain", firstNonEmpty(os.Getenv("KATANA_COGNITO_DOMAIN"), prev.Domain), "domínio do login gerenciado do Cognito")
+	clientID := fs.String("client-id", firstNonEmpty(os.Getenv("KATANA_CLI_CLIENT_ID"), prev.ClientID), "id do app client cli do Cognito")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if *apiURL == "" || *domain == "" || *clientID == "" {
-		return errors.New("informe --api-url, --domain e --client-id (saídas do terraform)")
+		return errors.New("informe --api-url, --domain e --client-id (ver docs/backend-deploy.md)")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), loginTimeout)
 	defer cancel()
