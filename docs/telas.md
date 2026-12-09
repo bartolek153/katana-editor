@@ -55,6 +55,7 @@ flowchart TD
   subgraph Settings["Configurações - modal com navegação lateral"]
     G1["AMP · GLOBAL<br/>LINE OUT, GLOBAL EQ, USB, POWER AMP IN, MIDI"]
     G2["APP<br/>Backup, Preferências, Sobre"]
+    G3["NUVEM<br/>Nuvem (conta, presets, posts), Reportar bug / ideia"]
   end
 ```
 
@@ -92,6 +93,10 @@ Biblioteca no celular (`presets.json`). Busca, filtro por estilo, grade ou lista
 - "Guardar som atual" = lê o patch inteiro do amp.
 - Seta ↓ = copiar os 4 canais do amp como presets (backup rápido).
 - "Gravar em canal" = escolher canal, confirmar, carregar e gravar.
+- **Nuvem** (09/12, opcional): com login, sincroniza ao abrir a aba e 2 s depois de cada mudança
+  (`src/cloud/presetSync.ts`). Ícone de nuvem no topo (36 px fixos, só aparece conectado): ✓ ok, seta sincronizando,
+  riscado sem conexão (com a fila esperando), ! erro; tocar = mostra o estado e sincroniza. Conflito (o mesmo preset
+  mudou aqui e noutro aparelho) = ficam os dois, o daqui com "(aqui)" no nome — aviso no rodapé.
 
 ### Studio
 
@@ -109,6 +114,12 @@ de aba do app e voltar; a música escolhida também).
   **Vídeo** (só áudio/vídeo, frontal/traseira, prévia pequena/grande), **Exportar** (alinhamento fino com ▶ Ouvir e
   "Usar este atraso no fone", ver o vídeo, conteúdo e formato).
 - O **afinador** fica na barra de cima (ícone de diapasão), em qualquer aba.
+- **Nuvem** (09/12, opcional): ícone de nuvem no transporte (ou segurar a tomada → "Enviar para a nuvem" / "Nuvem /
+  Instagram") abre a janela **Nuvem · <tomada>** (`TakeCloudPanel.tsx`): enviar o M4A (mix com a música a 50 % se a
+  tomada tem música; senão só a guitarra) + o `_video.mp4` se houver, com barra de progresso, erro e "Tentar de novo".
+  Enviada = ☁ antes da duração na lista (`☁42%` enviando, `☁!` falhou; largura reservada). Com vídeo: **Publicar no
+  Instagram** — legenda do modelo do servidor (editável, 2200), Publicar agora ou Agendar (dia/hora/min na hora do
+  celular, vai em ISO com o fuso). A lista de posts fica em Configurações → Nuvem.
 
 ### Rotina de estudo (experimental)
 
@@ -129,6 +140,11 @@ Modal com navegação lateral (`SettingsScreen.tsx`):
 | APP | Backup | Backup completo (4 canais + SYSTEM), restaurar, compartilhar, importar. **Não testado no amp.** |
 | APP | Preferências | Reduzir movimento (sistema/reduzir/normal), "Nome do Katana / Pedal real", qualidade do vídeo (720p/1080p/4K) |
 | APP | Sobre | Versão do app e resposta do identity do amp |
+| NUVEM | Nuvem | Endereços (URL da API, domínio do login do Cognito, client id do app; vazios = nuvem desligada), Entrar (login gerenciado no navegador, uma vez por aparelho) / Testar conexão / Sair deste aparelho, estado da sincronização dos presets, **posts do Instagram** (estado, abrir o post, cancelar agendado). |
+| NUVEM | Reportar bug / ideia | Tipo, título, descrição; bug anexa log (anel `logRing`) e print da tela de antes das Configurações (miniatura, "Tirar o print"); ideia sem anexos por padrão. Avisa que a issue é pública e log/print privados. Mostra o nº/link da issue. |
+
+**Atalho**: segurar a engrenagem abre direto em "Reportar bug / ideia". O print é tirado ao tocar (ou segurar) a
+engrenagem, antes de o modal abrir (`src/cloud/screenshot.ts`, `react-native-view-shot`).
 
 ## 5. Componentes de UI
 

@@ -58,7 +58,7 @@ export type CloudStatus =
   | { phase: 'signedIn'; email?: string; sub?: string; username?: string }
   | { phase: 'error'; message: string };
 
-let status: CloudStatus = { phase: 'signedOut' };
+let status: CloudStatus = !cloudNativeAvailable ? { phase: 'unavailable' } : !isConfigured(cloudConfig()) ? { phase: 'off' } : { phase: 'signedOut' };
 let checked = false;
 const listeners = new Set<() => void>();
 
@@ -70,7 +70,8 @@ function setStatus(s: CloudStatus) {
 export function cloudStatus(): CloudStatus {
   if (!checked) {
     checked = true;
-    refreshStatus();
+    // fora do render (o getSnapshot do useSyncExternalStore não pode avisar os ouvintes na hora)
+    setTimeout(() => refreshStatus().catch(() => {}), 0);
   }
   return status;
 }

@@ -468,6 +468,24 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   Ao escolher uma afinação, recriar o motor com `fmin` = `tuningFmin()` (4 semitons abaixo da corda mais grave):
   no trecho de power chord (A5) a leitura passa de A1 para A2 (`tuner_wav --fmin 65.4`).
 
+## Nuvem (09/12, app; compila e passa nos testes do PC, **nada testado no celular nem contra o backend real**)
+- Contrato em `backend/api/openapi.yaml`; plano em `PLANO_BACKEND.md` (seção App). Tudo opcional: endereços vazios
+  (padrão) = app 100 % local. Código em `app/src/cloud/` (`client.ts`, `auth.ts`, `session.ts`, `presetSync.ts` +
+  `presetSyncService.ts`, `takeUpload.ts` + `cloudTakes.ts`, `posts.ts`, `report.ts`, `logRing.ts`, `screenshot.ts`,
+  `native.ts`) e telas `screens/CloudPage.tsx`, `ReportPage.tsx`, `TakeCloudPanel.tsx`, `cloudUi.tsx`.
+- Configurações → Nuvem (URL da API, domínio do Cognito, client id `app`; Entrar/Sair; presets; posts) e → Reportar bug /
+  ideia (atalho: segurar a engrenagem). Presets: ícone de nuvem na aba. Studio: ícone de nuvem no transporte / segurar a
+  tomada → janela Nuvem (enviar M4A + vídeo, publicar no Instagram); ☁ na lista.
+- Arquivos novos no celular: `presets-sync.json`, `cloud-takes.json`; tokens no expo-secure-store.
+- **Pacotes nativos novos → recompilar o APK** (`npx expo prebuild -p android` + build): expo-auth-session,
+  expo-web-browser, expo-secure-store, expo-crypto, expo-linking, expo-application, expo-device, react-native-view-shot.
+  `app.json` ganhou `scheme: "katana"`. APK antigo continua abrindo (os módulos são carregados só se existirem).
+- **Testar no celular** (depois do deploy em dev): Entrar (código por e-mail, oferecer passkey, volta para o app por
+  `katana://auth`), Testar conexão, fechar e reabrir o app (continua conectado), Sair; presets em 2 aparelhos (ou app +
+  `katana-cli presets`), modo avião (fila e ícone riscado), conflito; enviar tomada com e sem vídeo (progresso, ☁, erro
+  sem rede + Tentar de novo); publicar agora e agendar; reporte de bug com log e print (conferir no `katana-cli reports
+  show`), e de ideia.
+
 ## Documentação
 - `README.md` (raiz) e `docs/` (arquitetura, protocolo, áudio, looper, dados, pastas no Android, telas, testes; diagramas
   Mermaid). Atualizar junto quando a arquitetura/formatos mudarem.
