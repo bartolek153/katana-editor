@@ -84,7 +84,7 @@ def knobs(xs, y, r, cor_tampa):
 def label(nome, y, cor, size=13):
     ls = linhas(nome)
     size = min(size, round(80 / (0.68 * max(len(l) for l in ls)), 1))  # cabe em ~80 px
-    t = "".join(f'<tspan x="60" dy="{0 if i == 0 else size + 2}">{html.escape(l)}</tspan>'
+    t = "".join(f'<tspan x="60" dy="{0 if i == 0 else size + 2}">{html.escape(l, quote=False)}</tspan>'
                 for i, l in enumerate(ls))
     return (f'<text x="60" y="{y - (len(ls) - 1) * (size + 2) / 2}" text-anchor="middle" '
             f'font-family="Helvetica, Arial, sans-serif" font-weight="700" font-size="{size}" '
