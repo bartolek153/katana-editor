@@ -76,7 +76,7 @@ func TestErroDeRedeNaoVazaToken(t *testing.T) {
 
 func TestRespostaNaoJSON(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "gateway", 502)
+		http.Error(w, "gateway", http.StatusBadGateway)
 	}))
 	defer srv.Close()
 	g := &instagram.Graph{Root: srv.URL, Version: "v23.0", UserID: "1", Token: "t", HTTP: srv.Client()}

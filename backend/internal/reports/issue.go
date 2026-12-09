@@ -50,7 +50,7 @@ const (
 var defaultTmpl = template.Must(template.New("issue").Parse(DefaultIssueTemplate))
 
 // neutralize impede menções (@usuario, @org/time) de notificar alguém: põe um espaço de largura zero depois do @.
-func neutralize(s string) string { return strings.ReplaceAll(s, "@", "@​") }
+func neutralize(s string) string { return strings.ReplaceAll(s, "@", "@\u200b") }
 
 func truncate(s string, n int) string {
 	if utf8.RuneCountInString(s) <= n {

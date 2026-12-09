@@ -113,7 +113,7 @@ func putPreset(p *cloudPreset, version *int64) (*cloudPreset, error) {
 
 func cmdPresets(args []string) error {
 	if len(args) == 0 {
-		return errors.New("uso: presets list|get|put|rm|export|import ...")
+		return errors.New("uso: presets list|get|put|rm|export|import")
 	}
 	sub, rest := args[0], args[1:]
 	switch sub {
