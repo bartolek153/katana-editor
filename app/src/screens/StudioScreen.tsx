@@ -162,8 +162,8 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
           <View style={styles.main}>
             {top}
             <SongStrip p={p} pa={pa} onCal={() => setPanel('cal')} onPickSong={() => setSide('songs')} />
-            <WavePanel r={r} p={p} pa={pa} take={take} focusSong={side === 'songs'} video={video} videoSheet={panel === 'video'} onVideo={() => setPanel('video')} />
-            <Transport r={r} p={p} pa={pa} take={take} focusSong={side === 'songs'} meta={take ? pa.metas[take.path] : undefined} canTimbre={!!amp} onExport={() => setPanel('export')} video={video} onVideo={() => setPanel('video')} />
+            <WavePanel r={r} p={p} pa={pa} take={take} focusSong={side === 'songs' || !take} video={video} videoSheet={panel === 'video'} onVideo={() => setPanel('video')} />
+            <Transport r={r} p={p} pa={pa} take={take} focusSong={side === 'songs' || !take} meta={take ? pa.metas[take.path] : undefined} canTimbre={!!amp} onExport={() => setPanel('export')} video={video} onVideo={() => setPanel('video')} />
             {!!note && (
               <Text style={styles.note} numberOfLines={2} onPress={() => (video.status ? video.setStatus(null) : pa.setNote(null))}>
                 {note}
@@ -180,7 +180,7 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
       <Sheet visible={panel === 'video'} title="Vídeo" onClose={() => setPanel(null)} wide>
         <VideoSheetBody v={video} recording={!!r.recording} />
       </Sheet>
-      <Sheet visible={panel === 'export' && !!take} title={take ? `Exportar ${takeTitle(take)}` : 'Exportar'} onClose={() => setPanel(null)} wide>
+      <Sheet visible={panel === 'export' && !!take} title={take ? `Exportar ${takeTitle(take, pa.metas[take.path])}` : 'Exportar'} onClose={() => setPanel(null)} wide>
         {take && <ExportPanel pa={pa} take={take} meta={pa.metas[take.path]} video={video} />}
       </Sheet>
       <CalibrationModal pa={pa} />
@@ -378,12 +378,12 @@ function WavePanel({ r, p, pa, take, focusSong, video, videoSheet, onVideo }: {
     sub = pa.withMusic && p.song ? `com "${p.song.title}"` : 'só a guitarra';
   } else if (pa.listening) {
     title = 'Ouvindo';
-    sub = take ? takeTitle(take) : '';
+    sub = take ? takeTitle(take, pa.metas[take.path]) : '';
   } else if (focusSong && p.song) {
     title = p.song.title;
     sub = 'música';
   } else if (take && !focusSong) {
-    title = takeTitle(take);
+    title = takeTitle(take, pa.metas[take.path]);
     sub = takeSub(take, pa.metas[take.path]);
   } else {
     title = 'Pronto para gravar';
@@ -395,6 +395,9 @@ function WavePanel({ r, p, pa, take, focusSong, video, videoSheet, onVideo }: {
         <View style={[styles.row, { gap: 8 }]}>
           <Text style={[styles.waveTitle, rec && { color: RED }]} numberOfLines={1}>{title}</Text>
           <Text style={[styles.small, { flex: 1 }]} numberOfLines={1}>{sub}</Text>
+          {!rec && !focusSong && take?.videoPath && (
+            <SmallBtn label="▶ Ver vídeo" onPress={() => video.open(take.videoPath!)} />
+          )}
           <Meter r={r} />
         </View>
         {/* música: toque para ir ao ponto */}
@@ -627,7 +630,7 @@ function Transport({ r, p, pa, take, focusSong, meta, canTimbre, onExport, video
         disabled={focusSong || !take || rec}
         onPress={() =>
           take &&
-          Alert.alert('Apagar tomada?', takeTitle(take) + ' (e o mix)', [
+          Alert.alert('Apagar tomada?', takeTitle(take, meta) + ' (e o mix)', [
             { text: 'Cancelar', style: 'cancel' },
             {
               text: 'Apagar',
@@ -700,10 +703,10 @@ function SidePanel({
 }) {
   const songs = useMemo(() => searchSongs(music.lib, ''), [music.lib]);
   const takes = r.files;
-  const [renaming, setRenaming] = useState<Song | null>(null);
+  const [renaming, setRenaming] = useState<{ kind: 'song'; s: Song } | { kind: 'take'; f: RecordingFile; title: string } | null>(null);
   const songMenu = (s: Song) =>
     Alert.alert(s.title, undefined, [
-      { text: 'Renomear', onPress: () => setRenaming(s) },
+      { text: 'Renomear', onPress: () => setRenaming({ kind: 'song', s }) },
       {
         text: 'Apagar',
         style: 'destructive',
@@ -718,10 +721,13 @@ function SidePanel({
   return (
     <View style={styles.side}>
       <RenameModal
-        song={renaming}
+        heading={renaming?.kind === 'take' ? 'Renomear tomada' : 'Renomear música'}
+        initial={renaming ? (renaming.kind === 'song' ? renaming.s.title : renaming.title) : null}
+        allowEmpty={renaming?.kind === 'take'}
         onClose={() => setRenaming(null)}
         onSave={(t) => {
-          if (renaming) music.update(renaming.id, { title: t });
+          if (renaming?.kind === 'song') music.update(renaming.s.id, { title: t });
+          else if (renaming?.kind === 'take') pa.renameTake(renaming.f, t);
           setRenaming(null);
         }}
       />
@@ -752,9 +758,13 @@ function SidePanel({
                   if (pa.listening) pa.stopListening();
                   setSel(on ? null : item.path);
                 }}
+                onLongPress={() => {
+                  if (!item.syncPath) return Alert.alert('Renomear', 'Esta tomada foi gravada antes do app guardar os dados dela; não dá para renomear.');
+                  setRenaming({ kind: 'take', f: item, title: m?.title ?? '' });
+                }}
                 disabled={item.recording}>
                 <View style={[styles.row, { gap: 6 }]}>
-                  <Text style={[styles.itemTitle, { flex: 1 }]} numberOfLines={1}>{takeTitle(item)}</Text>
+                  <Text style={[styles.itemTitle, { flex: 1 }]} numberOfLines={1}>{takeTitle(item, m)}</Text>
                   <Text style={styles.small}>{item.recording ? '● gravando' : formatClock(item.seconds)}</Text>
                 </View>
                 <Text style={styles.small} numberOfLines={1}>{takeSub(item, m)}</Text>
@@ -799,32 +809,36 @@ function SidePanel({
   );
 }
 
-/** Renomear música (o Alert.prompt só existe no iOS). */
-function RenameModal({ song, onClose, onSave }: { song: Song | null; onClose: () => void; onSave: (title: string) => void }) {
+/** Renomear música ou tomada (o Alert.prompt só existe no iOS). `initial` null = fechado. */
+function RenameModal({ heading, initial, allowEmpty, onClose, onSave }: {
+  heading: string; initial: string | null; allowEmpty?: boolean; onClose: () => void; onSave: (title: string) => void;
+}) {
   const [text, setText] = useState('');
-  useEffect(() => setText(song?.title ?? ''), [song]);
+  useEffect(() => setText(initial ?? ''), [initial]);
+  const ok = allowEmpty || !!text.trim();
   return (
-    <Sheet visible={!!song} title="Renomear música" onClose={onClose}>
+    <Sheet visible={initial != null} title={heading} onClose={onClose}>
       <TextInput
         value={text}
         onChangeText={setText}
         autoFocus
         selectTextOnFocus
         maxLength={80}
-        onSubmitEditing={() => text.trim() && onSave(text.trim())}
+        onSubmitEditing={() => ok && onSave(text.trim())}
         style={styles.input}
-        placeholder="Nome da música"
+        placeholder={allowEmpty ? 'Nome (vazio = data e hora)' : 'Nome'}
         placeholderTextColor={C.faint}
       />
       <View style={[styles.row, { justifyContent: 'flex-end' }]}>
-        <SmallBtn label="Salvar" on onPress={() => text.trim() && onSave(text.trim())} disabled={!text.trim()} />
+        <SmallBtn label="Salvar" on onPress={() => ok && onSave(text.trim())} disabled={!ok} />
       </View>
     </Sheet>
   );
 }
 
 /** "take_20261207_175025.wav" → "Tomada 07/12 17:50". */
-export function takeTitle(f: RecordingFile): string {
+export function takeTitle(f: RecordingFile, meta?: TakeMeta): string {
+  if (meta?.title) return meta.title;
   const m = /(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/.exec(f.name);
   return m ? `Tomada ${m[3]}/${m[2]} ${m[4]}:${m[5]}` : f.name.replace(/\.wav$/, '');
 }

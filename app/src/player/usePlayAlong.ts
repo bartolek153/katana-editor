@@ -63,6 +63,8 @@ const MUSIC_GAIN = 0.5; // música −6 dB no mix (a tomada fica como saiu do am
  */
 export type SyncFile = {
   version: 1 | 2;
+  /** Nome dado pelo usuário (sem = data e hora do arquivo). */
+  title?: string;
   /** Ajuste fino de ouvido (ms, somado ao atraso; + = música mais tarde no mix). */
   nudgeMs?: number;
   /** Quando a tomada começou (ms, relógio de parede). */
@@ -105,6 +107,8 @@ export type AmpAccess = { readCurrent(): Promise<PatchDump>; loadDump(d: PatchDu
 
 /** Resumo de uma tomada para a lista (lido do .sync.json). */
 export type TakeMeta = {
+  /** Nome dado pelo usuário (null = o padrão "Tomada dd/mm hh:mm"). */
+  title: string | null;
   songTitle: string | null; timbreName: string | null; hasTimbre: boolean; startedAt: number | null;
   /** Dá para misturar com a música (tocou; velocidade e tom entram no mix). */
   canMix: boolean;
@@ -130,6 +134,8 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
   const [note, setNote] = useState<string | null>(null);
   const armed = useRef<Armed | null>(null);
   const [metas, setMetas] = useState<Record<string, TakeMeta>>({});
+  const metasRef = useRef(metas);
+  metasRef.current = metas;
   const ampRef = useRef(amp);
   ampRef.current = amp;
   /** Mix tocando no player (no lugar da música) e como voltar à música depois. */
@@ -261,7 +267,7 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
     if (!P) throw new Error('módulo do player indisponível');
     P.cleanExports(24 * 3600e3);
     const dir = P.exportDir();
-    const base = exportBaseName(f.name) + (o.content === 'mix' ? '-com-musica' : o.content === 'dry' ? '-seco' : '');
+    const base = exportBaseName(f.name, metasRef.current[f.path]?.title) + (o.content === 'mix' ? '-com-musica' : o.content === 'dry' ? '-seco' : '');
     const wav = `${dir}/${base}.wav`;
     if (o.content === 'mix') {
       if (!KatanaUsb || !f.syncPath) throw new Error('esta tomada não foi gravada com música');
@@ -448,6 +454,20 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
   const listeningRef = useRef(listening);
   listeningRef.current = listening;
 
+  /** Renomeia a tomada (o nome fica no .sync.json; os arquivos não mudam de nome). Vazio = volta ao padrão. */
+  const renameTake = useCallback(async (f: RecordingFile, title: string) => {
+    const usb = KatanaUsb;
+    if (!usb || !f.syncPath) return;
+    try {
+      const sync = parseSync(await usb.readSyncFile(f.syncPath));
+      sync.title = title.trim() || undefined;
+      await usb.writeSyncFile(f.syncPath, JSON.stringify(sync));
+      setMetas((m) => ({ ...m, [f.path]: metaOf(sync, delaysRef.current) }));
+    } catch (e) {
+      setNote('Renomear: ' + msg(e));
+    }
+  }, []);
+
   /** Ajuste fino do alinhamento (ms): grava no .sync.json, refaz o mix e, se estava ouvindo, continua do mesmo ponto. */
   const setNudge = useCallback((f: RecordingFile, nudgeMs: number) => {
     const run = async () => {
@@ -530,7 +550,7 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
         try {
           add[f.path] = metaOf(parseSync(await usb.readSyncFile(f.syncPath!)), delaysRef.current);
         } catch {
-          add[f.path] = { songTitle: null, timbreName: null, hasTimbre: false, startedAt: null, canMix: false, baseDelayMs: 0, nudgeMs: 0 };
+          add[f.path] = { title: null, songTitle: null, timbreName: null, hasTimbre: false, startedAt: null, canMix: false, baseDelayMs: 0, nudgeMs: 0 };
         }
       }
       if (alive) setMetas((m) => ({ ...m, ...add }));
@@ -542,7 +562,7 @@ export function usePlayAlong(r: Recorder, p: Player, amp: AmpAccess = null) {
 
   return {
     loaded, withMusic, setWithMusic, delay, outputLabel: outputLabel(p.output), calib, calibrate, cancelCalibration,
-    closeCalibration, mix, mixing, note, setNote, record, listen, listening, stopListening, useTimbre, metas, exportTake, setNudge, applyNudgeToOutput,
+    closeCalibration, mix, mixing, note, setNote, record, listen, listening, stopListening, useTimbre, metas, exportTake, setNudge, applyNudgeToOutput, renameTake,
     canCalibrate: !listening && r.capturing && !r.recording && calib.phase !== 'running' && calib.phase !== 'analyzing',
   };
 }
@@ -562,8 +582,13 @@ function trimLog(log: ClockLog, toNs: number): ClockLog {
 export type ExportOptions = { content: 'mix' | 'guitar' | 'dry'; musicGain: number; format: 'wav' | 'm4a' | 'mp4' };
 export type ExportedFile = { path: string; name: string; mime: string };
 
-/** "take_20261207_181500.wav" → "katana_2026-12-07_18-15-00". */
-export function exportBaseName(name: string): string {
+/**
+ * "take_20261207_181500.wav" → "katana_2026-12-07_18-15-00"; com nome dado pelo usuário, o nome (sem os
+ * caracteres que não valem em arquivo).
+ */
+export function exportBaseName(name: string, title?: string | null): string {
+  const t = title?.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (t) return t;
   const m = /(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/.exec(name);
   return m ? `katana_${m[1]}-${m[2]}-${m[3]}_${m[4]}-${m[5]}-${m[6]}` : name.replace(/\.wav$/, '');
 }
@@ -589,7 +614,7 @@ export function parseSync(text: string): SyncFile {
 
 export function metaOf(s: SyncFile, delays: Record<string, SyncDelay> = {}): TakeMeta {
   return {
-    songTitle: s.song?.title ?? null, timbreName: s.timbre?.name ?? null, hasTimbre: !!s.timbre, startedAt: s.startedAt ?? null,
+    title: s.title?.trim() || null, songTitle: s.song?.title ?? null, timbreName: s.timbre?.name ?? null, hasTimbre: !!s.timbre, startedAt: s.startedAt ?? null,
     canMix: canMixSong(s), baseDelayMs: baseDelay(s, delays), nudgeMs: s.nudgeMs ?? 0,
   };
 }
