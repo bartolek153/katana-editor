@@ -201,7 +201,6 @@ footer .guitar{width:100%;max-width:560px;justify-self:end;transform:rotate(-8de
 footer .guitar .b{fill:var(--ink)}
 footer .guitar .h{fill:var(--bg)}
 footer .guitar .st{stroke:var(--bg);stroke-width:1}
-footer .end{width:56px;margin-bottom:14px}
 footer p{margin:0 0 6px;max-width:34em}
 footer .cta{margin-top:14px}
 @media(max-width:900px){.split,.split.even{grid-template-columns:minmax(0,1fr)}.trio{grid-template-columns:minmax(0,1fr)}ul.pts.four,ul.pts.num{grid-template-columns:repeat(2,minmax(0,1fr))}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.flow div:nth-child(2){border-right:0}.flow div:nth-child(-n+2){border-bottom:1px solid var(--bg)}.hero{grid-template-columns:minmax(0,1fr)}.stage{max-width:640px;margin:0 auto}}
@@ -451,17 +450,18 @@ footer .cta{margin-top:14px}
 <footer class="band">
   <div class="wrap">
     <div>
-      <span class="kanji end" aria-hidden="true"></span>
       <p>Katana Editor. Sem vínculo com a BOSS ou a Roland; BOSS e Katana são marcas dos seus donos.</p>
       <div class="cta"><a href="#topo">Voltar ao início</a></div>
     </div>
-    <svg class="guitar" viewBox="0 0 600 200" role="img" aria-label="Desenho de uma guitarra elétrica em tinta">
+    <svg class="guitar" viewBox="0 0 600 200" role="img" aria-label="Desenho de uma guitarra elétrica em tinta, com o kanji 刀 no headstock">
+      <defs><mask id="kmask" maskUnits="userSpaceOnUse" x="0" y="0" width="600" height="200"><image href="kanji.png" x="539" y="83" width="34" height="34"/></mask></defs>
       <circle class="b" cx="110" cy="104" r="66"/>
       <circle class="b" cx="196" cy="98" r="48"/>
       <path class="b" d="M120 50 Q160 72 190 52 L196 146 Q160 126 120 158z"/>
       <path class="h" d="M214 62 q14 4 22 22 q-10 -4 -22 2z"/>
       <rect class="b" x="226" y="88" width="300" height="22" rx="3"/>
       <path class="b" d="M522 84 L588 74 Q596 98 588 124 L522 114z"/>
+      <rect class="h" x="530" y="78" width="54" height="44" mask="url(#kmask)"/>
       <g class="h"><circle cx="540" cy="80" r="3.2"/><circle cx="558" cy="77" r="3.2"/><circle cx="576" cy="75" r="3.2"/><circle cx="540" cy="118" r="3.2"/><circle cx="558" cy="121" r="3.2"/><circle cx="576" cy="123" r="3.2"/></g>
       <rect class="h" x="128" y="82" width="12" height="40" rx="3"/><rect class="h" x="160" y="82" width="12" height="40" rx="3"/>
       <rect class="h" x="88" y="84" width="8" height="36" rx="2"/>
@@ -516,69 +516,69 @@ footer .cta{margin-top:14px}
   const root = document.documentElement;
   root.style.setProperty('--vol', vol.toFixed(3));
 
-  // som: guitarra sintetizada (Karplus-Strong) passando pelo efeito do pedal
-  let ac = null, master = null, analyser = null, tbuf = null;
-  const bufs = new Map();
+  // som: a guitarra seca de verdade (gravada do Katana pelo USB) passando pelo pedal, por um amp, uma caixa e uma sala simulados
+  let ac = null, master = null, analyser = null, tbuf = null, current = null;
+  const samples = {};
   const audio = () => {
     if (!ac) {
       ac = new (window.AudioContext || window.webkitAudioContext)();
       master = ac.createGain(); analyser = ac.createAnalyser(); analyser.fftSize = 1024;
       tbuf = new Float32Array(analyser.fftSize);
-      master.connect(analyser); analyser.connect(ac.destination);
+      const room = ac.createConvolver(), wet = ac.createGain(), len = Math.floor(ac.sampleRate * 1.3), ir = ac.createBuffer(2, len, ac.sampleRate);
+      for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) { const t = i / ac.sampleRate; d[i] = (Math.random() * 2 - 1) * Math.exp(-t / 0.28) * (1 - Math.exp(-t / 0.004)); } }
+      room.buffer = ir; wet.gain.value = 0.22;
+      const lim = ac.createDynamicsCompressor();
+      lim.threshold.value = -14; lim.knee.value = 8; lim.ratio.value = 8; lim.attack.value = 0.004; lim.release.value = 0.2;
+      master.connect(lim); master.connect(room); room.connect(wet); wet.connect(lim); lim.connect(analyser); analyser.connect(ac.destination);
     }
     if (ac.state === 'suspended') ac.resume();
     master.gain.value = 0.9 * vol;
     return ac;
   };
-  const string = f => {
-    if (bufs.has(f)) return bufs.get(f);
-    const sr = ac.sampleRate, n = Math.floor(sr * 2.4), b = ac.createBuffer(1, n, sr), d = b.getChannelData(0);
-    const P = Math.max(2, Math.round(sr / f)), ring = new Float32Array(P);
-    for (let i = 0; i < P; i++) ring[i] = Math.random() * 2 - 1;
-    for (let i = 0, k = 0; i < n; i++) { const nx = (k + 1) % P, v = ring[k]; ring[k] = 0.4985 * (v + ring[nx]); d[i] = v; k = nx; }
-    bufs.set(f, b);
-    return b;
+  const load = name => samples[name] || (samples[name] = fetch(`som/${name}.mp3`).then(r => r.arrayBuffer()).then(b => new Promise((ok, err) => audio().decodeAudioData(b, ok, err))));
+  const bq = (type, f, q = 0.707, g = 0) => { const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = g; return b; };
+  const gain = v => { const g = ac.createGain(); g.gain.value = v; return g; };
+  const line = (...n) => { for (let i = 0; i < n.length - 1; i++) n[i].connect(n[i + 1]); return n[n.length - 1]; };
+  const shaper = fn => { const w = ac.createWaveShaper(), n = 4096, c = new Float32Array(n); for (let i = 0; i < n; i++) c[i] = fn(i / (n - 1) * 2 - 1); w.curve = c; w.oversample = '4x'; return w; };
+  const soft = (k, b = 0) => x => (Math.tanh(k * (x + b)) - Math.tanh(k * b)) / Math.tanh(k);
+  const hard = (k, b = 0) => x => { const y = k * (x + b); return y / Math.pow(1 + Math.abs(y) ** 6, 1 / 6); };
+  // cada pedal: entrada → saída, como o circuito de referência faz (grosso modo)
+  const PEDAL = {
+    'booster-t-scream': { s: 'di_riff', drive: true, build: (i, o) => { line(i, gain(0.3), o); line(i, bq('highpass', 720, 0.5), gain(22), shaper(soft(1, 0.08)), bq('lowpass', 3000), gain(0.55), o); } },
+    'booster-overdrive': { s: 'di_riff', drive: true, build: (i, o) => { line(i, gain(0.15), o); line(i, bq('highpass', 420, 0.6), gain(30), shaper(soft(1, 0.18)), bq('lowpass', 3300), gain(0.6), o); } },
+    'booster-distortion': { s: 'di_riff', drive: true, build: (i, o) => line(i, bq('highpass', 110), gain(70), shaper(hard(1)), bq('peaking', 520, 0.9, -5), bq('lowpass', 3800), gain(0.5), o) },
+    'booster-60s-fuzz': { s: 'di_riff', drive: true, build: (i, o) => line(i, gain(160), shaper(hard(1, 0.06)), bq('lowpass', 2300, 0.5), gain(0.42), o) },
+    'booster-blues-drive': { s: 'di_acorde', drive: true, build: (i, o) => { line(i, gain(0.2), o); line(i, bq('highpass', 160), gain(7), shaper(soft(1, 0.05)), bq('lowpass', 5200), gain(0.7), o); } },
+    'fx-chorus': { s: 'di_acorde', build: (i, o) => {
+      line(i, o);
+      const d = ac.createDelay(0.1), lfo = ac.createOscillator(), dep = gain(0.0032);
+      d.delayTime.value = 0.013; lfo.frequency.value = 0.9; line(lfo, dep, d.delayTime); lfo.start();
+      line(i, d, gain(0.85), o);
+      return () => lfo.stop();
+    } },
+    'delay-analog': { s: 'di_acorde', build: (i, o) => {
+      line(i, o);
+      const d = ac.createDelay(1), fb = gain(0.45), lp = bq('lowpass', 2200);
+      d.delayTime.value = 0.36; line(i, d, lp, fb, d); line(lp, gain(0.55), o);
+    } }
   };
-  const shape = fn => { const n = 2048, c = new Float32Array(n); for (let i = 0; i < n; i++) c[i] = fn(i / (n - 1) * 2 - 1); return c; };
-  const FX = {
-    'booster-t-scream': { k: 7, tone: 2600, mid: 750 }, 'booster-overdrive': { k: 9, tone: 3200 }, 'booster-distortion': { k: 30, tone: 3600 },
-    'booster-60s-fuzz': { k: 70, tone: 2000, fuzz: true }, 'booster-blues-drive': { k: 4, tone: 4500 }, 'fx-chorus': { chorus: true }, 'delay-analog': { delay: true }
-  };
-  const POWER = [82.41, 123.47, 164.81], OPEN = [82.41, 123.47, 164.81, 207.65, 246.94, 329.63];
-  const play = key => {
-    const a = audio(), fx = FX[key], t0 = a.currentTime + 0.03, input = a.createGain(), out = a.createGain();
-    if (fx.k) {
-      const hp = a.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 90;
-      const ws = a.createWaveShaper(); ws.oversample = '4x';
-      ws.curve = shape(fx.fuzz ? x => Math.max(-1, Math.min(1, x * fx.k)) : x => Math.tanh(fx.k * x) / Math.tanh(fx.k));
-      const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = fx.tone;
-      out.gain.value = fx.fuzz ? 0.22 : 0.3;
-      input.connect(hp);
-      let n = hp;
-      if (fx.mid) { const pk = a.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = fx.mid; pk.Q.value = 1; pk.gain.value = 6; n.connect(pk); n = pk; }
-      n.connect(ws); ws.connect(lp); lp.connect(out);
-    } else {
-      input.connect(out);
-      const dl = a.createDelay(1), wet = a.createGain();
-      if (fx.chorus) {
-        dl.delayTime.value = 0.02; wet.gain.value = 0.7;
-        const lfo = a.createOscillator(), lg = a.createGain(); lfo.frequency.value = 1.3; lg.gain.value = 0.005;
-        lfo.connect(lg); lg.connect(dl.delayTime); lfo.start(t0); lfo.stop(t0 + 4);
-        input.connect(dl);
-      } else {
-        dl.delayTime.value = 0.33; wet.gain.value = 0.55;
-        const fb = a.createGain(), lp = a.createBiquadFilter(); fb.gain.value = 0.45; lp.type = 'lowpass'; lp.frequency.value = 2400;
-        input.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl);
-      }
-      dl.connect(wet); wet.connect(out);
-    }
+  const play = async key => {
+    const p = PEDAL[key], a = audio();
+    let buf;
+    try { buf = await load(p.s); } catch (e) { return; }
+    const t = a.currentTime + 0.02;
+    if (current) { current.out.gain.setTargetAtTime(0, t, 0.03); try { current.src.stop(t + 0.2); } catch (e) {} }
+    const src = a.createBufferSource(), inp = gain(1), ped = gain(1), out = gain(p.drive ? 0.26 : 0.5);
+    src.buffer = buf;
+    const stop = p.build(inp, ped);
+    // amp: pré levemente saturado, tonalidade e caixa 1×12 (graves com ressonância, agudos cortados)
+    line(ped, gain(p.drive ? 0.8 : 1.3), shaper(soft(2, 0.04)), bq('lowshelf', 120, 0.7, 2), bq('peaking', 600, 0.8, -3), bq('highshelf', 3000, 0.7, 3),
+      bq('highpass', 75), bq('peaking', 115, 1.4, 4), bq('peaking', 2300, 1, 3), bq('lowpass', 5200), bq('lowpass', 5200), bq('peaking', 7500, 2, -6), out);
     out.connect(master);
-    (fx.k ? POWER : OPEN).forEach((f, i) => {
-      const s = a.createBufferSource(), g = a.createGain();
-      s.buffer = string(f); g.gain.value = fx.k ? 0.35 : 0.22;
-      s.connect(g); g.connect(input); s.start(t0 + i * 0.022);
-    });
-    setTimeout(() => { out.disconnect(); }, 6000);
+    line(src, inp);
+    src.start(t);
+    current = { src, out };
+    src.onended = () => setTimeout(() => { out.disconnect(); if (stop) stop(); }, 3500);
   };
 
   // pedais coloridos no chão, ligados por cabos; acendem na ordem do sinal; toque = pisar
@@ -593,6 +593,8 @@ footer .cta{margin-top:14px}
     const r = ((xs[i] - 50) / 46 * 7).toFixed(1);
     return `<button type="button" class="pd" data-fx="${f}" aria-label="Ouvir com ${nome}" style="left:${(xs[i] - 5.75).toFixed(1)}%;top:${ys[i].toFixed(1)}%;--c:${c};--i:${i};--r:${r}deg"><img src="pedais/${f}.svg" alt="" width="120" height="160"></button>`;
   }).join('');
+  board.addEventListener('pointerenter', () => { load('di_riff'); load('di_acorde'); }, { once: true });
+  board.addEventListener('touchstart', () => { load('di_riff'); load('di_acorde'); }, { once: true, passive: true });
   for (const p of board.querySelectorAll('.pd')) p.addEventListener('click', () => {
     p.classList.add('on'); setTimeout(() => p.classList.remove('on'), 450);
     play(p.dataset.fx);
