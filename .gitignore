@@ -46,3 +46,8 @@ backend/dist/
 *.tfstate.*
 *.tfplan
 crash.log
+
+# Worktrees dos agentes e arquivos pessoais/de terceiros (repo público)
+.claude/worktrees/
+*.mp3
+assets/ebook_removed.pdf
