@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Katana Editor</title>
-<meta name="claude:search" content="Página de apresentação de portfólio de um app Android que edita os timbres de um amplificador de guitarra pelo USB, com gravação, looper, afinador, player de backing track e rotina de estudo. Estilo japonês em preto e branco, como um livro impresso com tinta sumi: um ensō de pincel em volta da foto do amp, um cabo USB animado até o celular e capturas de tela do app. Landing page, vitrine de projeto pessoal.">
+<meta name="claude:search" content="Página de apresentação de um app Android que edita os timbres de um amplificador de guitarra pelo USB, com gravação, looper, afinador, backing track e rotina de estudo. Estilo japonês em preto e branco com toques de rock: um ensō de pincel com um disco de vinil girando atrás do amp, pedais coloridos que acendem em sequência, colcheias subindo, divisórias de cordas de guitarra e capturas de tela do app. Landing page.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE  occasion, hushed but alive: a portfolio piece shown like a printed Japanese art book that moves when touched
-   IDEA   a sumi-ink book of plates: washi page, black ink, a brush ensō, vertical captions, the kanji 刀 as the seal
-   PICTURE the real amp inside a freshly painted ensō, a USB cable pulsing from it to a phone running the app
-   COLOUR paper white and sumi black only (inverted at night); screenshots in grey ink, colour on touch
+/* VOICE  occasion, hushed but loud where it counts: a printed Japanese art book with rock in its margins
+   IDEA   a sumi-ink book of plates; the rock props (vinyl, pedals, strings, eighth notes, a guitar) drawn in the same ink
+   PICTURE the amp inside a brush ensō over a spinning record, a chain of colourful stompboxes lighting up in signal order
+   COLOUR paper white and sumi black (inverted at night); the only colour is the pedals and the screenshots in view
    TYPE   Shippori Mincho (titles, kanji) + Zen Kaku Gothic New (text)
-   LAYOUT laptop: title and text left, the amp/ensō/phone stage right; phone: seal, title, stage, text */
+   LAYOUT laptop: title left, stage right; phone: seal, title, stage, text */
 :root{color-scheme:light dark;--bg:light-dark(#f7f6f2,#0b0b0b);--ink:light-dark(#0b0b0b,#f2f1ec);--soft:light-dark(#55534e,#a9a7a0);--line:light-dark(#0b0b0b,#f2f1ec);--hair:light-dark(#d6d4cd,#2b2a28);--glow:light-dark(rgba(0,0,0,0),rgba(242,241,236,.13))}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
@@ -40,12 +40,11 @@ nav .links a:hover,nav .links a:focus-visible{color:var(--ink)}
 .kanji{display:block;aspect-ratio:1;background:var(--ink);-webkit-mask:url(kanji.png) center/contain no-repeat;mask:url(kanji.png) center/contain no-repeat}
 .hero{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(20px,3vw,48px);align-items:center}
 .hero h1{font-size:clamp(46px,7vw,96px);line-height:1.02;letter-spacing:-.02em;margin:0 0 18px;font-weight:800;text-wrap:balance}
-.hero p{font-size:18px;max-width:34em;margin:0 0 12px;color:var(--soft)}
+.hero p{font-size:18px;max-width:30em;margin:0 0 12px;color:var(--soft)}
 .hero p strong{color:var(--ink);font-weight:500}
 .top{display:flex;align-items:flex-start;gap:16px;margin-bottom:18px}
 .top .kanji{width:64px}
 .vert{writing-mode:vertical-rl;font-size:clamp(18px,1.6vw,22px);letter-spacing:.3em;line-height:1.2;margin:0}
-.meta{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:18px;font-size:14px;color:var(--soft)}
 .cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
 .cta a{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:999px;border:1.5px solid var(--ink);text-decoration:none;font-weight:700;transition:transform .25s,background .25s,color .25s}
 .cta a.fill{background:var(--ink);color:var(--bg)}
@@ -60,36 +59,48 @@ nav .links a:hover,nav .links a:focus-visible{color:var(--ink)}
 .enso .dry{fill:none;stroke:var(--ink);stroke-linecap:round}
 .reveal{animation:paint 2.1s cubic-bezier(.55,.1,.3,1) .25s both}
 @keyframes paint{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
-.amp{left:25%;top:23%;width:50%;--d:12}
+.disc{inset:17%;--d:-4}
+.disc svg{width:100%;height:100%;display:block;animation:spin 9s linear infinite}
+.disc .g{fill:none;stroke:var(--soft);stroke-opacity:.45}
+.disc .s{fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;opacity:.5}
+@keyframes spin{to{transform:rotate(360deg)}}
+.amp{left:25%;top:20%;width:50%;--d:12}
 .amp img{animation:float 7s ease-in-out infinite}
-.shadow{position:absolute;left:28%;top:71%;width:44%;height:6%;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--ink) 28%,transparent),transparent);animation:breathe 7s ease-in-out infinite}
 @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
-@keyframes breathe{0%,100%{transform:scaleX(1);opacity:1}50%{transform:scaleX(.9);opacity:.75}}
-.phone{right:0;top:63%;width:44%;--d:20}
-.phone .dev{background:var(--ink);border-radius:18px;padding:6px 10px;transform:rotate(-5deg);box-shadow:0 0 0 1.5px var(--bg);animation:floatr 7s ease-in-out -3.5s infinite}
-@keyframes floatr{0%,100%{transform:rotate(-5deg) translateY(0)}50%{transform:rotate(-5deg) translateY(-10px)}}
-.phone img{border-radius:12px;filter:grayscale(1);transition:filter .5s}
-.stage:hover .phone img,.stage:focus-within .phone img{filter:none}
-.cable{inset:0;--d:4;pointer-events:none}
+.notes{inset:0;--d:16;pointer-events:none}
+.notes svg{position:absolute;width:5%;fill:var(--ink);opacity:0;animation:rise 6s ease-out infinite;animation-delay:calc(var(--i)*1.5s)}
+.notes .pair{width:8%}
+@keyframes rise{0%{opacity:0;transform:translateY(0) rotate(-8deg)}15%{opacity:.9}80%{opacity:0}100%{opacity:0;transform:translateY(-120%) rotate(10deg)}}
+.cable{inset:0;--d:6;pointer-events:none}
 .cable svg{width:100%;height:100%;overflow:visible}
 .cable path{fill:none;stroke:var(--ink);stroke-linecap:round;vector-effect:non-scaling-stroke}
 .cable .w{stroke-width:3}
 .cable .p{stroke:var(--bg);stroke-width:2;stroke-dasharray:2 14;animation:pulse 1.2s linear infinite}
 @keyframes pulse{to{stroke-dashoffset:-16}}
-.seal{position:absolute;left:0;bottom:2%;display:flex;gap:10px;align-items:flex-end}
+.board{inset:0;--d:22;pointer-events:none}
+.pd{position:absolute;width:11.5%;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent;transform:rotate(var(--r))}
+.pd img{position:relative;z-index:1;transition:transform .15s;animation:bob 5s ease-in-out infinite;animation-delay:calc(var(--i)*-.7s)}
+.pd::before{content:"";position:absolute;left:-45%;right:-45%;top:5%;bottom:-25%;border-radius:50%;background:radial-gradient(closest-side,var(--c),transparent);opacity:0;animation:lit 7s linear infinite;animation-delay:calc(var(--i)*.8s)}
+.pd.on::before{animation:none;opacity:.75}
+.pd.on img{transform:translateY(5%) scale(.97)}
+@keyframes bob{0%,100%{translate:0 0}50%{translate:0 -4%}}
+@keyframes lit{0%{opacity:0}4%{opacity:.8}16%{opacity:0}100%{opacity:0}}
+.seal{position:absolute;left:0;top:2%;display:flex;gap:10px;align-items:flex-end}
 .hanko{width:58px;height:58px;border:2px solid var(--ink);border-radius:8px;display:grid;place-items:center;transform:rotate(-6deg)}
 .hanko .kanji{width:40px}
-.cap{margin:10px 0 0;font-size:14px;line-height:1.5;color:var(--soft);text-align:center}
 .plate{margin:0;position:relative}
 .frame{position:relative;border:1.5px solid var(--line);border-radius:28px;padding:clamp(8px,1.2vw,14px);background:var(--ink);transform:perspective(1100px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .5s cubic-bezier(.2,.7,.2,1)}
 .frame::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle at var(--gx,50%) var(--gy,50%),rgba(255,255,255,.22),transparent 45%);opacity:0;transition:opacity .4s}
 .plate:hover .frame::after{opacity:1}
-.frame img{border-radius:18px;filter:grayscale(1) contrast(1.05);transition:filter .5s}
-.plate:hover img,.plate:focus-within img,.plate.color img{filter:none}
-.plate figcaption{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:14px;color:var(--soft)}
-.plate button{font:inherit;font-size:14px;color:var(--ink);background:none;border:1px solid var(--hair);border-radius:999px;padding:8px 16px;min-height:44px;cursor:pointer}
-.plate button:focus-visible,nav a:focus-visible,.cta a:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
-.rule{border:0;border-top:1px solid var(--line);margin:0}
+.frame img{border-radius:18px;filter:grayscale(1) contrast(1.05);transition:filter .9s}
+.plate:hover img,.plate.color img{filter:none}
+.plate figcaption{margin-top:12px;font-size:14px;color:var(--soft)}
+a:focus-visible,button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.strings{display:block;width:100%;height:30px;padding-inline:max(5vw,16px)}
+.strings svg{display:block;width:100%;height:30px;overflow:visible}
+.strings line{stroke:var(--ink);vector-effect:non-scaling-stroke}
+.strings.pluck line{animation:pluck .9s ease-out;animation-delay:calc(var(--i)*45ms)}
+@keyframes pluck{0%{transform:translateY(0)}8%{transform:translateY(3px)}18%{transform:translateY(-2.4px)}30%{transform:translateY(1.8px)}42%{transform:translateY(-1.2px)}56%{transform:translateY(.7px)}72%{transform:translateY(-.3px)}100%{transform:translateY(0)}}
 .sec{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(18px,3vw,48px);align-items:start}
 .side{position:sticky;top:90px;display:flex;gap:14px;align-items:flex-start}
 .kan{font-size:clamp(64px,9vw,128px);line-height:1;font-weight:800;margin:0;writing-mode:vertical-rl}
@@ -100,21 +111,35 @@ nav .links a:hover,nav .links a:focus-visible{color:var(--ink)}
 .brush{display:block;width:min(340px,70%);height:18px;margin:0 0 16px;overflow:visible}
 .brush path{fill:none;stroke:var(--ink);stroke-width:5;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 1.3s cubic-bezier(.6,.1,.3,1)}
 .on .brush path{stroke-dashoffset:0}
-.sec .lead{font-size:17px;max-width:40em;margin:0 0 26px;color:var(--soft)}
+.sec .lead{font-size:17px;max-width:38em;margin:0 0 26px;color:var(--soft)}
 .split{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
 .split.even{grid-template-columns:repeat(2,minmax(0,1fr))}
 ul.pts{list-style:none;margin:0;padding:0;border-top:1px solid var(--hair)}
+ul.pts li{padding:12px 0;border-bottom:1px solid var(--hair)}
+ul.pts b{display:block;font-weight:700}
+ul.pts.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 24px;margin-top:28px}
+.paper{--bg:#fff;--ink:#0b0b0b;--soft:#55534e;--line:#0b0b0b;--hair:#dedcd6;background:var(--bg);color:var(--ink);color-scheme:light}
+.car .track{display:grid;grid-auto-flow:column;grid-auto-columns:100%;gap:24px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:6px 2px}
+.car .track::-webkit-scrollbar{display:none}
+.car .plate{scroll-snap-align:start}
+.carnav{display:flex;align-items:center;gap:12px;margin-top:8px}
+.carnav button{font:inherit;width:44px;height:44px;border-radius:50%;border:1.5px solid var(--ink);background:none;color:var(--ink);cursor:pointer;display:grid;place-items:center;font-size:20px;line-height:1}
+.carnav button:hover{background:var(--ink);color:var(--bg)}
+.dots{display:flex;gap:6px}
+.dots button{width:30px;height:44px;border:0;border-radius:0;background:none;padding:0;position:relative}
+.dots button::after{content:"";position:absolute;left:0;right:0;top:50%;height:3px;margin-top:-1.5px;background:var(--hair);border-radius:3px}
+.dots button[aria-current=true]::after{background:var(--ink)}
+.dots button:hover{background:none}
 .pins{position:relative}
 .pin{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;display:grid;place-items:center;font:700 14px/1 system-ui,sans-serif;color:#0b0b0b;background:#f2f1ec;box-shadow:0 0 0 2px #0b0b0b;transition:transform .25s}
 .pin::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid #f2f1ec;opacity:0;animation:ping 2.4s ease-out infinite}
 .pin.on{transform:scale(1.35)}
 @keyframes ping{0%{transform:scale(.6);opacity:.9}70%,100%{transform:scale(1.5);opacity:0}}
 .panelnote{margin:clamp(20px,3vw,32px) 0 clamp(28px,4vw,48px)}
-ul.pts.num li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:4px 12px;cursor:default}
-ul.pts.num li>i{grid-row:span 2;width:28px;height:28px;border-radius:50%;border:1.5px solid var(--ink);display:grid;place-items:center;font:700 13px/1 system-ui,sans-serif;font-style:normal;transition:background .25s,color .25s}
+ul.pts.num{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 20px;margin-top:clamp(16px,2vw,24px)}
+ul.pts.num li{display:flex;gap:12px;align-items:center;cursor:default;font-weight:700}
+ul.pts.num li>i{flex:none;width:28px;height:28px;border-radius:50%;border:1.5px solid var(--ink);display:grid;place-items:center;font:700 13px/1 system-ui,sans-serif;font-style:normal;transition:background .25s,color .25s}
 ul.pts.num li:hover>i,ul.pts.num li.on>i{background:var(--ink);color:var(--bg)}
-ul.pts li{padding:12px 0;border-bottom:1px solid var(--hair)}
-ul.pts b{display:block;font-weight:700}
 .trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,2vw,28px);margin-top:28px}
 .trio h3{font-size:22px;margin:16px 0 6px;font-weight:700}
 .trio p{margin:0;color:var(--soft);font-size:15px}
@@ -127,8 +152,8 @@ ul.pts b{display:block;font-weight:700}
 .flow div:last-child{border-right:0}
 .flow b{display:block;font-family:"Shippori Mincho",serif;font-size:22px}
 .flow span{font-size:14px;opacity:.75}
-.flow div::before{content:"";position:absolute;inset:0;background:var(--bg);opacity:0;animation:lit 6s linear infinite;animation-delay:calc(var(--i)*1.5s)}
-@keyframes lit{0%{opacity:.16}22%{opacity:0}100%{opacity:0}}
+.flow div::before{content:"";position:absolute;inset:0;background:var(--bg);opacity:0;animation:lit2 6s linear infinite;animation-delay:calc(var(--i)*1.5s)}
+@keyframes lit2{0%{opacity:.16}22%{opacity:0}100%{opacity:0}}
 .flow .tok{position:absolute;left:0;bottom:8px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--bg);padding:0;border:0;animation:run 6s linear infinite}
 .flow .wire{position:absolute;left:0;right:0;bottom:12px;height:1px;padding:0;border:0;background:color-mix(in srgb,var(--bg) 35%,var(--ink))}
 @keyframes run{from{left:0}to{left:100%}}
@@ -139,16 +164,24 @@ ul.pts b{display:block;font-weight:700}
 .stack{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px;padding:0;list-style:none}
 .stack li{border:1px solid currentColor;border-radius:999px;padding:6px 14px;font-size:14px;transition:background .25s,color .25s}
 .stack li:hover{background:var(--bg);color:var(--ink)}
-footer .wrap{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:center;font-size:14px;color:var(--soft)}
-footer .end{width:clamp(80px,10vw,130px)}
-footer p{margin:0 0 6px}
-footer .cta{margin-top:10px}
-@media(max-width:900px){.split,.split.even{grid-template-columns:minmax(0,1fr)}.trio{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.flow div:nth-child(2){border-right:0}.flow div:nth-child(-n+2){border-bottom:1px solid var(--bg)}.hero{grid-template-columns:minmax(0,1fr)}.stage{max-width:640px;margin:0 auto}}
-@media(max-width:600px){.sec{grid-template-columns:minmax(0,1fr)}.side{position:static}.vline{display:none}.kan{writing-mode:horizontal-tb;font-size:64px}.kan small{display:inline;margin:0 0 0 12px;letter-spacing:.2em}nav .links{gap:14px}.frame{border-radius:18px}.frame img{border-radius:10px}.hanko{width:46px;height:46px}.hanko .kanji{width:32px}footer .wrap{grid-template-columns:minmax(0,1fr)}}
-@media(prefers-reduced-motion:reduce){.pin::after{animation:none}.reveal,.amp img,.shadow,.phone .dev,.cable .p,.flow div::before,.flow .tok{animation:none}.reveal{stroke-dashoffset:0}.lay,.frame,.frame img,.cta a,.brush path{transition:none}.brush path{stroke-dashoffset:0}.flow .tok{display:none}}
+footer .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:clamp(18px,3vw,40px);align-items:center;font-size:14px;color:var(--soft)}
+footer .guitar{width:100%;max-width:560px;justify-self:end;transform:rotate(-8deg)}
+footer .guitar .b{fill:var(--ink)}
+footer .guitar .h{fill:var(--bg)}
+footer .guitar .st{stroke:var(--bg);stroke-width:1}
+footer .end{width:56px;margin-bottom:14px}
+footer p{margin:0 0 6px;max-width:34em}
+footer .cta{margin-top:14px}
+@media(max-width:900px){.split,.split.even{grid-template-columns:minmax(0,1fr)}.trio{grid-template-columns:minmax(0,1fr)}ul.pts.four,ul.pts.num{grid-template-columns:repeat(2,minmax(0,1fr))}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.flow div:nth-child(2){border-right:0}.flow div:nth-child(-n+2){border-bottom:1px solid var(--bg)}.hero{grid-template-columns:minmax(0,1fr)}.stage{max-width:640px;margin:0 auto}}
+@media(max-width:600px){.sec{grid-template-columns:minmax(0,1fr)}.side{position:static}.vline{display:none}.kan{writing-mode:horizontal-tb;font-size:64px}.kan small{display:inline;margin:0 0 0 12px;letter-spacing:.2em}nav .links{gap:14px}.frame{border-radius:18px}.frame img{border-radius:10px}.hanko{width:46px;height:46px}.hanko .kanji{width:32px}footer .wrap{grid-template-columns:minmax(0,1fr)}footer .guitar{justify-self:center}ul.pts.four,ul.pts.num{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.pin::after,.reveal,.amp img,.disc svg,.notes svg,.pd img,.pd::before,.cable .p,.flow div::before,.flow .tok,.strings.pluck line{animation:none}.notes{display:none}.reveal{stroke-dashoffset:0}.lay,.frame,.frame img,.cta a,.brush path{transition:none}.brush path{stroke-dashoffset:0}.flow .tok{display:none}.pd:nth-child(3n+1)::before{opacity:.6}}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="n8" viewBox="0 0 26 44"><ellipse cx="9" cy="36" rx="8.5" ry="6" transform="rotate(-22 9 36)"/><rect x="15" y="3" width="2.6" height="33"/><path d="M15 3c1 7 11 9 9 21 0-7-5-10-9-12z"/></symbol>
+  <symbol id="n16" viewBox="0 0 44 44"><ellipse cx="9" cy="36" rx="8.5" ry="6" transform="rotate(-22 9 36)"/><ellipse cx="34" cy="31" rx="8.5" ry="6" transform="rotate(-22 34 31)"/><rect x="15" y="5" width="2.6" height="31"/><rect x="40" y="0" width="2.6" height="31"/><path d="M15 5 L42.6 0 V6 L15 11z"/></symbol>
+</svg>
 <nav aria-label="Seções">
   <div class="wrap">
     <a class="mark" href="#topo"><span class="kanji" aria-hidden="true"></span><span>Katana Editor</span></a>
@@ -157,7 +190,7 @@ footer .cta{margin-top:10px}
       <a href="#ajustes">Ajustes</a>
       <a href="#studio">Studio</a>
       <a href="#rotina">Rotina</a>
-      <a href="#bastidores">Bastidores</a>
+      <a href="#implementacao">Implementação</a>
     </div>
   </div>
   <span class="prog" aria-hidden="true"></span>
@@ -171,60 +204,61 @@ footer .cta{margin-top:10px}
         <p class="vert min" lang="ja">カタナ・エディター</p>
       </div>
       <h1 class="min">Katana Editor</h1>
-      <p><strong>Um editor de timbres para o amplificador BOSS Katana Gen 3, no celular.</strong> Liga no amp por um cabo USB e mexe em tudo o que o painel esconde: pedais, EQ, presets e configurações globais. E ainda grava, faz loops, afina e acompanha o estudo.</p>
-      <p>Feito do zero, a partir da engenharia reversa do protocolo USB do amp, porque o editor oficial só existe para computador.</p>
-      <div class="meta"><span>Android · paisagem</span><span>React Native + Kotlin + C</span><span>Projeto pessoal, 2026</span></div>
-      <div class="cta"><a class="fill" href="#pedais">Ver as telas</a><a href="#bastidores">Como foi feito</a></div>
+      <p><strong>Editor de timbres do BOSS Katana Gen 3, no celular.</strong> Um cabo USB e você mexe em tudo o que o painel esconde. E ainda grava, faz loops e afina.</p>
+      <div class="cta"><a class="fill" href="#pedais">Quero saber mais</a><a href="#implementacao">Implementação</a></div>
     </div>
-    <div>
     <div class="stage" id="stage">
       <div class="lay enso" aria-hidden="true"><svg id="enso" viewBox="0 0 600 600"></svg></div>
-      <div class="shadow" aria-hidden="true"></div>
+      <div class="lay disc" aria-hidden="true"><svg id="disc" viewBox="0 0 200 200"></svg></div>
+      <div class="lay cable" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="w" id="cw"/><path class="p" id="cp"/></svg></div>
       <div class="lay amp"><img src="caixa.png" alt="O amplificador: um combo BOSS Katana preto, com a grade de tecido e o kanji 刀 abaixo do logo" width="583" height="538"></div>
-      <div class="lay cable" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="w" d="M74 42 C 93 42, 99 54, 89 65"/><path class="p" d="M74 42 C 93 42, 99 54, 89 65"/></svg></div>
-      <div class="lay phone"><div class="dev"><img src="pedais.jpg" alt="O app aberto no celular, na tela Pedais" loading="eager"></div></div>
+      <div class="lay notes" aria-hidden="true">
+        <svg style="left:38%;top:22%;--i:0" viewBox="0 0 26 44"><use href="#n8"/></svg>
+        <svg class="pair" style="left:55%;top:18%;--i:1" viewBox="0 0 44 44"><use href="#n16"/></svg>
+        <svg style="left:66%;top:24%;--i:2" viewBox="0 0 26 44"><use href="#n8"/></svg>
+        <svg class="pair" style="left:30%;top:26%;--i:3" viewBox="0 0 44 44"><use href="#n16"/></svg>
+      </div>
+      <div class="lay board" id="board" aria-hidden="true"></div>
       <div class="seal" aria-hidden="true"><span class="hanko"><span class="kanji"></span></span></div>
-    </div>
-    <p class="cap">O amp e o app, ligados pelo cabo USB: o mesmo cabo leva os comandos e o áudio.</p>
     </div>
   </div>
 </header>
 
-<section class="band" style="padding-top:clamp(28px,4vw,56px)">
-  <div class="wrap">
-    <figure class="plate">
-      <div class="frame"><img src="pedais.jpg" alt="Tela Pedais: a pedalboard com os efeitos na ordem da cadeia, o amp no meio e os knobs do Booster embaixo" loading="lazy"></div>
-      <figcaption><span>A pedalboard. Cada efeito na ordem em que o som passa por ele.</span><button type="button" data-color>Ver em cores</button></figcaption>
-    </figure>
-  </div>
-</section>
-
-<section class="band" id="pedais">
+<section class="band paper" id="pedais">
   <div class="wrap sec">
     <div class="side"><p class="kan min" lang="ja">盤<small>pedais</small></p><span class="vline"><i></i></span></div>
     <div>
       <h2 class="min">A pedalboard é a tela principal</h2>
       <svg class="brush" viewBox="0 0 340 18" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 12 C 70 4, 150 15, 220 8 S 320 6, 337 10"/></svg>
-      <p class="lead">Em vez de listas de parâmetros, os efeitos do amp aparecem como pedais, na ordem da cadeia escolhida. Tocar no botão liga e desliga; tocar no pedal abre os knobs dele.</p>
-      <div class="split">
-        <ul class="pts">
-          <li><b>67 pedais desenhados</b>Cada tipo de efeito tem um desenho próprio, inspirado no pedal real de referência, com a opção de mostrar o nome do Katana ou o do pedal.</li>
-          <li><b>Três cores por efeito</b>Os bancos verde, vermelho e amarelo do amp ficam empilhados na lateral, como no painel.</li>
-        </ul>
-        <ul class="pts">
-          <li><b>Tudo na hora</b>Cada giro de knob vai para o amp em tempo real, e o que se mexe no painel físico aparece no app.</li>
-          <li><b>Salvar e reverter</b>Grava o som no canal ou descarta as alterações, como o editor oficial.</li>
-        </ul>
+      <p class="lead">Os efeitos viram pedais, na ordem da cadeia. O botão liga e desliga, o pedal abre os knobs.</p>
+      <div class="car" id="car" aria-roledescription="carrossel" aria-label="Telas da pedalboard">
+        <div class="track" id="track">
+          <figure class="plate" aria-label="1 de 2">
+            <div class="frame"><img src="pedais.jpg" alt="Tela Pedais: a pedalboard com os efeitos na ordem da cadeia, o amp no meio e os knobs do Booster embaixo" loading="lazy"></div>
+            <figcaption>A pedalboard e os knobs do Booster.</figcaption>
+          </figure>
+          <figure class="plate" aria-label="2 de 2">
+            <div class="frame"><img src="seletor.jpg" alt="Seletor de tipo do Booster na cor verde: 23 pedais desenhados, com o nome do pedal real de referência, como Ibanez Tube Screamer, ProCo RAT e Klon Centaur" loading="lazy"></div>
+            <figcaption>Os 23 boosters, com o nome do pedal real.</figcaption>
+          </figure>
+        </div>
+        <div class="carnav">
+          <button type="button" id="prev" aria-label="Tela anterior">‹</button>
+          <div class="dots" id="dots"><button type="button" aria-label="Tela 1" aria-current="true"></button><button type="button" aria-label="Tela 2" aria-current="false"></button></div>
+          <button type="button" id="next" aria-label="Próxima tela">›</button>
+        </div>
       </div>
-      <figure class="plate" style="margin-top:clamp(24px,3vw,40px)">
-        <div class="frame"><img src="seletor.jpg" alt="Seletor de tipo do Booster na cor verde: 23 pedais desenhados, com o nome do pedal real de referência, como Ibanez Tube Screamer, ProCo RAT e Klon Centaur" loading="lazy"></div>
-        <figcaption><span>Tocar de novo no pedal abre o seletor de tipo: aqui os 23 boosters, com o nome do pedal real ou o do Katana.</span><button type="button" data-color>Ver em cores</button></figcaption>
-      </figure>
+      <ul class="pts four">
+        <li><b>67 pedais desenhados</b>Cada um inspirado num pedal real.</li>
+        <li><b>Três cores por efeito</b>Verde, vermelho e amarelo, como no amp.</li>
+        <li><b>Tudo na hora</b>Gira o knob, o amp muda.</li>
+        <li><b>Salvar e reverter</b>Grava no canal ou descarta.</li>
+      </ul>
     </div>
   </div>
 </section>
 
-<hr class="rule">
+<div class="strings" aria-hidden="true"><svg preserveAspectRatio="none"><line x1="0" x2="100%" y1="3" y2="3" stroke-width=".6" style="--i:0"/><line x1="0" x2="100%" y1="8" y2="8" stroke-width=".8" style="--i:1"/><line x1="0" x2="100%" y1="13" y2="13" stroke-width="1" style="--i:2"/><line x1="0" x2="100%" y1="18" y2="18" stroke-width="1.4" style="--i:3"/><line x1="0" x2="100%" y1="23" y2="23" stroke-width="1.8" style="--i:4"/><line x1="0" x2="100%" y1="28" y2="28" stroke-width="2.2" style="--i:5"/></svg></div>
 
 <section class="band" id="ajustes">
   <div class="wrap sec">
@@ -232,7 +266,7 @@ footer .cta{margin-top:10px}
     <div>
       <h2 class="min">O que o painel do amp não mostra</h2>
       <svg class="brush" viewBox="0 0 340 18" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 9 C 80 15, 160 3, 240 10 S 320 13, 337 7"/></svg>
-      <p class="lead">O painel do Katana-50 Gen 3 tem uns poucos knobs para um amp que guarda mais de 2.400 parâmetros. O resto só se alcança por software, e o editor oficial só existe para computador.</p>
+      <p class="lead">Uns poucos knobs para mais de 2.400 parâmetros. O resto só por software.</p>
       <div class="panelnote">
         <figure class="plate">
           <div class="frame"><div class="pins">
@@ -241,47 +275,41 @@ footer .cta{margin-top:10px}
             <span class="pin" data-pin="2" style="left:59.9%;top:65%" aria-hidden="true">2</span>
             <span class="pin" data-pin="3" style="left:61.7%;top:31%" aria-hidden="true">3</span>
           </div></div>
-          <figcaption><span>O painel inteiro: tudo o que dá para mexer sem software.</span><button type="button" data-color>Ver em cores</button></figcaption>
         </figure>
-        <div class="split even" style="margin-top:clamp(16px,2vw,24px)">
-          <ul class="pts num">
-            <li data-pin="1"><i>1</i><b>Três bandas fixas</b>Bass, middle e treble. No app são dois equalizadores, paramétricos ou gráficos de 10 bandas, em qualquer ponto da cadeia.</li>
-            <li data-pin="2"><i>2</i><b>Um knob para dois efeitos</b>BOOSTER e MOD dividem um knob, FX e DELAY outro. E cada giro é uma macro que mexe em um ou dois parâmetros escolhidos pela BOSS; no app cada efeito mostra todos os seus knobs.</li>
-          </ul>
-          <ul class="pts num">
-            <li data-pin="3"><i>3</i><b>Só a cor muda</b>Cada efeito tem três cores (verde, vermelho, amarelo). O painel alterna entre elas, mas qual dos 67 efeitos fica em cada cor só se escolhe no editor.</li>
-            <li><i>+</i><b>O que nem aparece</b>Noise suppressor, solo, contour, send/return, ordem dos efeitos, line out e EQ global não têm controle nenhum no painel.</li>
-          </ul>
-        </div>
+        <ul class="pts num">
+          <li data-pin="1"><i>1</i>Três bandas fixas</li>
+          <li data-pin="2"><i>2</i>Um knob para dois efeitos</li>
+          <li data-pin="3"><i>3</i>Só a cor muda</li>
+          <li><i>+</i>O resto nem aparece</li>
+        </ul>
       </div>
-      <p class="lead">Equalizadores, noise suppressor, solo, contour e send/return ficam numa aba própria. Os presets ficam guardados no celular, para carregar no amp com um toque.</p>
+      <p class="lead">No app: dois EQs, noise suppressor, solo, contour, send/return e presets.</p>
       <div class="split even">
         <figure class="plate">
           <div class="frame"><img src="eq.jpg" alt="Aba EQ e mais: EQ 1 no modo GE-10 com dez sliders de banda, e os botões de EQ 2, NS, Solo, Contour e Send/Return" loading="lazy"></div>
-          <figcaption><span>EQ paramétrico ou gráfico de 10 bandas.</span></figcaption>
+          <figcaption>EQ paramétrico ou gráfico de 10 bandas.</figcaption>
         </figure>
         <figure class="plate">
           <div class="frame"><img src="presets.jpg" alt="Aba Presets: lista de sons guardados com os pedais de cada um, busca, menu de estilos e botão Gravar em canal" loading="lazy"></div>
-          <figcaption><span>Biblioteca de sons, com busca e filtros.</span></figcaption>
+          <figcaption>Seus sons guardados no celular.</figcaption>
         </figure>
       </div>
-      <p class="lead" style="margin-top:clamp(28px,4vw,48px)">As configurações globais do amp, que valem para todos os canais, ficam numa tela à parte, com os mesmos nomes do editor oficial.</p>
-      <div class="split">
+      <div class="split" style="margin-top:clamp(28px,4vw,48px)">
         <figure class="plate">
           <div class="frame"><img src="config.jpg" alt="Configurações, GLOBAL EQ: liga e desliga, memórias verde, vermelha e amarela, posição na cadeia, tipo paramétrico ou GE-10 e os knobs do equalizador" loading="lazy"></div>
-          <figcaption><span>GLOBAL EQ: o equalizador que acerta o amp à sala ou ao fone.</span><button type="button" data-color>Ver em cores</button></figcaption>
+          <figcaption>GLOBAL EQ, para a sala ou o fone.</figcaption>
         </figure>
         <ul class="pts">
-          <li><b>Configurações do amp</b>Line out com microfone virtual, GLOBAL EQ, áudio USB, power amp in e MIDI. Mudam no amp na hora, sem passar pelo Salvar.</li>
-          <li><b>Backup</b>Guarda num arquivo os quatro canais e as configurações globais, para compartilhar ou restaurar depois.</li>
-          <li><b>Preferências</b>Reduzir movimento, nome do pedal real ou do Katana e a resolução do vídeo.</li>
+          <li><b>Configurações do amp</b>Line out, GLOBAL EQ, USB, power amp in e MIDI.</li>
+          <li><b>Backup</b>Canais e configurações num arquivo.</li>
+          <li><b>Preferências</b>Movimento, nome dos pedais, vídeo.</li>
         </ul>
       </div>
     </div>
   </div>
 </section>
 
-<hr class="rule">
+<div class="strings" aria-hidden="true"><svg preserveAspectRatio="none"><line x1="0" x2="100%" y1="3" y2="3" stroke-width=".6" style="--i:0"/><line x1="0" x2="100%" y1="8" y2="8" stroke-width=".8" style="--i:1"/><line x1="0" x2="100%" y1="13" y2="13" stroke-width="1" style="--i:2"/><line x1="0" x2="100%" y1="18" y2="18" stroke-width="1.4" style="--i:3"/><line x1="0" x2="100%" y1="23" y2="23" stroke-width="1.8" style="--i:4"/><line x1="0" x2="100%" y1="28" y2="28" stroke-width="2.2" style="--i:5"/></svg></div>
 
 <section class="band" id="studio">
   <div class="wrap sec">
@@ -289,51 +317,42 @@ footer .cta{margin-top:10px}
     <div>
       <h2 class="min">Gravar, afinar e tocar junto</h2>
       <svg class="brush" viewBox="0 0 340 18" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 11 C 60 6, 140 14, 200 9 S 300 4, 337 11"/></svg>
-      <p class="lead">O amp manda o áudio pelo mesmo cabo USB: o som com efeitos e a guitarra limpa, separados. O Studio usa isso para gravar, afinar e tocar junto com uma música, sem placa de som.</p>
+      <p class="lead">O áudio vem pelo mesmo cabo, com efeitos e limpo. Sem placa de som.</p>
       <figure class="plate">
         <div class="frame"><img src="studio_gravar.jpg" alt="Studio, Tomadas: faixa da música com o atraso do fone, formas de onda da música e da tomada escolhida, botões de gravar, tocar, vídeo, exportar e apagar, e a lista de tomadas com o botão de ver o vídeo" loading="lazy"></div>
-        <figcaption><span>Cada tomada fica alinhada com a música, com o timbre usado guardado junto.</span><button type="button" data-color>Ver em cores</button></figcaption>
+        <figcaption>Cada tomada alinhada com a música, com o timbre guardado.</figcaption>
       </figure>
       <div class="trio">
         <div>
           <h3 class="min">Gravar</h3>
-          <p>4 canais a 48 kHz em ponto flutuante, direto do USB, sem perder amostra. A tomada sai em estéreo mais um arquivo da guitarra limpa, e exporta em WAV ou M4A, com ou sem a música.</p>
+          <p>4 canais a 48 kHz, direto do USB. Sai em WAV ou M4A.</p>
         </div>
         <div>
           <figure class="plate"><div class="frame"><img src="afinador.jpg" alt="Afinador: nota E2 com −1,1 cents, régua de afinação e as seis cordas da afinação padrão" loading="lazy"></div></figure>
           <h3 class="min">Afinar</h3>
-          <p>Afinador próprio em C, lendo a guitarra limpa. Escolhe a corda sozinho e aceita afinações como Drop D e meio tom abaixo.</p>
+          <p>Afinador próprio, de padrão a Drop D.</p>
         </div>
         <div>
           <figure class="plate"><div class="frame"><img src="musica.jpg" alt="Studio com a lista de músicas: a backing track escolhida e os botões para adicionar uma música ou um loop" loading="lazy"></div></figure>
           <h3 class="min">Tocar junto</h3>
-          <p>Backing track no fone Bluetooth. O atraso do fone é medido com uma contagem de cliques e a tomada sai alinhada com a música. Um loop gravado no looper também vira música para tocar junto.</p>
+          <p>Backing track no fone Bluetooth, com o atraso compensado.</p>
         </div>
       </div>
-      <p class="lead" style="margin-top:clamp(36px,5vw,60px)">Duas partes novas, ainda em teste: um looper de camadas e a exportação das tomadas, com vídeo.</p>
-      <div class="split even">
+      <div class="split even" style="margin-top:clamp(36px,5vw,60px)">
         <figure class="plate">
           <div class="frame"><img src="looper.jpg" alt="Looper: modo Compassos ou Livre, BPM, número de compassos, metrônomo, contagem, volume do clique e a lista de camadas" loading="lazy"></div>
-          <figcaption><span>Looper de camadas, como um pedal.</span><button type="button" data-color>Ver em cores</button></figcaption>
+          <figcaption><b>Looper.</b> Camadas por cima, cada uma com seu timbre.</figcaption>
         </figure>
         <figure class="plate">
           <div class="frame"><img src="exportar.jpg" alt="Exportar uma tomada: ajuste fino do alinhamento em milissegundos, Ver o vídeo, e as opções de conteúdo (guitarra com a música, só a guitarra ou seca), nível da música e formato M4A, WAV ou vídeo MP4" loading="lazy"></div>
-          <figcaption><span>Exportar: alinhamento, mistura, formato.</span><button type="button" data-color>Ver em cores</button></figcaption>
+          <figcaption><b>Exportar.</b> Áudio ou vídeo da câmera, com ou sem a música.</figcaption>
         </figure>
-      </div>
-      <div class="split even" style="margin-top:8px">
-        <ul class="pts">
-          <li><b>Looper (experimental)</b>A primeira camada define o loop, em compassos com metrônomo e contagem ou livre. Cada camada nova grava na volta seguinte e guarda o timbre do amp; dá para silenciar, desfazer e exportar a mistura.</li>
-        </ul>
-        <ul class="pts">
-          <li><b>Exportar e vídeo</b>A tomada sai com a música no nível escolhido, só a guitarra ou seca, em M4A, WAV ou MP4 com o vídeo da câmera. Se a música parecer adiantada, dá para ajustar de ouvido antes.</li>
-        </ul>
       </div>
     </div>
   </div>
 </section>
 
-<hr class="rule">
+<div class="strings" aria-hidden="true"><svg preserveAspectRatio="none"><line x1="0" x2="100%" y1="3" y2="3" stroke-width=".6" style="--i:0"/><line x1="0" x2="100%" y1="8" y2="8" stroke-width=".8" style="--i:1"/><line x1="0" x2="100%" y1="13" y2="13" stroke-width="1" style="--i:2"/><line x1="0" x2="100%" y1="18" y2="18" stroke-width="1.4" style="--i:3"/><line x1="0" x2="100%" y1="23" y2="23" stroke-width="1.8" style="--i:4"/><line x1="0" x2="100%" y1="28" y2="28" stroke-width="2.2" style="--i:5"/></svg></div>
 
 <section class="band" id="rotina">
   <div class="wrap sec">
@@ -341,48 +360,39 @@ footer .cta{margin-top:10px}
     <div>
       <h2 class="min">Meia hora de estudo por dia</h2>
       <svg class="brush" viewBox="0 0 340 18" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 10 C 70 14, 150 5, 230 10 S 310 12, 337 8"/></svg>
-      <p class="lead">Uma aba experimental organiza o treino em 30 minutos e três blocos: técnica, harmonia e vocabulário. Os dias seguem um ciclo (posições, conexão e ritmo, expressão) e cada semana tem um plano próprio.</p>
+      <p class="lead">Técnica, harmonia e vocabulário, em três blocos.</p>
       <figure class="plate">
         <div class="frame"><img src="rotina.jpg" alt="Rotina de estudo, dia A: plano da semana em E maior com as formas E e G, e a lista de exercícios do dia com BPM e tempo de cada um" loading="lazy"></div>
-        <figcaption><span>O exercício aberto mostra a escala no braço, com as regiões CAGED da semana.</span><button type="button" data-color>Ver em cores</button></figcaption>
+        <figcaption>O plano da semana e os exercícios do dia.</figcaption>
       </figure>
       <div class="trio">
-        <div>
-          <h3 class="min">Plano da semana</h3>
-          <p>Tom maior ou menor, duas formas da escala, duas de acordes e um grupo de cordas para as tríades, escolhidos para a semana e ajustáveis.</p>
-        </div>
-        <div>
-          <h3 class="min">No braço</h3>
-          <p>Escala com as regiões CAGED aproximadas, tríades em três inversões, campo harmônico e uma progressão para praticar.</p>
-        </div>
-        <div>
-          <h3 class="min">Metrônomo e registro</h3>
-          <p>Cada exercício tem cronômetro e o seu próprio BPM, que o app lembra de um dia para o outro junto com as sessões feitas.</p>
-        </div>
+        <div><h3 class="min">Plano da semana</h3><p>Tom, escala, formas e tríades.</p></div>
+        <div><h3 class="min">No braço</h3><p>Escalas, CAGED e campo harmônico.</p></div>
+        <div><h3 class="min">Metrônomo</h3><p>Cada exercício lembra o seu BPM.</p></div>
       </div>
     </div>
   </div>
 </section>
 
-<section class="band ink" id="bastidores">
+<section class="band ink" id="implementacao">
   <div class="wrap sec">
-    <div class="side"><p class="kan min" lang="ja">解<small class="soft">bastidores</small></p><span class="vline"><i></i></span></div>
+    <div class="side"><p class="kan min" lang="ja">解<small class="soft">código</small></p><span class="vline"><i></i></span></div>
     <div>
-      <h2 class="min">Por baixo: um protocolo sem documentação</h2>
+      <h2 class="min">Um protocolo sem documentação</h2>
       <svg class="brush" viewBox="0 0 340 18" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 8 C 90 14, 170 4, 250 11 S 318 8, 337 9"/></svg>
-      <p class="lead">O Katana não se apresenta ao celular como um aparelho MIDI ou de áudio comum. O caminho foi capturar a conversa entre o amp e o editor oficial, decifrar as mensagens e escrever o próprio driver.</p>
+      <p class="lead">O celular não reconhece o Katana. Foi preciso espiar o editor oficial, decifrar as mensagens e escrever o próprio driver.</p>
       <div class="flow" role="list">
         <div role="listitem" style="--i:0"><b>Guitarra</b><span>sinal limpo</span></div>
         <div role="listitem" style="--i:1"><b>Katana Gen 3</b><span>efeitos e amp</span></div>
-        <div role="listitem" style="--i:2"><b>USB</b><span>SysEx Roland + áudio isócrono</span></div>
-        <div role="listitem" style="--i:3"><b>Celular</b><span>módulos em Kotlin e C</span></div>
+        <div role="listitem" style="--i:2"><b>USB</b><span>SysEx Roland + áudio</span></div>
+        <div role="listitem" style="--i:3"><b>Celular</b><span>Kotlin e C</span></div>
         <span class="wire" aria-hidden="true"></span><span class="tok" aria-hidden="true"></span>
       </div>
       <div class="facts">
-        <div><strong>2.463</strong><span>parâmetros mapeados do editor oficial</span></div>
-        <div><strong>4 × 48 kHz</strong><span>canais de áudio capturados em float 32</span></div>
-        <div><strong>&lt; 1 cent</strong><span>de erro do afinador nos testes sintéticos</span></div>
-        <div><strong>67</strong><span>pedais desenhados à mão em SVG</span></div>
+        <div><strong>2.463</strong><span>parâmetros mapeados</span></div>
+        <div><strong>4 × 48 kHz</strong><span>canais de áudio</span></div>
+        <div><strong>&lt; 1 cent</strong><span>de erro no afinador</span></div>
+        <div><strong>67</strong><span>pedais em SVG</span></div>
       </div>
       <ul class="stack" aria-label="Tecnologias">
         <li>React Native · Expo</li><li>TypeScript</li><li>Kotlin · Android USB Host</li><li>C · NDK · libusb</li><li>Python · usbmon</li>
@@ -393,11 +403,25 @@ footer .cta{margin-top:10px}
 
 <footer class="band">
   <div class="wrap">
-    <span class="kanji end" aria-hidden="true"></span>
     <div>
-      <p>Katana Editor · projeto pessoal de portfólio, 2026. Sem vínculo com a BOSS ou a Roland; BOSS e Katana são marcas dos seus donos.</p>
+      <span class="kanji end" aria-hidden="true"></span>
+      <p>Katana Editor. Sem vínculo com a BOSS ou a Roland; BOSS e Katana são marcas dos seus donos.</p>
       <div class="cta"><a href="#topo">Voltar ao início</a></div>
     </div>
+    <svg class="guitar" viewBox="0 0 600 200" role="img" aria-label="Desenho de uma guitarra elétrica em tinta">
+      <circle class="b" cx="110" cy="104" r="66"/>
+      <circle class="b" cx="196" cy="98" r="48"/>
+      <path class="b" d="M120 50 Q160 72 190 52 L196 146 Q160 126 120 158z"/>
+      <path class="h" d="M214 62 q14 4 22 22 q-10 -4 -22 2z"/>
+      <rect class="b" x="226" y="88" width="300" height="22" rx="3"/>
+      <path class="b" d="M522 84 L588 74 Q596 98 588 124 L522 114z"/>
+      <g class="h"><circle cx="540" cy="80" r="3.2"/><circle cx="558" cy="77" r="3.2"/><circle cx="576" cy="75" r="3.2"/><circle cx="540" cy="118" r="3.2"/><circle cx="558" cy="121" r="3.2"/><circle cx="576" cy="123" r="3.2"/></g>
+      <rect class="h" x="128" y="82" width="12" height="40" rx="3"/><rect class="h" x="160" y="82" width="12" height="40" rx="3"/>
+      <rect class="h" x="88" y="84" width="8" height="36" rx="2"/>
+      <g class="h"><circle cx="70" cy="140" r="6"/><circle cx="92" cy="152" r="6"/></g>
+      <g class="h" opacity=".55"><rect x="290" y="88" width="1.6" height="22"/><rect x="345" y="88" width="1.6" height="22"/><rect x="395" y="88" width="1.6" height="22"/><rect x="440" y="88" width="1.6" height="22"/><rect x="480" y="88" width="1.6" height="22"/></g>
+      <g class="st"><line x1="92" y1="90" x2="526" y2="90"/><line x1="92" y1="94" x2="526" y2="94"/><line x1="92" y1="98" x2="526" y2="98"/><line x1="92" y1="102" x2="526" y2="102"/><line x1="92" y1="106" x2="526" y2="106"/><line x1="92" y1="110" x2="526" y2="110"/></g>
+    </svg>
   </div>
 </footer>
 
@@ -417,7 +441,7 @@ footer .cta{margin-top:10px}
     const pt = (t, off) => { const a = a0 + span * t, r = rAt(t) + off; return (cx + r * Math.cos(a)).toFixed(1) + ' ' + (cy + r * Math.sin(a)).toFixed(1); };
     const outer = [], inner = [];
     for (let i = 0; i <= N; i++) { const t = 0.88 * i / N; outer.push(pt(t, wAt(t) / 2)); inner.push(pt(t, -wAt(t) / 2)); }
-    let d = 'M' + outer.join(' L') + ' L' + inner.reverse().join(' L') + 'Z';
+    const d = 'M' + outer.join(' L') + ' L' + inner.reverse().join(' L') + 'Z';
     let dry = '';
     for (let k = 0; k < 11; k++) {
       const off = (rnd() - 0.5) * 0.85, ts = 0.45 + 0.3 * rnd(), te = 0.9 + 0.1 * rnd(), pts = [];
@@ -430,6 +454,35 @@ footer .cta{margin-top:10px}
       dots += `<circle class="sumi" cx="${(cx + r * Math.cos(a)).toFixed(1)}" cy="${(cy + r * Math.sin(a)).toFixed(1)}" r="${s.toFixed(1)}"/>`;
     }
     enso.innerHTML = `<defs><mask id="em" maskUnits="userSpaceOnUse" x="-50" y="-50" width="700" height="700"><circle class="reveal" cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#fff" stroke-width="190" pathLength="1" stroke-dasharray="1" transform="rotate(${(a0 * 180 / Math.PI - 4).toFixed(1)} ${cx} ${cy})"/></mask></defs><g mask="url(#em)"><path class="sumi" d="${d}"/>${dry}${dots}</g>`;
+  }
+
+  // disco de vinil: sulcos finos e dois brilhos que mostram o giro
+  {
+    let g = '';
+    for (let r = 34; r <= 98; r += 2.2) g += `<circle class="g" cx="100" cy="100" r="${r.toFixed(1)}" stroke-width="${(0.3 + rnd() * 0.5).toFixed(2)}"/>`;
+    g += '<path class="s" d="M100 8 A92 92 0 0 1 165 35"/><path class="s" d="M100 192 A92 92 0 0 1 35 165"/>';
+    document.getElementById('disc').innerHTML = g;
+  }
+
+  // pedais coloridos no chão, ligados por cabos; acendem na ordem do sinal; toque = pisar
+  const PEDAIS = [
+    ['booster-t-scream', '#2f9e4f'], ['booster-overdrive', '#f2c400'], ['booster-distortion', '#f26b1d'],
+    ['booster-60s-fuzz', '#d63a2f'], ['booster-blues-drive', '#2f78e0'], ['fx-chorus', '#33b184'], ['delay-analog', '#d6337a']
+  ];
+  const board = document.getElementById('board');
+  const xs = PEDAIS.map((_, i) => 7 + i * 14.3);
+  const ys = xs.map(x => 66 + 7 * (1 - ((x - 50) / 46) ** 2));
+  board.innerHTML = PEDAIS.map(([f, c], i) => {
+    const r = ((xs[i] - 50) / 46 * 7).toFixed(1);
+    return `<span class="pd" style="left:${(xs[i] - 5.75).toFixed(1)}%;top:${ys[i].toFixed(1)}%;--c:${c};--i:${i};--r:${r}deg"><img src="pedais/${f}.svg" alt="" width="120" height="160"></span>`;
+  }).join('');
+  for (const p of board.querySelectorAll('.pd')) p.addEventListener('click', () => p.classList.toggle('on'));
+  {
+    const y = i => ys[i] + 8;
+    let d = `M28 50 C 10 52, 2 ${y(0) - 16}, ${xs[0]} ${y(0)}`;
+    for (let i = 0; i < xs.length - 1; i++) { const m = (xs[i] + xs[i + 1]) / 2; d += ` Q ${m.toFixed(1)} ${(Math.max(y(i), y(i + 1)) + 9).toFixed(1)}, ${xs[i + 1].toFixed(1)} ${y(i + 1).toFixed(1)}`; }
+    document.getElementById('cw').setAttribute('d', d);
+    document.getElementById('cp').setAttribute('d', d);
   }
 
   // palco: camadas que seguem o ponteiro (profundidades diferentes)
@@ -457,11 +510,32 @@ footer .cta{margin-top:10px}
     }
   }
 
-  for (const b of document.querySelectorAll('[data-color]')) {
-    b.addEventListener('click', () => {
-      const on = b.closest('.plate').classList.toggle('color');
-      b.textContent = on ? 'Ver em preto e branco' : 'Ver em cores';
-    });
+  // as capturas ganham cor quando estão bem visíveis
+  const colorIO = new IntersectionObserver(es => { for (const e of es) e.target.classList.toggle('color', e.isIntersecting); }, { threshold: 0.6 });
+  for (const p of document.querySelectorAll('.plate')) colorIO.observe(p);
+
+  // cordas: vibram ao aparecer e ao passar o ponteiro
+  const pluck = s => { s.classList.remove('pluck'); void s.offsetWidth; s.classList.add('pluck'); };
+  const strIO = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) pluck(e.target); }, { threshold: 1 });
+  for (const s of document.querySelectorAll('.strings')) { strIO.observe(s); s.addEventListener('pointerenter', () => pluck(s)); }
+
+  // carrossel da pedalboard
+  {
+    const track = document.getElementById('track'), dots = [...document.querySelectorAll('#dots button')];
+    const n = dots.length;
+    const cur = () => Math.round(track.scrollLeft / track.clientWidth);
+    const go = i => track.scrollTo({ left: ((i + n) % n) * track.clientWidth, behavior: reduce ? 'auto' : 'smooth' });
+    let user = false;
+    document.getElementById('prev').addEventListener('click', () => { user = true; go(cur() - 1); });
+    document.getElementById('next').addEventListener('click', () => { user = true; go(cur() + 1); });
+    dots.forEach((b, i) => b.addEventListener('click', () => { user = true; go(i); }));
+    track.addEventListener('pointerdown', () => { user = true; });
+    track.addEventListener('scroll', () => { const c = cur(); dots.forEach((b, i) => b.setAttribute('aria-current', i === c)); }, { passive: true });
+    const car = document.getElementById('car');
+    let over = false;
+    car.addEventListener('pointerenter', () => { over = true; });
+    car.addEventListener('pointerleave', () => { over = false; });
+    if (!reduce) setInterval(() => { if (!user && !over && !document.hidden) go(cur() + 1); }, 6000);
   }
 
   // traço de pincel sob os títulos aparece quando a seção entra na tela
@@ -485,16 +559,16 @@ footer .cta{margin-top:10px}
   addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
   addEventListener('resize', onScroll);
   onScroll();
-}
 
   // painel: passar o mouse num item destaca o marcador na foto
-  document.querySelectorAll('ul.pts.num li[data-pin]').forEach((li) => {
+  document.querySelectorAll('ul.pts.num li[data-pin]').forEach(li => {
     const pin = document.querySelector(`.pin[data-pin="${li.dataset.pin}"]`);
     if (!pin) return;
-    const on = (v) => { pin.classList.toggle('on', v); li.classList.toggle('on', v); };
+    const on = v => { pin.classList.toggle('on', v); li.classList.toggle('on', v); };
     li.addEventListener('mouseenter', () => on(true));
     li.addEventListener('mouseleave', () => on(false));
   });
+}
 </script>
 </body>
 </html>
