@@ -141,6 +141,34 @@ export function useMusicLibrary() {
     [commit],
   );
 
+  /**
+   * Música feita do mix de um loop (`wavPath`, pasta de exportação). A mesma sessão de novo substitui o arquivo
+   * da música que já veio dela (o loop pode ter ganhado camadas); o nome dado na lista fica.
+   */
+  const fromLoop = useCallback(
+    async (dir: string, wavPath: string, title: string, bpm: number | null): Promise<Song> => {
+      if (!KatanaPlayer) throw new Error('módulo do player indisponível');
+      const info = await KatanaPlayer.importAudio('file://' + wavPath, `${title}.wav`);
+      const source = `loop:${dir}`;
+      const old = libRef.current.songs.find((x) => x.sourceName === source);
+      const base = songFromImport({ ...info, title, artist: null });
+      const song: Song = {
+        ...base,
+        ...(old ? { id: old.id, title: old.title, added: old.added, timbre: old.timbre } : {}),
+        artist: 'loop',
+        sourceName: source,
+        bpm,
+        beatFrame: bpm ? 0 : null,
+      };
+      if (old) {
+        commit({ ...libRef.current, songs: libRef.current.songs.map((x) => (x.id === old.id ? song : x)) });
+        if (old.file !== song.file) await KatanaPlayer.deleteSong(old.file).catch(() => {});
+      } else commit(addSong(libRef.current, song));
+      return song;
+    },
+    [commit],
+  );
+
   const update = useCallback(
     (id: string, patch: Parameters<typeof updateSong>[2]) => commit(updateSong(libRef.current, id, patch)),
     [commit],
@@ -149,7 +177,7 @@ export function useMusicLibrary() {
   const clearErrors = useCallback(() => setErrors([]), []);
   const clearShared = useCallback(() => setShared([]), []);
 
-  return { lib, importing, errors, clearErrors, shared, clearShared, pick, importItems, remove, update, trim };
+  return { lib, importing, errors, clearErrors, shared, clearShared, pick, importItems, remove, update, trim, fromLoop };
 }
 
 export type MusicStore = ReturnType<typeof useMusicLibrary>;

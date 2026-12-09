@@ -8,7 +8,8 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { KatanaPlayer } from '../../modules/katana-player';
 import { usePlayerPosition } from '../player/usePlayer';
-import { LoopExport, Looper } from '../looper/useLooper';
+import { LoopExport, Looper, SessionInfo } from '../looper/useLooper';
+import { RenameDialog } from '../ui/RenameDialog';
 import { LoopLayer, LoopSettings, RATE, barBeat, beatPeriod, countInStart, effectiveGains, fmtLen, layerName, sessionTitle } from '../looper/model';
 import { C } from '../ui/theme';
 import { CalButton } from '../ui/CalButton';
@@ -110,7 +111,7 @@ function LoopPanel({ lp }: { lp: Looper }) {
     title = 'Loop vazio';
     sub = st?.mode === 'free' ? 'REC começa a 1ª camada; REC de novo fecha o loop' : `REC: ${st?.countIn ? 'contagem de 1 compasso, depois ' : ''}${st?.bars} compassos a ${st?.bpm} BPM`;
   } else {
-    title = lp.dir ? sessionTitle(lp.dir) : 'Loop';
+    title = lp.dir ? sessionTitle(lp.dir, s?.title) : 'Loop';
     sub = `${st?.mode === 'bars' ? `${st.bars} comp. · ${st.bpm} BPM · ` : ''}${fmtLen(L)} · ${layers.length} ${layers.length === 1 ? 'camada' : 'camadas'}`;
   }
   return (
@@ -359,12 +360,24 @@ function LayerPanel({ lp, l, onClose }: { lp: Looper; l: LoopLayer; onClose: () 
 // ---------------------------------------------------------------- janelas
 
 function SessionsPanel({ lp, onDone }: { lp: Looper; onDone: () => void }) {
+  const [renaming, setRenaming] = useState<{ dir: string; title: string } | null>(null);
   useEffect(() => {
     lp.refreshSessions();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
     <View style={{ gap: 8, maxHeight: 280 }}>
+ <RenameDialog
+        heading="Renomear loop"
+        initial={renaming?.title ?? null}
+        allowEmpty
+        emptyHint="Nome (vazio = data e hora)"
+        onClose={() => setRenaming(null)}
+        onSave={(t) => {
+          if (renaming) lp.renameSession(renaming.dir, t);
+          setRenaming(null);
+        }}
+      />
       <SmallBtn label="+ Nova sessão (mesmos ajustes)" on onPress={() => { lp.createSession(); onDone(); }} disabled={!lp.canEdit} />
       <FlatList
         data={lp.sessions}
@@ -374,14 +387,15 @@ function SessionsPanel({ lp, onDone }: { lp: Looper; onDone: () => void }) {
           return (
             <View style={[styles.item, on && styles.itemOn, styles.row]}>
               <Pressable style={{ flex: 1 }} onPress={() => { lp.openSession(item.dir); onDone(); }} disabled={on || !lp.canEdit}>
-                <Text style={styles.itemTitle}>{sessionTitle(item.name)}{on ? ' · aberta' : ''}</Text>
-                <Text style={styles.small}>{(item.bytes / 1e6).toFixed(1).replace('.', ',')} MB</Text>
+                <Text style={styles.itemTitle}>{sessionTitle(item.name, on ? lp.session?.title : item.title)}{on ? ' · aberta' : ''}</Text>
+                <Text style={styles.small}>{sessionSub(item)}</Text>
               </Pressable>
+              <SmallBtn label="Renomear" onPress={() => setRenaming({ dir: item.dir, title: (on ? lp.session?.title : item.title) ?? '' })} />
               <SmallBtn
                 label="Apagar"
                 danger
                 onPress={() =>
-                  Alert.alert(`Apagar ${sessionTitle(item.name)}?`, 'As camadas e as gravações da sessão são apagadas.', [
+                  Alert.alert(`Apagar ${sessionTitle(item.name, item.title)}?`, 'As camadas e as gravações da sessão são apagadas.', [
                     { text: 'Cancelar', style: 'cancel' },
                     { text: 'Apagar', style: 'destructive', onPress: () => lp.deleteSession(item.dir) },
                   ])
@@ -393,6 +407,16 @@ function SessionsPanel({ lp, onDone }: { lp: Looper; onDone: () => void }) {
       />
     </View>
   );
+}
+
+/** "3 camadas · 8,0 s · 120 BPM · 4,2 MB". */
+export function sessionSub(x: SessionInfo): string {
+  const parts: string[] = [];
+  if (x.layers != null) parts.push(x.layers === 1 ? '1 camada' : `${x.layers} camadas`);
+  if (x.length) parts.push(fmtLen(x.length));
+  if (x.bpm) parts.push(`${x.bpm} BPM`);
+  parts.push(`${(x.bytes / 1e6).toFixed(1).replace('.', ',')} MB`);
+  return parts.join(' · ');
 }
 
 const REPEATS = [1, 2, 4, 8, 16];

@@ -13,7 +13,7 @@
  * e faz o mix de cada tomada.
  */
 import { ComponentRef, memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, FlatList, GestureResponderEvent, Modal, ScrollView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, AppState, FlatList, GestureResponderEvent, Modal, ScrollView, Pressable, StyleSheet, Text, View } from 'react-native';
 import { KatanaPlayer, PLAYER_RATE } from '../../modules/katana-player';
 import { KatanaUsb, RecordingFile } from '../../modules/katana-usb';
 import { formatClock, meterFraction } from '../audio/meter';
@@ -25,14 +25,17 @@ import { AmpAccess, CalMode, ExportOptions, PlayAlong, TakeMeta, usePlayAlong } 
 import { Player, usePlayer, usePlayerPosition } from '../player/usePlayer';
 import { usePrefs } from '../prefs/store';
 import { CalButton } from '../ui/CalButton';
+import { RenameDialog } from '../ui/RenameDialog';
+import Svg, { Path } from 'react-native-svg';
 import { C } from '../ui/theme';
 import { CalibrationModal } from './StudioTestTab';
 import { StudyPanel, useSpeedTrainer, useStudy } from './StudySheet';
 import { VideoPreview, VideoSheetBody } from '../video/VideoCorner';
 import { hasVideo } from '../video/exportVideo';
 import { TakeVideo, useTakeVideo } from '../video/useTakeVideo';
-import { useLooper } from '../looper/useLooper';
-import { LooperView } from './LooperView';
+import { Looper, SessionInfo, useLooper } from '../looper/useLooper';
+import { sessionTitle } from '../looper/model';
+import { LooperView, sessionSub } from './LooperView';
 
 const RED = '#F85149';
 const LANE_BARS = 160;
@@ -40,7 +43,7 @@ const TAKE_BARS = 160;
 
 type Mode = 'takes' | 'study' | 'looper';
 type Side = 'takes' | 'songs';
-type Panel = null | 'cal' | 'export' | 'video';
+type Panel = null | 'cal' | 'export' | 'video' | 'loops';
 
 /** Lembrados entre montagens: a aba Studio desmonta ao trocar de aba do app. */
 let lastMode: Mode = 'takes';
@@ -88,7 +91,7 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
     if (m === mode) return;
     if (r.recording) return pa.setNote('Pare a gravação antes de trocar de modo');
     if (pa.listening) await pa.stopListening();
-    if (m === 'looper') KatanaPlayer?.pause();
+    p.pause(); // trocar de modo para o som que estava tocando
     lastMode = m;
     setModeState(m);
     // saindo do looper: a música volta ao player (o looper o usou como mixer de camadas)
@@ -96,8 +99,11 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
   };
 
   // música escolhida volta ao remontar (o player nativo pode ter sido usado pelo metrônomo da rotina)
+  const songSeen = useRef(false);
   useEffect(() => {
-    if (p.song) lastSong = p.song;
+    // só depois do 1º valor (p.song começa null antes de recarregar a música lembrada)
+    if (p.song || songSeen.current) lastSong = p.song;
+    if (p.song) songSeen.current = true;
   }, [p.song]);
   useEffect(() => {
     if (lastSong && lastMode !== 'looper' && !music.shared.length) p.load(lastSong).catch(() => {});
@@ -170,7 +176,7 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
               </Text>
             )}
           </View>
-          <SidePanel side={side} setSide={setSide} r={r} p={p} pa={pa} music={music} sel={take?.path ?? null} setSel={setSel} />
+          <SidePanel side={side} setSide={setSide} r={r} p={p} pa={pa} music={music} sel={take?.path ?? null} setSel={setSel} onLoops={() => setPanel('loops')} onVideo={video.open} />
         </>
       )}
 
@@ -182,6 +188,17 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
       </Sheet>
       <Sheet visible={panel === 'export' && !!take} title={take ? `Exportar ${takeTitle(take, pa.metas[take.path])}` : 'Exportar'} onClose={() => setPanel(null)} wide>
         {take && <ExportPanel pa={pa} take={take} meta={pa.metas[take.path]} video={video} />}
+      </Sheet>
+      <Sheet visible={panel === 'loops'} title="Tocar junto com um loop" onClose={() => setPanel(null)} wide>
+        <LoopPicker
+          lp={lp}
+          music={music}
+          onUse={async (song) => {
+            await p.load(song);
+            setSide('songs');
+            setPanel(null);
+          }}
+        />
       </Sheet>
       <CalibrationModal pa={pa} />
     </View>
@@ -372,32 +389,16 @@ function WavePanel({ r, p, pa, take, focusSong, video, videoSheet, onVideo }: {
   const dur = st?.durationFrames ?? 0;
   const region = loop && loop.b > loop.a && dur > 0 ? { a: loop.a / dur, b: loop.b / dur, on: loop.enabled } : null;
   let title: string;
-  let sub: string;
-  if (rec) {
-    title = 'Gravando';
-    sub = pa.withMusic && p.song ? `com "${p.song.title}"` : 'só a guitarra';
-  } else if (pa.listening) {
-    title = 'Ouvindo';
-    sub = take ? takeTitle(take, pa.metas[take.path]) : '';
-  } else if (focusSong && p.song) {
-    title = p.song.title;
-    sub = 'música';
-  } else if (take && !focusSong) {
-    title = takeTitle(take, pa.metas[take.path]);
-    sub = takeSub(take, pa.metas[take.path]);
-  } else {
-    title = 'Pronto para gravar';
-    sub = r.capturing ? 'som do amp pelo USB' : 'amp desconectado';
-  }
+  if (rec) title = pa.withMusic && p.song ? `Gravando com "${p.song.title}"` : 'Gravando';
+  else if (pa.listening) title = take ? `Ouvindo ${takeTitle(take, pa.metas[take.path])}` : 'Ouvindo';
+  else if (focusSong && p.song) title = p.song.title;
+  else if (take && !focusSong) title = takeTitle(take, pa.metas[take.path]);
+  else title = r.capturing ? 'Pronto para gravar' : 'Amp desconectado';
   return (
     <View style={[styles.wave, styles.waveRow]}>
       <View style={{ flex: 1, gap: 4 }}>
         <View style={[styles.row, { gap: 8 }]}>
-          <Text style={[styles.waveTitle, rec && { color: RED }]} numberOfLines={1}>{title}</Text>
-          <Text style={[styles.small, { flex: 1 }]} numberOfLines={1}>{sub}</Text>
-          {!rec && !focusSong && take?.videoPath && (
-            <SmallBtn label="▶ Ver vídeo" onPress={() => video.open(take.videoPath!)} />
-          )}
+          <Text style={[styles.waveTitle, { flex: 1 }, rec && { color: RED }]} numberOfLines={1}>{title}</Text>
           <Meter r={r} />
         </View>
         {/* música: toque para ir ao ponto */}
@@ -620,12 +621,12 @@ function Transport({ r, p, pa, take, focusSong, meta, canTimbre, onExport, video
       {!focusSong && take && pa.mixing === take.path && <Text style={styles.small}>preparando…</Text>}
       <View style={{ flex: 1 }} />
       {video.available && (
-        <SmallBtn label={video.enabled ? '● Vídeo' : 'Vídeo'} on={video.enabled} onPress={onVideo} disabled={video.recordingVideo} />
+        <IconBtn icon="camera" label={video.enabled ? 'Vídeo ligado' : 'Vídeo'} on={video.enabled} onPress={onVideo} disabled={video.recordingVideo} />
       )}
-      <SmallBtn label="Timbre" onPress={() => take && pa.useTimbre(take)} disabled={focusSong || takeOff || !canTimbre || !meta?.hasTimbre} />
-      <SmallBtn label="Exportar" onPress={onExport} disabled={focusSong || takeOff} />
-      <SmallBtn
-        label="Apagar"
+      <IconBtn icon="export" label="Exportar" onPress={onExport} disabled={focusSong || takeOff} />
+      <IconBtn
+        icon="trash"
+        label="Apagar tomada"
         danger
         disabled={focusSong || !take || rec}
         onPress={() =>
@@ -696,10 +697,10 @@ function usePlayerPositionIf(on: boolean) {
 // ---------------------------------------------------------------- lateral
 
 function SidePanel({
-  side, setSide, r, p, pa, music, sel, setSel, only,
+  side, setSide, r, p, pa, music, sel, setSel, only, onLoops, onVideo,
 }: {
   side: Side; setSide: (s: Side) => void; r: Recorder; p: Player; pa: PlayAlong; music: MusicStore;
-  sel: string | null; setSel: (p: string | null) => void; only?: 'songs';
+  sel: string | null; setSel: (p: string | null) => void; only?: 'songs'; onLoops?: () => void; onVideo?: (path: string) => void;
 }) {
   const songs = useMemo(() => searchSongs(music.lib, ''), [music.lib]);
   const takes = r.files;
@@ -720,10 +721,11 @@ function SidePanel({
     ]);
   return (
     <View style={styles.side}>
-      <RenameModal
+      <RenameDialog
         heading={renaming?.kind === 'take' ? 'Renomear tomada' : 'Renomear música'}
         initial={renaming ? (renaming.kind === 'song' ? renaming.s.title : renaming.title) : null}
         allowEmpty={renaming?.kind === 'take'}
+        emptyHint="Nome (vazio = data e hora)"
         onClose={() => setRenaming(null)}
         onSave={(t) => {
           if (renaming?.kind === 'song') music.update(renaming.s.id, { title: t });
@@ -759,15 +761,28 @@ function SidePanel({
                   setSel(on ? null : item.path);
                 }}
                 onLongPress={() => {
-                  if (!item.syncPath) return Alert.alert('Renomear', 'Esta tomada foi gravada antes do app guardar os dados dela; não dá para renomear.');
-                  setRenaming({ kind: 'take', f: item, title: m?.title ?? '' });
+                  if (!item.syncPath) return Alert.alert('Tomada antiga', 'Esta tomada foi gravada antes do app guardar os dados dela (nome, timbre).');
+                  Alert.alert(takeTitle(item, m), undefined, [
+                    { text: 'Renomear', onPress: () => setRenaming({ kind: 'take', f: item, title: m?.title ?? '' }) },
+                    ...(m?.hasTimbre ? [{ text: `Usar o timbre${m.timbreName ? ` "${m.timbreName}"` : ''}`, onPress: () => pa.useTimbre(item) }] : []),
+                    { text: 'Cancelar', style: 'cancel' as const },
+                  ]);
                 }}
                 disabled={item.recording}>
-                <View style={[styles.row, { gap: 6 }]}>
-                  <Text style={[styles.itemTitle, { flex: 1 }]} numberOfLines={1}>{takeTitle(item, m)}</Text>
-                  <Text style={styles.small}>{item.recording ? '● gravando' : formatClock(item.seconds)}</Text>
+                <View style={[styles.row, { gap: 6, alignItems: 'flex-start' }]}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.itemTitle} numberOfLines={1}>{takeTitle(item, m)}</Text>
+                    <Text style={styles.small} numberOfLines={2}>{takeSub(item, m)}</Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                    <Text style={styles.small}>{item.recording ? '● gravando' : formatClock(item.seconds)}</Text>
+                    {!!item.videoPath && !item.recording && onVideo && (
+                      <Pressable onPress={() => onVideo(item.videoPath!)} style={styles.vidPill} hitSlop={6} accessibilityLabel="Ver o vídeo da tomada">
+                        <Text style={styles.vidPillText}>▶ vídeo</Text>
+                      </Pressable>
+                    )}
+                  </View>
                 </View>
-                <Text style={styles.small} numberOfLines={1}>{takeSub(item, m)}</Text>
               </Pressable>
             );
           }}
@@ -783,7 +798,12 @@ function SidePanel({
               return (
                 <Pressable
                   style={[styles.item, on && styles.itemOn]}
-                  onPress={() => !pa.listening && p.load(item).catch(() => {})}
+                  onPress={() => {
+                    if (pa.listening) return;
+                    // tocar de novo na música escolhida tira a seleção: a gravação fica só com a guitarra
+                    if (on) p.unload();
+                    else p.load(item).catch(() => {});
+                  }}
                   onLongPress={() => songMenu(item)}
                 >
                   <Text style={styles.itemTitle} numberOfLines={1}>{item.title}</Text>
@@ -800,39 +820,92 @@ function SidePanel({
               Importando {music.importing.done + 1}/{music.importing.total}…
             </Text>
           )}
-          <Pressable style={styles.addBtn} onPress={() => music.pick().catch((e) => p.setError(String(e)))} disabled={!!music.importing}>
-            <Text style={styles.addText}>+ Adicionar música</Text>
-          </Pressable>
+          <View style={[styles.row, { gap: 6 }]}>
+            <Pressable style={[styles.addBtn, { flex: 1 }]} onPress={() => music.pick().catch((e) => p.setError(String(e)))} disabled={!!music.importing}>
+              <Text style={styles.addText}>+ Música</Text>
+            </Pressable>
+            {onLoops && (
+              <Pressable style={[styles.addBtn, { flex: 1 }]} onPress={onLoops}>
+                <Text style={styles.addText}>+ Loop</Text>
+              </Pressable>
+            )}
+          </View>
         </>
       )}
     </View>
   );
 }
 
-/** Renomear música ou tomada (o Alert.prompt só existe no iOS). `initial` null = fechado. */
-function RenameModal({ heading, initial, allowEmpty, onClose, onSave }: {
-  heading: string; initial: string | null; allowEmpty?: boolean; onClose: () => void; onSave: (title: string) => void;
-}) {
-  const [text, setText] = useState('');
-  useEffect(() => setText(initial ?? ''), [initial]);
-  const ok = allowEmpty || !!text.trim();
+/**
+ * Sessões do looper para tocar junto em Tomadas: tocar = mix das camadas (repetido até ~2 min) vira música e é
+ * carregado; de novo = atualiza a mesma música (o loop pode ter ganhado camadas). Renomear = nome da sessão.
+ */
+function LoopPicker({ lp, music, onUse }: { lp: Looper; music: MusicStore; onUse: (s: Song) => Promise<void> }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ dir: string; title: string } | null>(null);
+  useEffect(() => {
+    lp.refreshSessions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const list = lp.sessions.filter((x) => (x.layers ?? 1) > 0 && (x.length ?? 1) > 0);
+  const use = async (x: SessionInfo) => {
+    setBusy(x.dir);
+    setErr(null);
+    try {
+      const r = await lp.renderSession(x.dir);
+      console.log('[loop→música] mix ok', r.path, r.repeats, r.session.length);
+      const bpm = r.session.settings.mode === 'bars' ? r.session.settings.bpm : null;
+      const song = await music.fromLoop(x.dir, r.path, r.title, bpm);
+      console.log('[loop→música] importada', JSON.stringify(song));
+      await onUse(song);
+    } catch (e) {
+      console.log('[loop→música] erro', e instanceof Error ? e.stack : String(e));
+      setErr('Erro: ' + (e instanceof Error ? e.message : String(e)));
+    } finally {
+      setBusy(null);
+    }
+  };
   return (
-    <Sheet visible={initial != null} title={heading} onClose={onClose}>
-      <TextInput
-        value={text}
-        onChangeText={setText}
-        autoFocus
-        selectTextOnFocus
-        maxLength={80}
-        onSubmitEditing={() => ok && onSave(text.trim())}
-        style={styles.input}
-        placeholder={allowEmpty ? 'Nome (vazio = data e hora)' : 'Nome'}
-        placeholderTextColor={C.faint}
+    <View style={{ gap: 8, maxHeight: 290 }}>
+      <RenameDialog
+        heading="Renomear loop"
+        initial={renaming?.title ?? null}
+        allowEmpty
+        emptyHint="Nome (vazio = data e hora)"
+        onClose={() => setRenaming(null)}
+        onSave={(t) => {
+          if (renaming) lp.renameSession(renaming.dir, t);
+          setRenaming(null);
+        }}
       />
-      <View style={[styles.row, { justifyContent: 'flex-end' }]}>
-        <SmallBtn label="Salvar" on onPress={() => ok && onSave(text.trim())} disabled={!ok} />
-      </View>
-    </Sheet>
+      <Text style={styles.small}>
+        O mix das camadas (com volume, mudo e solo) entra em Músicas, repetido até uns 2 minutos, com o BPM do loop para o
+        clique. Escolher o mesmo loop de novo atualiza a música.
+      </Text>
+      <FlatList
+        data={list}
+        keyExtractor={(x) => x.dir}
+        ListEmptyComponent={<Text style={styles.empty}>Nenhum loop com camadas. Grave no modo Looper.</Text>}
+        renderItem={({ item }) => {
+          const title = sessionTitle(item.name, item.title);
+          const exists = music.lib.songs.some((s) => s.sourceName === `loop:${item.dir}`);
+          return (
+            <View style={[styles.item, styles.row]}>
+              <Pressable style={{ flex: 1 }} onPress={() => use(item)} disabled={!!busy}>
+                <Text style={styles.itemTitle} numberOfLines={1}>{title}</Text>
+                <Text style={styles.small} numberOfLines={1}>
+                  {busy === item.dir ? 'preparando o mix…' : sessionSub(item) + (exists ? ' · já em Músicas' : '')}
+                </Text>
+              </Pressable>
+              <SmallBtn label="Renomear" onPress={() => setRenaming({ dir: item.dir, title: item.title ?? '' })} disabled={!!busy} />
+              <SmallBtn label={exists ? 'Atualizar' : 'Usar'} on onPress={() => use(item)} disabled={!!busy} />
+            </View>
+          );
+        }}
+      />
+      {!!err && <Text style={[styles.line, { color: RED }]}>{err}</Text>}
+    </View>
   );
 }
 
@@ -992,6 +1065,33 @@ function ExportPanel({ pa, take, meta, video }: { pa: PlayAlong; take: Recording
   );
 }
 
+type IconName = 'camera' | 'export' | 'trash';
+const ICON_PATHS: Record<IconName, string[]> = {
+  camera: ['M23 7l-7 5 7 5V7z', 'M3 5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z'],
+  export: ['M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7', 'M16 6l-4-4-4 4', 'M12 2v13'],
+  trash: ['M3 6h18', 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2', 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6', 'M10 11v6', 'M14 11v6'],
+};
+
+function IconBtn({ icon, label, onPress, disabled, on, danger }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean; on?: boolean; danger?: boolean }) {
+  const color = on ? '#fff' : danger ? RED : C.text;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled, selected: on }}
+      style={[styles.iconBtn, on && styles.btnOn, disabled && { opacity: 0.35 }]}
+    >
+      <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+        {ICON_PATHS[icon].map((d) => (
+          <Path key={d} d={d} />
+        ))}
+      </Svg>
+    </Pressable>
+  );
+}
+
 function SmallBtn({ label, onPress, disabled, on, danger }: { label: string; onPress: () => void; disabled?: boolean; on?: boolean; danger?: boolean }) {
   return (
     <Pressable
@@ -1033,9 +1133,10 @@ const styles = StyleSheet.create({
   meter: { width: 70, gap: 3 },
   meterTrack: { height: 4, borderRadius: 2, backgroundColor: C.track, overflow: 'hidden' },
   meterFill: { height: 4 },
+  vidPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: C.accentFill },
+  vidPillText: { color: '#fff', fontSize: 11, fontWeight: '700' },
   calCard: { flex: 1, gap: 6, padding: 10, borderRadius: 10, backgroundColor: C.card },
   sideTitle: { color: C.text, fontSize: 13, fontWeight: '700', paddingHorizontal: 4, paddingVertical: 6 },
-  input: { height: 44, borderRadius: 8, paddingHorizontal: 12, backgroundColor: C.card, color: C.text, fontSize: 15, borderWidth: 1, borderColor: C.border2 },
   alignTitle: { color: C.text, fontSize: 12, fontWeight: '700' },
   alignVal: { color: C.accent, fontSize: 14, fontWeight: '700', minWidth: 64, textAlign: 'center', fontVariant: ['tabular-nums'] },
   transport: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -1062,6 +1163,7 @@ const styles = StyleSheet.create({
   line: { color: C.text, fontSize: 13, lineHeight: 19 },
   btn: { height: 30, paddingHorizontal: 10, borderRadius: 8, justifyContent: 'center', backgroundColor: C.control },
   btnOn: { backgroundColor: C.accentFill },
+  iconBtn: { width: 44, height: 40, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: C.control },
   btnText: { color: C.text, fontSize: 12, fontWeight: '600' },
   sheetBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
   sheet: { width: 480, maxWidth: '94%', maxHeight: '94%', backgroundColor: C.panel, borderRadius: 14, padding: 14, gap: 10, borderWidth: 1, borderColor: C.line },

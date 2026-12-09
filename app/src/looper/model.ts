@@ -69,6 +69,8 @@ export type LoopLayer = {
 
 export type LoopSession = {
   version: 1;
+  /** Nome dado pelo usuário (sem = "Loop dd/mm hh:mm" da pasta). */
+  title?: string;
   createdAt: number;
   settings: LoopSettings;
   /** Tamanho do loop em quadros (0 = ainda não gravou a 1ª camada). */
@@ -208,6 +210,7 @@ export function parseSession(text: string): LoopSession {
   const redo = (Array.isArray(o.redo) ? o.redo : []).map(parseLayer).filter((l): l is LoopLayer => !!l);
   const maxN = Math.max(0, ...layers.map((l) => l.n), ...redo.map((l) => l.n));
   return {
+    ...(typeof o.title === 'string' && o.title.trim() ? { title: o.title.trim() } : {}),
     version: 1, createdAt: num(o.createdAt, 0), settings: clampSettings({ ...st, mode: st.mode === 'free' ? 'free' : 'bars' }),
     length: Math.max(0, Math.round(num(o.length, 0))), layers, redo, nextN: Math.max(num(o.nextN, 1), maxN + 1),
     nextRec: Math.max(1, num(o.nextRec, 1)),
@@ -215,7 +218,8 @@ export function parseSession(text: string): LoopSession {
 }
 
 /** "loop_20261208_153012" → "Loop 08/12 15:30". */
-export function sessionTitle(dirOrName: string): string {
+export function sessionTitle(dirOrName: string, title?: string | null): string {
+  if (title?.trim()) return title.trim();
   const m = /loop_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})/.exec(dirOrName);
   return m ? `Loop ${m[3]}/${m[2]} ${m[4]}:${m[5]}` : dirOrName.split('/').pop() ?? dirOrName;
 }

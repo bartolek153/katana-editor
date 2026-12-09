@@ -24,7 +24,7 @@ import { TakeClock, freeHeardMap, freeStartFrame, heardMapFromLog, maxTakeFrame,
 import { EMPTY_PLAN, PendingLayer, Plan, arm, drop, dueCuts, lastCut, onPass, punch, status } from './machine';
 import {
   LoopLayer, LoopSession, LoopSettings, RATE, addLayer, clampSettings, countInStart, effectiveGains, filesToDelete,
-  freeLoopFrames, loopFrames, newSession, parseSession, redoLayer, removeLayer, undoLayer, updateLayer,
+  freeLoopFrames, loopFrames, newSession, parseSession, redoLayer, removeLayer, sessionTitle, undoLayer, updateLayer,
 } from './model';
 
 const P = KatanaPlayer;
@@ -41,7 +41,27 @@ type Meta = {
   n: number; armNs: number; take: string; output: string; outputLabel: string; calibrated: boolean; timbre: Promise<LoopLayer['timbre']>;
 };
 
-export type SessionInfo = { dir: string; name: string; modified: number; bytes: number };
+export type SessionInfo = {
+  dir: string; name: string; modified: number; bytes: number;
+  /** Do session.json (ausentes se não deu para ler). */
+  title?: string; length?: number; layers?: number; bpm?: number | null;
+};
+
+/** Sessões com o resumo de cada session.json (nome, tamanho, camadas, BPM). */
+async function listSessions(): Promise<SessionInfo[]> {
+  if (!P) return [];
+  const list = await P.looperSessions();
+  return Promise.all(
+    list.map(async (x) => {
+      try {
+        const s = parseSession(await P.looperReadText(`${x.dir}/${SESSION}`));
+        return { ...x, title: s.title, length: s.length, layers: s.layers.length, bpm: s.settings.mode === 'bars' ? s.settings.bpm : null };
+      } catch {
+        return x;
+      }
+    }),
+  );
+}
 export type LoopExport = { repeats: number; format: 'wav' | 'm4a' };
 
 export function useLooper(amp: AmpAccess, output: OutputInfo | null, active: boolean) {
@@ -104,7 +124,7 @@ export function useLooper(amp: AmpAccess, output: OutputInfo | null, active: boo
   const refreshSessions = useCallback(async () => {
     if (!P) return;
     try {
-      setSessions(await P.looperSessions());
+      setSessions(await listSessions());
     } catch (e) {
       setNote(msg(e));
     }
@@ -216,7 +236,7 @@ export function useLooper(amp: AmpAccess, output: OutputInfo | null, active: boo
         setCur(null);
       }
       await P.looperDelete(dir);
-      const list = await P.looperSessions();
+      const list = await listSessions();
       setSessions(list);
       if (c?.dir === dir) {
         if (list[0]) await openSession(list[0].dir);
@@ -692,6 +712,43 @@ export function useLooper(amp: AmpAccess, output: OutputInfo | null, active: boo
     setNote(`Atraso de ${l.src.outputLabel}: ${eff} ms (vale para as próximas camadas e tomadas)`);
   }, [delays, save]);
 
+  /** Nome da sessão (vazio = volta ao padrão "Loop dd/mm hh:mm"). */
+  const renameSession = useCallback(async (dir: string, title: string) => {
+    if (!P) return;
+    const t = title.trim();
+    try {
+      const c = curRef.current;
+      if (c?.dir === dir) {
+        const { title: _old, ...rest } = c.s;
+        save(dir, t ? { ...rest, title: t } : rest);
+        await saveChain.current;
+      } else {
+        const { title: _old, ...rest } = parseSession(await P.looperReadText(`${dir}/${SESSION}`));
+        await P.looperWriteText(`${dir}/${SESSION}`, JSON.stringify(t ? { ...rest, title: t } : rest));
+      }
+      setSessions(await listSessions());
+    } catch (e) {
+      setNote('Renomear: ' + msg(e));
+    }
+  }, [save]);
+
+  /**
+   * Mix de uma sessão (volume/mudo/solo) repetido até ~`minSeconds` (no mínimo 4 voltas) → WAV na pasta de
+   * exportação, para virar música (tocar junto em Tomadas).
+   */
+  const renderSession = useCallback(async (dir: string, minSeconds = 120) => {
+    if (!P) throw new Error('módulo do player indisponível');
+    await saveChain.current;
+    const c = curRef.current;
+    const s = c?.dir === dir ? c.s : parseSession(await P.looperReadText(`${dir}/${SESSION}`));
+    if (!s.layers.length || s.length <= 0) throw new Error('este loop ainda não tem camadas');
+    const repeats = Math.min(64, Math.max(4, Math.ceil((minSeconds * RATE) / s.length)));
+    P.cleanExports(24 * 3600e3);
+    const out = `${P.exportDir()}/loop_musica_${Date.now()}.wav`;
+    await P.looperExport(s.layers.map((l) => `${dir}/${l.file}`), effectiveGains(s.layers), s.length, repeats, out, 30);
+    return { path: out, session: s, repeats, title: sessionTitle(dir, s.title) };
+  }, []);
+
   /** Mix das camadas (com volume/mudo/solo) repetido N vezes → arquivo na pasta de exportação. */
   const exportLoop = useCallback(async (o: LoopExport): Promise<{ path: string; name: string; mime: string }> => {
     const c = curRef.current;
@@ -758,7 +815,7 @@ export function useLooper(amp: AmpAccess, output: OutputInfo | null, active: boo
     if (!active || !P) return;
     let alive = true;
     (async () => {
-      const list = await P.looperSessions().catch(() => [] as SessionInfo[]);
+      const list = await listSessions().catch(() => [] as SessionInfo[]);
       if (!alive) return;
       setSessions(list);
       const c = curRef.current;
@@ -787,7 +844,7 @@ export function useLooper(amp: AmpAccess, output: OutputInfo | null, active: boo
     canEdit: !plan.pending.length && !firstFree && !rec.current,
     delayMs: delay?.delayMs ?? null, outputLabel: outputLabel(output),
     recPress, stopPress, undo, redo, deleteLayer, setGain, toggleMute, toggleSolo, setSettings, useTimbre, setNudge,
-    applyNudgeToOutput, exportLoop, whenIdle: () => idle.current,
+    applyNudgeToOutput, exportLoop, whenIdle: () => idle.current, renameSession, renderSession,
   };
 }
 

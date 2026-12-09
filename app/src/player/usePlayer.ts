@@ -80,6 +80,14 @@ export function usePlayer() {
     [P, applyClick, refresh],
   );
 
+  /** Tira a música do player (gravar só a guitarra). */
+  const unload = useCallback(() => {
+    P?.pause();
+    P?.unload();
+    setSong(null);
+    refresh();
+  }, [P, refresh]);
+
   const play = useCallback(() => {
     if (!P) return;
     if (!P.play()) setError('O Android negou o áudio (ligação em andamento?)');
@@ -114,7 +122,7 @@ export function usePlayer() {
 
   return {
     available: !!P, state, output, decoding, error, setError, song, click, lastDecode,
-    load, play, pause, toggle, seekMs, setSpeed, setPitch, setVolume, setLoop, setClick,
+    load, unload, play, pause, toggle, seekMs, setSpeed, setPitch, setVolume, setLoop, setClick,
     cancelDecode: () => P?.cancelDecode(),
   };
 }
