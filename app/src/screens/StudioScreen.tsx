@@ -1,10 +1,8 @@
 /**
- * Aba Studio. Seletor no topo com três modos (o escolhido é lembrado ao sair da aba e voltar):
+ * Aba Studio. Seletor no topo com dois modos (o escolhido é lembrado ao sair da aba e voltar):
  * - Tomadas: faixa da música (liga na gravação, fone/atraso), formas de onda da música e da tomada, transporte
  *   (gravar, ▶ do que está escolhido na lateral, vídeo, timbre, exportar, apagar); à direita Tomadas | Músicas.
  *   O ▶ grande toca o item da lista aberta: a tomada (mix) em Tomadas, a música em Músicas.
- * - Estudo: a música com A–B (um botão só: marca A, marca B, limpa), velocidade, tom e as ferramentas de
- *   StudySheet (clique/BPM, treino de velocidade, cortar, timbre da música); à direita a lista de músicas.
  * - Looper: LooperView + src/looper/ (o player vira um mixer de camadas).
  * Janelas: fone e atraso (calibração, não precisa de música), vídeo (câmera) e exportar (com o alinhamento e o
  * vídeo da tomada).
@@ -29,7 +27,7 @@ import { RenameDialog } from '../ui/RenameDialog';
 import Svg, { Path } from 'react-native-svg';
 import { C } from '../ui/theme';
 import { CalibrationModal } from './StudioTestTab';
-import { StudyPanel, useSpeedTrainer, useStudy } from './StudySheet';
+import { useStudy } from './StudySheet';
 import { VideoPreview, VideoSheetBody } from '../video/VideoCorner';
 import { hasVideo } from '../video/exportVideo';
 import { TakeVideo, useTakeVideo } from '../video/useTakeVideo';
@@ -41,7 +39,7 @@ const RED = '#F85149';
 const LANE_BARS = 160;
 const TAKE_BARS = 160;
 
-type Mode = 'takes' | 'study' | 'looper';
+type Mode = 'takes' | 'looper';
 type Side = 'takes' | 'songs';
 type Panel = null | 'cal' | 'export' | 'video' | 'loops';
 
@@ -57,8 +55,8 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
   const p = usePlayer();
   const music = useMusicLibrary();
   const pa = usePlayAlong(r, p, amp);
-  const study = useStudy(p, music, amp, pa.setNote);
-  const trainer = useSpeedTrainer(p);
+  // timbre lembrado da música → amp ao carregar; BPM detectado sozinho (clique)
+  useStudy(p, music, amp, pa.setNote);
   // som não continua fora do Studio: sair da tela ou o app ir para segundo plano pausa (e o mix sendo ouvido
   // devolve a música ao player)
   const paRef = useRef(pa);
@@ -150,19 +148,6 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
     <View style={[styles.root, { paddingLeft: 12 + insetLeft, paddingRight: 12 + insetRight }]}>
       {mode === 'looper' ? (
         <LooperView lp={lp} top={top} capturing={r.capturing} canTimbre={!!amp} onCal={() => setPanel('cal')} />
-      ) : mode === 'study' ? (
-        <>
-          <View style={styles.main}>
-            {top}
-            <StudyMain p={p} pa={pa} study={study} trainer={trainer} canTimbre={!!amp} />
-            {!!pa.note && (
-              <Text style={styles.note} numberOfLines={2} onPress={() => pa.setNote(null)}>
-                {pa.note}
-              </Text>
-            )}
-          </View>
-          <SidePanel only="songs" side="songs" setSide={setSide} r={r} p={p} pa={pa} music={music} sel={null} setSel={setSel} />
-        </>
       ) : (
         <>
           <View style={styles.main}>
@@ -209,7 +194,6 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
 
 const MODES: { id: Mode; label: string }[] = [
   { id: 'takes', label: 'Tomadas' },
-  { id: 'study', label: 'Estudo' },
   { id: 'looper', label: 'Looper' },
 ];
 
@@ -263,113 +247,6 @@ function SongStrip({ p, pa, onCal, onPickSong }: { p: Player; pa: PlayAlong; onC
         </Text>
       </Pressable>
       <CalButton delayMs={pa.delay ? pa.delay.delayMs : null} onPress={onCal} />
-    </View>
-  );
-}
-
-// ---------------------------------------------------------------- Estudo
-
-function StudyMain({ p, pa, study, trainer, canTimbre }: {
-  p: Player; pa: PlayAlong; study: ReturnType<typeof useStudy>; trainer: ReturnType<typeof useSpeedTrainer>; canTimbre: boolean;
-}) {
-  const st = p.state;
-  const loaded = pa.loaded && !pa.listening;
-  const dur = st?.durationFrames ?? 0;
-  const loop = st?.loop;
-  const region = loop && loop.b > loop.a && dur > 0 ? { a: loop.a / dur, b: loop.b / dur, on: loop.enabled } : null;
-  const songPeaks = useSongPeaks(p.song, !!st?.loaded);
-  const speedPct = Math.round((st?.speed ?? 1) * 100);
-  const pitch = st?.pitch ?? 0;
-  return (
-    <>
-      <View style={styles.strip}>
-        <View style={styles.row}>
-          <Pressable onPress={p.toggle} disabled={!loaded} style={[styles.playBtn, !loaded && { opacity: 0.35 }]} accessibilityLabel={st?.playing ? 'Pausar a música' : 'Tocar a música'}>
-            <Text style={styles.playIcon}>{st?.playing ? '❚❚' : '▶'}</Text>
-          </Pressable>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.songName} numberOfLines={1}>{p.song ? p.song.title : 'Escolha uma música na lista'}</Text>
-            {p.song && <SongTime dur={dur} />}
-          </View>
-        </View>
-        <SongLane peaks={songPeaks} region={region} dur={dur} disabled={!loaded} onSeek={(f) => p.seekMs(framesToMs(f * dur))} tall />
-        <View style={styles.row}>
-          <ABButton p={p} disabled={!loaded} />
-          <Stepper label="vel" text={`${speedPct}%`} onMinus={() => p.setSpeed(Math.max(50, speedPct - 5))} onPlus={() => p.setSpeed(Math.min(150, speedPct + 5))} onReset={() => p.setSpeed(100)} disabled={!loaded} />
-          <Stepper label="tom" text={`${pitch > 0 ? '+' : ''}${pitch}`} onMinus={() => p.setPitch(Math.max(-6, pitch - 1))} onPlus={() => p.setPitch(Math.min(6, pitch + 1))} onReset={() => p.setPitch(0)} disabled={!loaded} />
-        </View>
-      </View>
-      <ScrollView style={[styles.strip, { flex: 1 }]} contentContainerStyle={{ paddingBottom: 8 }}>
-        <StudyPanel p={p} study={study} trainer={trainer} canTimbre={canTimbre} />
-      </ScrollView>
-    </>
-  );
-}
-
-function SongTime({ dur }: { dur: number }) {
-  const pos = usePlayerPosition();
-  return (
-    <Text style={styles.small}>
-      {formatTime(pos?.positionMs ?? 0)} / {formatTime(framesToMs(dur))}
-    </Text>
-  );
-}
-
-/**
- * Trecho A–B com um botão só: "Marcar A" (posição atual) → "Marcar B" (liga o loop) → "Limpar A–B".
- * Com um A–B lembrado e desligado, um toque longo religa.
- */
-function ABButton({ p, disabled }: { p: Player; disabled: boolean }) {
-  const [pendingA, setPendingA] = useState<number | null>(null);
-  const loop = p.state?.loop;
-  const songId = p.song?.id;
-  useEffect(() => setPendingA(null), [songId]);
-  const cur = () => KatanaPlayer?.getClock().frame ?? 0;
-  let label: string;
-  let onPress: () => void;
-  if (loop?.enabled) {
-    label = 'Limpar A–B';
-    onPress = () => p.setLoop(false, loop.a, loop.b);
-  } else if (pendingA != null) {
-    label = 'Marcar B';
-    onPress = () => {
-      const b = cur();
-      if (b - pendingA < PLAYER_RATE / 2) return; // B antes de A (ou colado): espera
-      p.setLoop(true, pendingA, b);
-      setPendingA(null);
-    };
-  } else {
-    label = 'Marcar A';
-    onPress = () => setPendingA(cur());
-  }
-  const canRestore = !loop?.enabled && pendingA == null && !!loop && loop.b - loop.a >= PLAYER_RATE / 2;
-  return (
-    <Pressable
-      onPress={onPress}
-      onLongPress={canRestore ? () => p.setLoop(true, loop!.a, loop!.b) : undefined}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityHint={canRestore ? 'Toque longo religa o último A–B' : undefined}
-      style={[styles.btn, (loop?.enabled || pendingA != null) && styles.btnOn, { minWidth: 104, alignItems: 'center' }, disabled && { opacity: 0.4 }]}
-    >
-      <Text style={[styles.btnText, (loop?.enabled || pendingA != null) && { color: '#fff' }]}>{label}</Text>
-    </Pressable>
-  );
-}
-
-function Stepper({ label, text, onMinus, onPlus, onReset, disabled }: { label: string; text: string; onMinus: () => void; onPlus: () => void; onReset: () => void; disabled?: boolean }) {
-  return (
-    <View style={[styles.stepper, disabled && { opacity: 0.4 }]}>
-      <Pressable onPress={onMinus} disabled={disabled} style={styles.stepBtn} accessibilityLabel={`${label} menos`}>
-        <Text style={styles.stepText}>−</Text>
-      </Pressable>
-      <Text style={styles.stepVal} onPress={disabled ? undefined : onReset}>
-        <Text style={styles.small}>{label} </Text>
-        {text}
-      </Text>
-      <Pressable onPress={onPlus} disabled={disabled} style={styles.stepBtn} accessibilityLabel={`${label} mais`}>
-        <Text style={styles.stepText}>+</Text>
-      </Pressable>
     </View>
   );
 }

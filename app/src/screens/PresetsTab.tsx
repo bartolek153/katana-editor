@@ -44,6 +44,7 @@ export function PresetsTab({ k, pr, insetLeft, insetRight }: { k: Katana; pr: Pr
   const view = pr.lib.view;
   const shown = useMemo(() => filterPresets(pr.lib.presets, q, tag), [pr.lib.presets, q, tag]);
   const chips = tagChips(pr.lib.presets);
+  const [tagOpen, setTagOpen] = useState(false);
 
   useEffect(() => {
     if (!toast) return;
@@ -147,13 +148,16 @@ export function PresetsTab({ k, pr, insetLeft, insetRight }: { k: Katana; pr: Pr
           style={styles.search}
           accessibilityLabel="Buscar preset"
         />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={styles.chips}>
-          {[null, ...chips].map((t) => (
-            <Pressable key={t ?? 'todos'} onPress={() => setTag(t)} style={[styles.chip, tag === t && styles.chipOn]} accessibilityState={{ selected: tag === t }}>
-              <Text style={[styles.chipText, tag === t && { color: '#FFFFFF' }]}>{t ?? 'Todos'}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
+        <Pressable
+          onPress={() => setTagOpen(!tagOpen)}
+          style={[styles.chip, styles.filterRow, tag != null && styles.chipOn]}
+          accessibilityRole="button"
+          accessibilityLabel={`Filtrar por estilo: ${tag ?? 'todos'}`}
+        >
+          <Text style={[styles.chipText, tag != null && { color: '#FFFFFF' }]}>{tag ?? 'Todos os estilos'}</Text>
+          <Text style={[styles.chipText, { color: tag != null ? '#FFFFFF' : C.muted }]}>▾</Text>
+        </Pressable>
+        <View style={{ flex: 1 }} />
         <View style={styles.seg} accessibilityRole="radiogroup" accessibilityLabel="Exibição">
           {(['grid', 'list'] as ViewMode[]).map((v) => (
             <Pressable
@@ -173,9 +177,29 @@ export function PresetsTab({ k, pr, insetLeft, insetRight }: { k: Katana; pr: Pr
           </Svg>
         </Pressable>
         <Pressable onPress={() => setDlg({ mode: 'new' })} style={[styles.btn, styles.btnPrimary]}>
-          <Text style={[styles.btnText, { color: '#FFFFFF' }]}>+ Guardar som atual</Text>
+          <Text style={[styles.btnText, { color: '#FFFFFF' }]}>+ Guardar</Text>
         </Pressable>
       </View>
+      {tagOpen && (
+        <>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setTagOpen(false)} accessibilityLabel="Fechar filtro" />
+          <View style={[styles.tagMenu, { left: 16 + insetLeft + 178 }]}>
+            {[null, ...chips].map((t) => (
+              <Pressable
+                key={t ?? 'todos'}
+                onPress={() => {
+                  setTag(t);
+                  setTagOpen(false);
+                }}
+                style={[styles.tagItem, tag === t && styles.chipOn]}
+                accessibilityState={{ selected: tag === t }}
+              >
+                <Text style={[styles.chipText, tag === t && { color: '#FFFFFF' }]}>{t ?? 'Todos'}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      )}
 
       <FlatList
         key={view} // numColumns não pode mudar sem recriar a lista
@@ -401,6 +425,9 @@ const styles = StyleSheet.create({
   head: { height: 60, flexDirection: 'row', alignItems: 'center', gap: 8 },
   search: { width: 170, height: 44, paddingHorizontal: 12, borderRadius: 10, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border, color: C.text, fontSize: 14 },
   chips: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  filterRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  tagMenu: { position: 'absolute', top: 58, width: 170, padding: 6, gap: 4, borderRadius: 12, backgroundColor: C.panel, borderWidth: 1, borderColor: C.line, zIndex: 10, elevation: 8 },
+  tagItem: { height: 38, paddingHorizontal: 12, borderRadius: 8, justifyContent: 'center' },
   chip: { height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: C.border2, justifyContent: 'center' },
   chipOn: { backgroundColor: C.accentFill, borderColor: C.accentFill },
   chipText: { fontSize: 12, fontWeight: '600', color: C.text },
