@@ -6,10 +6,11 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"text/template"
 	"time"
 	_ "time/tzdata" // America/Sao_Paulo mesmo sem tzdata no sistema (Lambda provided.al2023)
 	"unicode/utf8"
+
+	"github.com/bartolek153/katana-editor/backend/internal/config"
 )
 
 // MaxCaption é o limite de caracteres da legenda no Instagram.
@@ -123,7 +124,7 @@ func (s *Service) renderCaption(ctx context.Context, t *take) (string, error) {
 }
 
 func execTemplate(tpl string, d CaptionData) (string, error) {
-	t, err := template.New("legenda").Option("missingkey=zero").Parse(tpl)
+	t, err := config.ParseTemplate("legenda", tpl, "zero")
 	if err != nil {
 		return "", err
 	}

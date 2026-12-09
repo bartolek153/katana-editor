@@ -320,7 +320,7 @@ func TestSubmitInProgress(t *testing.T) {
 
 func TestTemplateAndConfig(t *testing.T) {
 	p := baseParams()
-	p["github/issue_template"] = "{{.Description}} — {{.Kind}} {{.ID}} {{.Device}}"
+	p["github/issue_template"] = "[[.Description]] — [[.Kind]] [[.ID]] [[.Device]]"
 	e := newEnv(t, p)
 	_, m := e.do(t, "POST", "/v1/reports", `{"kind":"idea","title":"Modelo","description":"oi @fulano"}`)
 	id := reportOf(m)["id"].(string)
@@ -332,7 +332,7 @@ func TestTemplateAndConfig(t *testing.T) {
 	}
 
 	// Modelo inválido = padrão.
-	p["github/issue_template"] = "{{.NaoExiste"
+	p["github/issue_template"] = "[[.NaoExiste"
 	e = newEnv(t, p)
 	_, m = e.do(t, "POST", "/v1/reports", `{"kind":"idea","title":"Modelo ruim"}`)
 	id = reportOf(m)["id"].(string)

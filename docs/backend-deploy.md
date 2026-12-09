@@ -172,8 +172,12 @@ p github/labels_idea       enhancement,via-app
 p instagram/graph_version  v23.0
 p instagram/api_host       graph.facebook.com        # ou graph.instagram.com (Login do Instagram)
 p instagram/hashtags       '#bosskatana #katanagen3 #guitarra #guitar'
-p instagram/caption_template "$(printf '%s\n' '{{.Title}}{{if .Song}} · {{.Song}}{{end}}' '{{- if .Timbre}}' 'Timbre: {{.Timbre}}{{end}}' 'Gravado em {{.Date}} com o BOSS Katana Gen 3 e o Katana Editor.')"
+p instagram/caption_template "$(printf '%s\n' '[[.Title]][[if .Song]] · [[.Song]][[end]]' '[[- if .Timbre]]' 'Timbre: [[.Timbre]][[end]]' 'Gravado em [[.Date]] com o BOSS Katana Gen 3 e o Katana Editor.')"
 ```
+Os modelos (`instagram/caption_template`, `github/issue_template`) usam **`[[ ]]`** no lugar de `{{ }}` do Go
+(`[[.Title]]`, `[[if .Song]]…[[end]]`): o Parameter Store recusa valores com `{{`. O `caption_template` é opcional;
+sem ele vale o modelo padrão do código.
+
 Depois, quando tiver (o backend funciona sem eles; só issues/Instagram ficam desligados):
 ```sh
 p github/token      '<PAT fine-grained: só este repo, Issues: Read and write>' SecureString

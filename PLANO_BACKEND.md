@@ -86,7 +86,7 @@ Um usuário só → `PK=USER` e `Query` por prefixo de SK. Listagens incrementai
     Ciclo de vida: uploads incompletos abortados em 1 dia; `reports/` expira em 180 dias.
 - **Posts no Instagram**:
   - `POST /v1/posts {takeId, file: "video", caption?, publishAt?}` → `caption` vazia = renderiza o modelo
-    (SSM `instagram/caption_template`, `text/template` com `{{.Title}} {{.Timbre}} {{.Song}} {{.BPM}} {{.Date}}`
+    (SSM `instagram/caption_template`, `text/template` com delimitadores `[[ ]]`, porque o SSM recusa `{{`: `[[.Title]] [[.Timbre]] [[.Song]] [[.BPM]] [[.Date]]`
     + `instagram/hashtags`). `GET /v1/posts/preview-caption?takeId=` devolve a legenda renderizada para editar no app.
   - Sem `publishAt` → `queued` e invoca o worker na hora (Invoke assíncrono). Com `publishAt` → `scheduled`.
   - `GET /v1/posts`, `GET /v1/posts/{id}`, `DELETE /v1/posts/{id}` (cancela se `scheduled`).
@@ -152,10 +152,10 @@ Eventos (JSON): `{type: "publish", postId}`, `{type: "refresh-ig-token"}`, `{typ
     DELETE`, alvo = `KATANA_WORKER_ARN` (variável de ambiente da Lambda), papel `KATANA_SCHEDULER_ROLE_ARN`.
   - `publishAt`: de 1 min a 75 dias à frente (senão 400). Falha ao invocar/agendar → post `failed` e 502 `upstream`.
   - Tomada para postar: `status = ready` e um arquivo `kind = video` (ou o `file` pedido, se for vídeo); senão 400.
-  - Legenda: `{{.Title}}` (título da tomada ou `syncJson.title`), `{{.Timbre}}` (`syncJson.timbre.name`), `{{.Song}}`
-    (`syncJson.song.title`), `{{.BPM}}` (`syncJson.bpm` ou `syncJson.song.bpm`; o app **não** manda BPM —
-    decidido em 09/12 —, fica vazio e o modelo padrão não usa), `{{.Date}}` (dd/mm/aaaa de `syncJson.startedAt`, senão da tomada).
-    Campos ausentes = texto vazio (`{{if .Song}}`). Modelo inválido → modelo padrão (log de aviso). Hashtags aceitam
+  - Legenda: `[[.Title]]` (título da tomada ou `syncJson.title`), `[[.Timbre]]` (`syncJson.timbre.name`), `[[.Song]]`
+    (`syncJson.song.title`), `[[.BPM]]` (`syncJson.bpm` ou `syncJson.song.bpm`; o app **não** manda BPM —
+    decidido em 09/12 —, fica vazio e o modelo padrão não usa), `[[.Date]]` (dd/mm/aaaa de `syncJson.startedAt`, senão da tomada).
+    Campos ausentes = texto vazio (`[[if .Song]]`). Modelo inválido → modelo padrão (log de aviso). Hashtags aceitam
     `a, b #c` → `#a #b #c`. Limite 2200 caracteres.
   - Idempotência do worker: `version` no item (escrita condicional). Já publicado/cancelado/`failed` → nada; `processing`
     recente → outra execução cuida; container de execução anterior é reaproveitado; o `igMediaId` é gravado logo depois do
