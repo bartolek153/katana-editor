@@ -12,6 +12,6 @@ params = {
   # O token (instagram/token) é SecureString em secret_params, preenchido também à mão.
   "instagram/graph_version"    = "v23.0"
   "instagram/api_host"         = "graph.facebook.com" # ou graph.instagram.com (Instagram Login)
-  "instagram/caption_template" = "{{.Title}}{{if .Song}} · {{.Song}}{{end}}\n{{- if or .Timbre .BPM}}\n{{if .Timbre}}Timbre: {{.Timbre}}{{end}}{{if and .Timbre .BPM}} · {{end}}{{if .BPM}}{{.BPM}} BPM{{end}}\n{{- end}}\nGravado em {{.Date}} com o BOSS Katana Gen 3 e o Katana Editor."
+  "instagram/caption_template" = "{{.Title}}{{if .Song}} · {{.Song}}{{end}}\n{{- if .Timbre}}\nTimbre: {{.Timbre}}{{end}}\nGravado em {{.Date}} com o BOSS Katana Gen 3 e o Katana Editor."
   "instagram/hashtags"         = "#bosskatana #katanagen3 #guitarra #guitar"
 }

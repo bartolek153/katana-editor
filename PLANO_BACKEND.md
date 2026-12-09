@@ -152,8 +152,8 @@ Eventos (JSON): `{type: "publish", postId}`, `{type: "refresh-ig-token"}`, `{typ
   - `publishAt`: de 1 min a 75 dias à frente (senão 400). Falha ao invocar/agendar → post `failed` e 502 `upstream`.
   - Tomada para postar: `status = ready` e um arquivo `kind = video` (ou o `file` pedido, se for vídeo); senão 400.
   - Legenda: `{{.Title}}` (título da tomada ou `syncJson.title`), `{{.Timbre}}` (`syncJson.timbre.name`), `{{.Song}}`
-    (`syncJson.song.title`), `{{.BPM}}` (`syncJson.bpm` ou `syncJson.song.bpm` — **o .sync.json do app ainda não tem BPM**:
-    o app deve acrescentar `song.bpm` ao subir a tomada), `{{.Date}}` (dd/mm/aaaa de `syncJson.startedAt`, senão da tomada).
+    (`syncJson.song.title`), `{{.BPM}}` (`syncJson.bpm` ou `syncJson.song.bpm`; o app **não** manda BPM —
+    decidido em 09/12 —, fica vazio e o modelo padrão não usa), `{{.Date}}` (dd/mm/aaaa de `syncJson.startedAt`, senão da tomada).
     Campos ausentes = texto vazio (`{{if .Song}}`). Modelo inválido → modelo padrão (log de aviso). Hashtags aceitam
     `a, b #c` → `#a #b #c`. Limite 2200 caracteres.
   - Idempotência do worker: `version` no item (escrita condicional). Já publicado/cancelado/`failed` → nada; `processing`
