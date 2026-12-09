@@ -19,9 +19,20 @@ export type Prefs = {
   videoQuality: VideoQualityPref;
   /** Tamanho da prévia da câmera no Studio. */
   videoPreview: 'small' | 'large';
+  /** Nuvem (opcional; vazio = desligada): URL da API, domínio do login do Cognito e client id do app. */
+  cloud: CloudPrefs;
 };
 
-export const DEFAULT_PREFS: Prefs = { reduceMotion: 'system', realNames: false, syncDelays: {}, videoQuality: '720p', videoPreview: 'small' };
+export type CloudPrefs = { apiUrl: string; domain: string; clientId: string };
+export const EMPTY_CLOUD: CloudPrefs = { apiUrl: '', domain: '', clientId: '' };
+
+function parseCloud(v: unknown): CloudPrefs {
+  const o = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  const str = (x: unknown) => (typeof x === 'string' ? x.trim() : '');
+  return { apiUrl: str(o.apiUrl), domain: str(o.domain), clientId: str(o.clientId) };
+}
+
+export const DEFAULT_PREFS: Prefs = { reduceMotion: 'system', realNames: false, syncDelays: {}, videoQuality: '720p', videoPreview: 'small', cloud: EMPTY_CLOUD };
 
 function parseSyncDelays(v: unknown): Record<string, SyncDelay> {
   const out: Record<string, SyncDelay> = {};
@@ -59,5 +70,6 @@ export function parsePrefs(text: string | null | undefined): Prefs {
       ? (raw.videoQuality as VideoQualityPref)
       : DEFAULT_PREFS.videoQuality,
     videoPreview: raw.videoPreview === 'large' ? 'large' : 'small',
+    cloud: parseCloud(raw.cloud),
   };
 }

@@ -11,7 +11,7 @@ import {
   visible, withBytes,
 } from './systemModel';
 import { createThrottle } from './throttle';
-import { parsePrefs } from '../prefs/model';
+import { EMPTY_CLOUD, parsePrefs } from '../prefs/model';
 
 const ctl = (sec: string, id: string): SysControl => {
   const c = sysSection(sec).controls.find((x) => x.id === id);
@@ -145,12 +145,13 @@ test('limite de escrita: no máximo 1 a cada 40 ms por endereço, a última semp
 });
 
 test('preferências: arquivo estragado ou incompleto volta ao padrão', () => {
-  assert.deepEqual(parsePrefs(null), { reduceMotion: 'system', realNames: false, syncDelays: {}, videoQuality: '720p', videoPreview: 'small' });
-  assert.deepEqual(parsePrefs('{nada'), { reduceMotion: 'system', realNames: false, syncDelays: {}, videoQuality: '720p', videoPreview: 'small' });
-  assert.deepEqual(parsePrefs('{"reduceMotion":"reduce"}'), { reduceMotion: 'reduce', realNames: false, syncDelays: {}, videoQuality: '720p', videoPreview: 'small' });
-  assert.deepEqual(parsePrefs('{"reduceMotion":"x","realNames":true}'), { reduceMotion: 'system', realNames: true, syncDelays: {}, videoQuality: '720p', videoPreview: 'small' });
+  assert.deepEqual(parsePrefs(null), { reduceMotion: 'system', realNames: false, syncDelays: {}, videoQuality: '720p', videoPreview: 'small', cloud: EMPTY_CLOUD });
+  assert.deepEqual(parsePrefs('{nada'), { reduceMotion: 'system', realNames: false, syncDelays: {}, videoQuality: '720p', videoPreview: 'small', cloud: EMPTY_CLOUD });
+  assert.deepEqual(parsePrefs('{"reduceMotion":"reduce"}'), { reduceMotion: 'reduce', realNames: false, syncDelays: {}, videoQuality: '720p', videoPreview: 'small', cloud: EMPTY_CLOUD });
+  assert.deepEqual(parsePrefs('{"reduceMotion":"x","realNames":true}'), { reduceMotion: 'system', realNames: true, syncDelays: {}, videoQuality: '720p', videoPreview: 'small', cloud: EMPTY_CLOUD });
   const d = parsePrefs('{"syncDelays":{"bluetooth:Fone":{"delayMs":183,"spreadMs":4,"at":1,"label":"Fone"},"x":{"delayMs":"a"},"y":{"delayMs":5000}}}');
   assert.deepEqual(d.syncDelays, { 'bluetooth:Fone': { delayMs: 183, spreadMs: 4, at: 1, label: 'Fone' } });
   assert.equal(parsePrefs('{"videoQuality":"1080p"}').videoQuality, '1080p');
   assert.equal(parsePrefs('{"videoQuality":"8k"}').videoQuality, '720p');
+  assert.deepEqual(parsePrefs('{"cloud":{"apiUrl":" https://x.on.aws ","domain":3}}').cloud, { apiUrl: 'https://x.on.aws', domain: '', clientId: '' });
 });

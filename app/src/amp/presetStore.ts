@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { PatchDump, dumpReader, withName } from './patch';
 import { EMPTY, Library, Preset, View, cleanName, newId, parseLibraryReport, removePreset } from './presets';
 import { PanelState, loadPanel } from './panel';
+import { attachLibrary, noteLocalChange } from '../cloud/presetSyncService';
 
 const FILE = 'presets.json';
 const TMP = 'presets.json.tmp';
@@ -75,10 +76,27 @@ export function usePresets() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const libRef = useRef(lib);
 
+  /** Mudança feita aqui (vira pendência para a nuvem). */
   const commit = useCallback((next: Library) => {
+    const prev = libRef.current.presets;
     libRef.current = next;
     setLib(next);
     save(next);
+    if (next.presets !== prev) noteLocalChange(prev, next.presets);
+  }, []);
+
+  // a sincronização com a nuvem (src/cloud/presetSyncService.ts) lê e muda a lista sem marcar pendências
+  useEffect(() => {
+    attachLibrary({
+      list: () => libRef.current.presets,
+      apply: (fn) => {
+        const next = { ...libRef.current, presets: fn(libRef.current.presets) };
+        libRef.current = next;
+        setLib(next);
+        save(next);
+      },
+    });
+    return () => attachLibrary(null);
   }, []);
 
   // resumo de cada preset (amp, pedais ligados) lido do próprio dump, como se fosse o amp
