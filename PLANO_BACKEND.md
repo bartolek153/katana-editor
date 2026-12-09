@@ -1,0 +1,141 @@
+# Plano do backend (Go + AWS) — contrato para implementação em paralelo
+
+Decidido em 08/12/2026. Projeto de portfólio + uso pessoal (um usuário). Este arquivo é o **contrato**: cada agente
+implementa a sua parte sem mudar o que está aqui; mudança de contrato passa por mim/usuário e atualiza este arquivo.
+
+## Decisões
+- **Go** (módulo `github.com/bartolek153/katana-editor/backend`, Go 1.27), Lambda `provided.al2023`, **arm64**, binário `bootstrap`.
+- **Região us-east-1**, conta já existente. Meta: ficar no gratuito permanente (Lambda 1M req, DynamoDB 25 GB, CloudWatch 5 GB);
+  S3 pago a partir do 13º mês (centavos com M4A/MP4). **Alerta de orçamento** (AWS Budgets, US$ 1) criado pelo Terraform.
+- **Sem API Gateway**: Lambda **Function URL** (gratuita), `AuthType NONE`; o Go valida o JWT do Cognito.
+- **Terraform** em `infra/` (estado em S3 com lock nativo `use_lockfile`; bucket criado por `infra/bootstrap/`).
+- **Cognito** (gratuito permanente: 10.000 MAU no Lite/Essentials), login **uma vez** por aparelho, sem senha (ver Autenticação).
+- **Tudo parametrizável**: variáveis do Terraform → env da Lambda (nomes de recursos) + **SSM Parameter Store**
+  (`/katana/<env>/...`, Standard = grátis; segredos em SecureString com a chave `aws/ssm`, grátis). `internal/config`
+  lê env + SSM uma vez por contêiner (cache com TTL de 5 min).
+- Ambientes: `dev` e `prod` = duas instâncias do mesmo Terraform (`infra/envs/<env>.tfvars`).
+- **Repo público** (`bartolek153/katana-editor`): nada de segredo no git; issues públicas → log/print ficam no S3 privado.
+
+## Estrutura
+```
+backend/
+  go.mod
+  cmd/api/          Lambda da API (Function URL) — também roda local: `go run ./cmd/api -local :8080`
+  cmd/worker/       Lambda assíncrona: publicar no Instagram, renovar token, tarefas agendadas
+  cmd/katana-cli/   CLI do PC: login, chamadas autenticadas, presets, posts, bug/ideia
+  internal/config/  env + SSM
+  internal/auth/    validação do JWT do Cognito (JWKS em cache), cliente de login da CLI (PKCE)
+  internal/store/   DynamoDB (tabela única) — interfaces + implementação + fake em memória para testes
+  internal/blob/    S3: URLs assinadas, cópia, apagar — interface + fake
+  internal/httpapi/ roteador (net/http ServeMux do Go 1.22+), middlewares (auth, log JSON, erros, limite de corpo)
+  internal/presets/ internal/takes/ internal/posts/ internal/reports/ internal/instagram/ internal/githubissues/
+  api/openapi.yaml  contrato HTTP (fonte da verdade das rotas abaixo)
+infra/              Terraform (módulos: data, auth (Cognito), api, worker, scheduler, budget, github_oidc)
+.github/workflows/  backend-ci.yml (PR), backend-deploy.yml (push na master), landing.yml
+landing/            já existe — publicada no GitHub Pages
+app/src/cloud/      cliente no app (assinatura, sincronização de presets, upload de tomadas, posts, reporte)
+```
+Lambda adapter: `github.com/aws/aws-lambda-go` + `github.com/awslabs/aws-lambda-go-api-proxy/httpadapter` (payload v2 da
+Function URL) → o mesmo `http.Handler` serve local e na Lambda. AWS SDK Go v2.
+
+## Autenticação (Cognito)
+- User pool `katana-<env>` (Terraform), **um usuário** (você), cadastro público desligado (`allow_admin_create_user_only`).
+- Login **sem senha com passkey** (decidido 08/12): plano **Essentials** + **login gerenciado** (managed login v2) com
+  `USER_AUTH`, fatores `WEB_AUTHN` + `EMAIL_OTP`. O Cognito só registra uma passkey para quem já entrou: no 1º acesso
+  entra com o **código por e-mail** e o login gerenciado oferece criar a passkey; depois é só a digital (no PC: passkey
+  sincronizada do Gerenciador de Senhas do Google ou celular via QR). E-mail pelo remetente padrão do Cognito (cota
+  baixa, suficiente). **A confirmar no deploy**: passkey com o domínio-prefixo `amazoncognito.com` (senão, domínio próprio).
+  Acontece uma vez por aparelho; o **refresh token vale 10 anos** (máximo do Cognito) e fica no `expo-secure-store` (app) ou em
+  `~/.config/katana/credentials` (0600, CLI). Access/ID token de 1 h renovado sozinho.
+- App client público (sem secret) com **PKCE**; o app abre o login gerenciado do Cognito (`expo-auth-session`, redirect
+  `katana://auth`); a CLI abre o navegador com redirect `http://localhost:<porta>/callback` (`katana-cli login`).
+- Backend: middleware Go valida o **access token** (JWKS do user pool em cache, `iss`, `client_id`, `token_use=access`,
+  expiração). Sem API Gateway. Rotas sem auth: só `GET /v1/health`.
+- Revogar um aparelho = `katana-cli logout --global` (GlobalSignOut) ou revogar o refresh token.
+- Smoke test do deploy: só `GET /v1/health` (o fluxo M2M do Cognito é cobrado; não usar).
+- Domínio do login gerenciado: prefixo `katana-<env>-<conta>.auth.us-east-1.amazoncognito.com` (grátis).
+
+## DynamoDB — tabela única `katana-<env>` (on-demand; PK/SK string; TTL em `expiresAt`)
+| Item | PK | SK | Observação |
+|---|---|---|---|
+| Preset | `USER` | `PRESET#<id>` | `name, tag, created, from?, dump, updatedAt, version, deleted` |
+| Tomada | `USER` | `TAKE#<id>` | `title, files[], createdAt, status (pending/ready), syncJson` |
+| Post | `USER` | `POST#<id>` | `takeId, file, caption, publishAt?, status, igContainerId?, igMediaId?, permalink?, error?` |
+| Reporte | `USER` | `REPORT#<id>` | `kind, title, issueNumber?, issueUrl?, attachments[]` |
+Um usuário só → `PK=USER` e `Query` por prefixo de SK. Listagens incrementais usam `updatedAt` (filtro).
+
+## API (`/v1`, JSON, erros `{ "error": { "code", "message" } }`)
+**Sem auth**: `GET /v1/health`. **Com JWT do Cognito** (`Authorization: Bearer <access token>`): o resto.
+- **Presets** (fonte da verdade na nuvem; o app mantém `presets.json` como cache e fila offline):
+  - `GET /v1/presets?since=<ms>` → `{presets: [...], now}` (inclui apagados com `deleted: true` depois de `since`).
+  - `PUT /v1/presets/{id}` corpo = preset; header `If-Match: <version>` (ausente = criar). Conflito → 409 com a versão atual.
+    Servidor define `version` (+1) e `updatedAt`.
+  - `DELETE /v1/presets/{id}` (com `If-Match`) → marca `deleted` (tombstone, apagado de vez após 30 dias via TTL).
+- **Tomadas** (só as que o usuário escolher sincronizar):
+  - `POST /v1/takes {id, title, syncJson, files: [{name, kind: "mix"|"m4a"|"video"|"dry"|"wav", size, contentType}]}` →
+    `{uploads: [{name, url, headers}]}` (PUT assinado, 1 h; limites de tamanho/tipos vindos do SSM `takes/max_bytes`,
+    `takes/allowed_kinds`; padrão: m4a + video, sem WAV cru).
+  - `POST /v1/takes/{id}/complete` (confere os objetos com HeadObject → `ready`).
+  - `GET /v1/takes`, `GET /v1/takes/{id}` (com URLs GET assinadas), `DELETE /v1/takes/{id}`.
+  - S3: `media-<conta>-<env>/takes/<id>/<name>`; privado, SSE-S3, bloqueio de acesso público, CORS não precisa (app nativo).
+    Ciclo de vida: uploads incompletos abortados em 1 dia; `reports/` expira em 180 dias.
+- **Posts no Instagram**:
+  - `POST /v1/posts {takeId, file: "video", caption?, publishAt?}` → `caption` vazia = renderiza o modelo
+    (SSM `instagram/caption_template`, `text/template` com `{{.Title}} {{.Timbre}} {{.Song}} {{.BPM}} {{.Date}}`
+    + `instagram/hashtags`). `GET /v1/posts/preview-caption?takeId=` devolve a legenda renderizada para editar no app.
+  - Sem `publishAt` → `queued` e invoca o worker na hora (Invoke assíncrono). Com `publishAt` → `scheduled`.
+  - `GET /v1/posts`, `GET /v1/posts/{id}`, `DELETE /v1/posts/{id}` (cancela se `scheduled`).
+  - Status: `queued → processing → published | failed` (`scheduled → queued` no horário; `canceled`).
+- **Reporte de bugs e ideias de melhoria** (os dois viram issue; ideia = label `enhancement`, sem log/print por padrão):
+  - `POST /v1/reports {kind: "bug"|"idea", title, description, app: {version, build}, device: {model, android},
+    amp?: {model, firmware}, log?: string (≤ 200 KB), screenshot?: {contentType, size}}` → `{id, screenshotUpload?}`.
+  - `POST /v1/reports/{id}/submit` → cria a issue → `{issueNumber, issueUrl}`.
+  - Issue pública: título, descrição, versão do app/Android/modelo do celular/amp, labels `bug`|`enhancement` + `via-app`,
+    e **só o ID do reporte** para log/print (privados no S3: `reports/<id>/log.txt`, `screenshot.png`).
+    `katana-cli reports show <id>` baixa log e print; `katana-cli idea "texto"` / `katana-cli bug "texto"` registram pelo PC. Repositório/labels/modelo do corpo no SSM (`github/repo`,
+    `github/labels`, `github/issue_template`); token em SecureString `github/token` (fine-grained PAT só com Issues: write
+    no repo). Limite: 20 reportes/dia (SSM `reports/daily_limit`).
+
+## Worker (Lambda `katana-worker-<env>`, timeout 900 s)
+Eventos (JSON): `{type: "publish", postId}`, `{type: "refresh-ig-token"}`, `{type: "run-due"}`.
+- **publish**: URL GET assinada do vídeo (2 h) → `POST /{ig-user-id}/media` (`media_type=REELS`, `video_url`, `caption`)
+  → consultar `status_code` a cada 10 s até `FINISHED` (máx. 10 min; `ERROR`/`EXPIRED` = failed) → `media_publish` →
+  `permalink`. Versão da Graph API, ig-user-id e token no SSM (`instagram/graph_version`, `instagram/user_id`,
+  `instagram/token` SecureString). Idempotente: se o post já tem `igMediaId`, não publica de novo.
+- **refresh-ig-token**: troca o token de longa duração (60 dias) por um novo e grava no SSM; roda a cada 7 dias.
+- Cliente da Graph API atrás de interface + servidor falso (`httptest`) nos testes.
+
+## Agendamento (EventBridge Scheduler)
+- Post agendado cria um schedule único `at(yyyy-mm-ddThh:mm:ss)` (fuso `America/Sao_Paulo`, `ActionAfterCompletion=DELETE`)
+  que invoca o worker com `{type: "publish", postId}`; cancelar = apagar o schedule. Grupo `katana-<env>`, role própria.
+- Token do Instagram renovado por um schedule fixo `rate(7 days)` → `{type: "refresh-ig-token"}`.
+- Worker também aceita `{type: "run-due"}` (publica posts `scheduled` atrasados) — chamado pelo schedule semanal como rede
+  de segurança.
+
+## CI/CD (GitHub Actions, autenticação na AWS por **OIDC**, sem chaves no repo)
+- `backend-ci.yml` — `pull_request` para `master` com mudanças em `backend/**`, `infra/**`: `gofmt`/`go vet`/`staticcheck`,
+  `go test -race ./...`, build arm64, `terraform fmt -check` + `validate` + `plan` (comentado no PR).
+- `backend-deploy.yml` — `push` na `master` (= PR mesclado): build arm64 → zip → `terraform apply` (`prod`) → smoke test
+  (`GET /v1/health`). Proteção do ambiente `prod` no GitHub.
+- Role IAM do OIDC criada em `infra/bootstrap/` (só `repo:bartolek153/katana-editor:ref:refs/heads/master` e PRs, plan só leitura).
+- `landing.yml` — publica `landing/` no **GitHub Pages** (grátis) ao mudar a pasta.
+
+## App (React Native) — `app/src/cloud/`
+- `client.ts` (fetch + `Authorization: Bearer`, renova o token com o refresh token; tipos gerados do `openapi.yaml`).
+- Conta: Configurações → Nuvem: "Entrar" (uma vez), estado da conexão, "Sair deste aparelho".
+- Presets: sincroniza ao abrir e após mudanças (fila offline; conflito → mantém os dois, renomeando o local).
+- Tomadas: "Enviar para a nuvem" na tomada (M4A/vídeo), progresso, marcador ☁ na lista.
+- Instagram: na tomada com vídeo → "Publicar no Instagram" (legenda pré-preenchida, agora ou agendar).
+- Reportar: Configurações → "Reportar bug / Sugerir ideia" (+ atalho segurando o logo): tipo, título, descrição, anexa versão, aparelho,
+  amp, últimas linhas do log (anel em memória `src/cloud/logRing.ts`) e print da tela (`react-native-view-shot`).
+
+## Divisão para os agentes (depois do esqueleto)
+0. **Esqueleto (eu)**: `go.mod`, `config`, `store`/`blob` (interfaces + fakes), `httpapi`, `auth` (validação de JWT com JWKS falso nos testes), `openapi.yaml`,
+   `infra/` base (tabela, bucket, Lambdas, Function URL, SSM, budget). Compila e testa vazio.
+1. **Presets + Cognito** (user pool no Terraform, `katana-cli login`, backend de presets).
+2. **Tomadas/S3** (backend + CLI `takes`).
+3. **Instagram** (posts, worker, EventBridge Scheduler).
+4. **Reportes → issues** (backend + CLI `reports show`).
+5. **CI/CD + bootstrap OIDC + landing no Pages**.
+6. **App** (`src/cloud/`, telas), depois que 1–4 estabilizarem a API.
+Cada agente: worktree próprio, testes com os fakes, sem deploy; eu reviso, junto na master e faço o deploy em `dev`.
