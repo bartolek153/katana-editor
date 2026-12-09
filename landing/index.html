@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Katana Editor</title>
-<meta name="claude:search" content="Página de apresentação de um app Android que edita os timbres de um amplificador de guitarra pelo USB, com gravação, looper, afinador, backing track e rotina de estudo. Estilo japonês em preto e branco com toques de rock: um ensō de pincel com um disco de vinil girando atrás do amp, pedais coloridos que acendem em sequência, colcheias subindo, divisórias de cordas de guitarra e capturas de tela do app. Landing page.">
+<meta name="claude:search" content="Página de apresentação de um app Android que edita os timbres de um amplificador de guitarra pelo USB, com gravação, looper, afinador, backing track e rotina de estudo. Estilo japonês em preto e branco com toques de rock: ensō de pincel com um disco de vinil atrás do amp, pedais coloridos que tocam um acorde com o efeito ao serem pisados, knob de volume que vai até 11, VU meters, alto-falante pulsando, ingresso carimbado, legendas em fita crepe, palhetas e divisórias de cordas de guitarra. Landing page.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE  occasion, hushed but loud where it counts: a printed Japanese art book with rock in its margins
    IDEA   a sumi-ink book of plates; the rock props (vinyl, pedals, strings, eighth notes, a guitar) drawn in the same ink
@@ -29,14 +29,17 @@ a{color:inherit}
 .band{padding-block:clamp(36px,5vw,88px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
 .wrap{max-width:1240px;margin:0 auto}
 .min{font-family:"Shippori Mincho","Hiragino Mincho ProN","Noto Serif JP",serif}
-nav{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--hair)}
+nav{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px)}
 nav .wrap{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:10px max(5vw,16px)}
 nav .mark{display:flex;align-items:center;gap:10px;text-decoration:none;font-weight:700;margin-right:auto}
 nav .mark .kanji{width:30px;height:30px}
 nav .links{display:flex;gap:18px;flex-wrap:wrap}
 nav .links a{text-decoration:none;color:var(--soft);font-size:15px;padding:8px 0}
 nav .links a:hover,nav .links a:focus-visible{color:var(--ink)}
-.prog{position:absolute;left:0;bottom:-2px;height:3px;width:100%;background:var(--ink);transform-origin:0 50%;transform:scaleX(var(--sp,0));border-radius:0 3px 3px 0}
+.wave{position:absolute;left:0;right:0;bottom:-7px;height:14px;pointer-events:none}
+.wave svg{display:block;width:100%;height:14px}
+.wave .bg{fill:var(--hair)}
+.wave .fg{fill:var(--ink)}
 .kanji{display:block;aspect-ratio:1;background:var(--ink);-webkit-mask:url(kanji.png) center/contain no-repeat;mask:url(kanji.png) center/contain no-repeat}
 .hero{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(20px,3vw,48px);align-items:center}
 .hero h1{font-size:clamp(46px,7vw,96px);line-height:1.02;letter-spacing:-.02em;margin:0 0 18px;font-weight:800;text-wrap:balance}
@@ -60,15 +63,15 @@ nav .links a:hover,nav .links a:focus-visible{color:var(--ink)}
 .reveal{animation:paint 2.1s cubic-bezier(.55,.1,.3,1) .25s both}
 @keyframes paint{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 .disc{inset:17%;--d:-4}
-.disc svg{width:100%;height:100%;display:block;animation:spin 9s linear infinite}
+.disc svg{width:100%;height:100%;display:block;animation:spin calc(16s - 12s * var(--vol,.45)) linear infinite}
 .disc .g{fill:none;stroke:var(--soft);stroke-opacity:.45}
 .disc .s{fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;opacity:.5}
 @keyframes spin{to{transform:rotate(360deg)}}
 .amp{left:25%;top:20%;width:50%;--d:12}
 .amp img{animation:float 7s ease-in-out infinite}
 @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
-.notes{inset:0;--d:16;pointer-events:none}
-.notes svg{position:absolute;width:5%;fill:var(--ink);opacity:0;animation:rise 6s ease-out infinite;animation-delay:calc(var(--i)*1.5s)}
+.notes{inset:0;--d:16;pointer-events:none;opacity:calc(.2 + .8 * var(--vol,.45))}
+.notes svg{position:absolute;width:5%;fill:var(--ink);opacity:0;animation:rise calc(8s - 4.5s * var(--vol,.45)) ease-out infinite;animation-delay:calc(var(--i)*1.5s)}
 .notes .pair{width:8%}
 @keyframes rise{0%{opacity:0;transform:translateY(0) rotate(-8deg)}15%{opacity:.9}80%{opacity:0}100%{opacity:0;transform:translateY(-120%) rotate(10deg)}}
 .cable{inset:0;--d:6;pointer-events:none}
@@ -78,29 +81,48 @@ nav .links a:hover,nav .links a:focus-visible{color:var(--ink)}
 .cable .p{stroke:var(--bg);stroke-width:2;stroke-dasharray:2 14;animation:pulse 1.2s linear infinite}
 @keyframes pulse{to{stroke-dashoffset:-16}}
 .board{inset:0;--d:22;pointer-events:none}
-.pd{position:absolute;width:11.5%;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent;transform:rotate(var(--r))}
+.pd{position:absolute;width:11.5%;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent;transform:rotate(var(--r));border:0;background:none;padding:0;font:inherit;border-radius:8px}
 .pd img{position:relative;z-index:1;transition:transform .15s;animation:bob 5s ease-in-out infinite;animation-delay:calc(var(--i)*-.7s)}
 .pd::before{content:"";position:absolute;left:-45%;right:-45%;top:5%;bottom:-25%;border-radius:50%;background:radial-gradient(closest-side,var(--c),transparent);opacity:0;animation:lit 7s linear infinite;animation-delay:calc(var(--i)*.8s)}
 .pd.on::before{animation:none;opacity:.75}
 .pd.on img{transform:translateY(5%) scale(.97)}
 @keyframes bob{0%,100%{translate:0 0}50%{translate:0 -4%}}
 @keyframes lit{0%{opacity:0}4%{opacity:.8}16%{opacity:0}100%{opacity:0}}
-.seal{position:absolute;left:0;top:2%;display:flex;gap:10px;align-items:flex-end}
-.hanko{width:58px;height:58px;border:2px solid var(--ink);border-radius:8px;display:grid;place-items:center;transform:rotate(-6deg)}
-.hanko .kanji{width:40px}
+.ticket{position:absolute;left:0;top:1%;transform:rotate(-7deg)}
+.tk{display:grid;gap:1px;padding:8px 14px 8px 26px;background:var(--bg);border:1.5px solid var(--ink);border-radius:4px;line-height:1.15;position:relative;-webkit-mask:radial-gradient(circle 7px at left center,#0000 96%,#000) left/51% 100% no-repeat,radial-gradient(circle 7px at right center,#0000 96%,#000) right/51% 100% no-repeat;mask:radial-gradient(circle 7px at left center,#0000 96%,#000) left/51% 100% no-repeat,radial-gradient(circle 7px at right center,#0000 96%,#000) right/51% 100% no-repeat}
+.tk::before{content:"";position:absolute;left:14px;top:6px;bottom:6px;border-left:1.5px dashed var(--ink)}
+.tk small{font-size:10px;letter-spacing:.18em;color:var(--soft)}
+.tk b{font:800 clamp(17px,2vw,22px)/1.1 "Shippori Mincho",serif;letter-spacing:.06em}
+.stamp{position:absolute;right:-30px;bottom:-26px;width:52px;height:52px;border:3px solid #c8321f;border-radius:50%;display:grid;place-items:center;color:#c8321f;font:800 26px/1 "Shippori Mincho",serif;transform:rotate(14deg);animation:stamp .35s cubic-bezier(.3,1.6,.5,1) 1.8s both}
+@keyframes stamp{from{transform:rotate(14deg) scale(2.2);opacity:0}to{transform:rotate(14deg) scale(1);opacity:.9}}
+.knobrow{display:flex;align-items:center;gap:16px;margin-top:28px}
+.knob{width:132px;flex:none;touch-action:none;cursor:grab;border-radius:50%}
+.knob:active{cursor:grabbing}
+.knob svg{display:block;width:100%;overflow:visible}
+.knob .t{stroke:var(--ink);stroke-width:2;stroke-linecap:round}
+.knob .num{font:600 15px "Zen Kaku Gothic New",sans-serif;fill:var(--soft);text-anchor:middle;dominant-baseline:middle}
+.knob .num.max{fill:var(--ink);font-weight:800;font-size:18px}
+.knob .cap{fill:var(--ink)}
+.knob .kn{stroke:var(--bg);stroke-opacity:.28;stroke-width:1.5}
+.knob .ptr{stroke:var(--bg);stroke-width:4;stroke-linecap:round}
+.knob .lbl{font:700 13px "Zen Kaku Gothic New",sans-serif;letter-spacing:.2em;fill:var(--ink);text-anchor:middle}
+.knobrow p{margin:0;font-size:15px;color:var(--soft);max-width:16em}
 .plate{margin:0;position:relative}
 .frame{position:relative;border:1.5px solid var(--line);border-radius:28px;padding:clamp(8px,1.2vw,14px);background:var(--ink);transform:perspective(1100px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .5s cubic-bezier(.2,.7,.2,1)}
 .frame::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle at var(--gx,50%) var(--gy,50%),rgba(255,255,255,.22),transparent 45%);opacity:0;transition:opacity .4s}
 .plate:hover .frame::after{opacity:1}
 .frame img{border-radius:18px;filter:grayscale(1) contrast(1.05);transition:filter .9s}
 .plate:hover img,.plate.color img{filter:none}
-.plate figcaption{margin-top:12px;font-size:14px;color:var(--soft)}
+.plate figcaption{position:relative;z-index:2;display:table;margin:-14px 0 0 clamp(14px,4%,40px);padding:6px 20px 5px;font:600 20px/1.2 Caveat,"Segoe Print","Comic Sans MS",cursive;color:#1a1916;background:#ece0bf;transform:rotate(-1.6deg);clip-path:polygon(4px 0,calc(100% - 4px) 0,100% 25%,calc(100% - 4px) 50%,100% 75%,calc(100% - 4px) 100%,4px 100%,0 75%,4px 50%,0 25%)}
+.plate:nth-child(even) figcaption{transform:rotate(1.3deg)}
+.plate figcaption b{font-weight:700}
 a:focus-visible,button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 .strings{display:block;width:100%;height:30px;padding-inline:max(5vw,16px)}
 .strings svg{display:block;width:100%;height:30px;overflow:visible}
 .strings line{stroke:var(--ink);vector-effect:non-scaling-stroke}
 .strings.pluck line{animation:pluck .9s ease-out;animation-delay:calc(var(--i)*45ms)}
-@keyframes pluck{0%{transform:translateY(0)}8%{transform:translateY(3px)}18%{transform:translateY(-2.4px)}30%{transform:translateY(1.8px)}42%{transform:translateY(-1.2px)}56%{transform:translateY(.7px)}72%{transform:translateY(-.3px)}100%{transform:translateY(0)}}
+.strings{--amp:calc(.3 + 1.7 * var(--vol,.45))}
+@keyframes pluck{0%{transform:translateY(0)}8%{transform:translateY(calc(3px * var(--amp)))}18%{transform:translateY(calc(-2.4px * var(--amp)))}30%{transform:translateY(calc(1.8px * var(--amp)))}42%{transform:translateY(calc(-1.2px * var(--amp)))}56%{transform:translateY(calc(.7px * var(--amp)))}72%{transform:translateY(calc(-.3px * var(--amp)))}100%{transform:translateY(0)}}
 .sec{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(18px,3vw,48px);align-items:start}
 .side{position:sticky;top:90px;display:flex;gap:14px;align-items:flex-start}
 .kan{font-size:clamp(64px,9vw,128px);line-height:1;font-weight:800;margin:0;writing-mode:vertical-rl}
@@ -131,15 +153,25 @@ ul.pts.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 24p
 .dots button[aria-current=true]::after{background:var(--ink)}
 .dots button:hover{background:none}
 .pins{position:relative}
-.pin{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;display:grid;place-items:center;font:700 14px/1 system-ui,sans-serif;color:#0b0b0b;background:#f2f1ec;box-shadow:0 0 0 2px #0b0b0b;transition:transform .25s}
-.pin::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid #f2f1ec;opacity:0;animation:ping 2.4s ease-out infinite}
-.pin.on{transform:scale(1.35)}
-@keyframes ping{0%{transform:scale(.6);opacity:.9}70%,100%{transform:scale(1.5);opacity:0}}
+.pick{clip-path:path("M15 32 C 9 27, 0 17, .5 9 C 1 3, 7 0, 15 0 C 23 0, 29 3, 29.5 9 C 30 17, 21 27, 15 32 Z");width:30px;height:32px;display:grid;place-items:center;padding-bottom:7px;font:700 14px/1 system-ui,sans-serif;font-style:normal}
+.pin{position:absolute;margin:-16px 0 0 -15px;color:#0b0b0b;background:#f2f1ec;transition:transform .25s;animation:wig 3s ease-in-out infinite;animation-delay:calc(var(--i,0) * -1s)}
+.pin.on{transform:scale(1.35) rotate(-10deg);animation:none}
+@keyframes wig{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
 .panelnote{margin:clamp(20px,3vw,32px) 0 clamp(28px,4vw,48px)}
 ul.pts.num{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 20px;margin-top:clamp(16px,2vw,24px)}
 ul.pts.num li{display:flex;gap:12px;align-items:center;cursor:default;font-weight:700}
-ul.pts.num li>i{flex:none;width:28px;height:28px;border-radius:50%;border:1.5px solid var(--ink);display:grid;place-items:center;font:700 13px/1 system-ui,sans-serif;font-style:normal;transition:background .25s,color .25s}
-ul.pts.num li:hover>i,ul.pts.num li.on>i{background:var(--ink);color:var(--bg)}
+ul.pts.num li>i{flex:none;background:var(--ink);color:var(--bg);transition:transform .25s}
+ul.pts.num li:hover>i,ul.pts.num li.on>i{transform:rotate(-14deg) scale(1.12)}
+.head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:clamp(20px,3vw,48px);align-items:end;margin-bottom:26px}
+.head .lead{margin-bottom:0}
+.vu{display:flex;gap:10px}
+.vu figure{margin:0;width:clamp(130px,13vw,170px)}
+.vu svg{display:block;width:100%}
+.vu figcaption{text-align:center;font-size:12px;letter-spacing:.2em;color:var(--soft);margin-top:4px}
+.spk{width:clamp(140px,16vw,210px)}
+.spk svg{display:block;width:100%;overflow:visible}
+.spk .ln{fill:none;stroke:var(--bg)}
+.spk .fl{fill:var(--bg)}
 .trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,2vw,28px);margin-top:28px}
 .trio h3{font-size:22px;margin:16px 0 6px;font-weight:700}
 .trio p{margin:0;color:var(--soft);font-size:15px}
@@ -173,8 +205,9 @@ footer .end{width:56px;margin-bottom:14px}
 footer p{margin:0 0 6px;max-width:34em}
 footer .cta{margin-top:14px}
 @media(max-width:900px){.split,.split.even{grid-template-columns:minmax(0,1fr)}.trio{grid-template-columns:minmax(0,1fr)}ul.pts.four,ul.pts.num{grid-template-columns:repeat(2,minmax(0,1fr))}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.flow div:nth-child(2){border-right:0}.flow div:nth-child(-n+2){border-bottom:1px solid var(--bg)}.hero{grid-template-columns:minmax(0,1fr)}.stage{max-width:640px;margin:0 auto}}
-@media(max-width:600px){.sec{grid-template-columns:minmax(0,1fr)}.side{position:static}.vline{display:none}.kan{writing-mode:horizontal-tb;font-size:64px}.kan small{display:inline;margin:0 0 0 12px;letter-spacing:.2em}nav .links{gap:14px}.frame{border-radius:18px}.frame img{border-radius:10px}.hanko{width:46px;height:46px}.hanko .kanji{width:32px}footer .wrap{grid-template-columns:minmax(0,1fr)}footer .guitar{justify-self:center}ul.pts.four,ul.pts.num{grid-template-columns:minmax(0,1fr)}}
-@media(prefers-reduced-motion:reduce){.pin::after,.reveal,.amp img,.disc svg,.notes svg,.pd img,.pd::before,.cable .p,.flow div::before,.flow .tok,.strings.pluck line{animation:none}.notes{display:none}.reveal{stroke-dashoffset:0}.lay,.frame,.frame img,.cta a,.brush path{transition:none}.brush path{stroke-dashoffset:0}.flow .tok{display:none}.pd:nth-child(3n+1)::before{opacity:.6}}
+@media(max-width:700px){.head{grid-template-columns:minmax(0,1fr)}.vu figure{width:auto;flex:1}.vu{max-width:360px}.spk{width:150px}}
+@media(max-width:600px){.sec{grid-template-columns:minmax(0,1fr)}.side{position:static}.vline{display:none}.kan{writing-mode:horizontal-tb;font-size:64px}.kan small{display:inline;margin:0 0 0 12px;letter-spacing:.2em}nav .links{gap:14px}.frame{border-radius:18px}.frame img{border-radius:10px}.tk{padding:6px 10px 6px 22px}.tk::before{left:11px}.stamp{width:42px;height:42px;font-size:20px;right:-14px;bottom:-16px}.knob{width:112px}footer .wrap{grid-template-columns:minmax(0,1fr)}footer .guitar{justify-self:center}ul.pts.four,ul.pts.num{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.pin,.stamp,.reveal,.amp img,.disc svg,.notes svg,.pd img,.pd::before,.cable .p,.flow div::before,.flow .tok,.strings.pluck line{animation:none}.notes{display:none}.reveal{stroke-dashoffset:0}.lay,.frame,.frame img,.cta a,.brush path{transition:none}.brush path{stroke-dashoffset:0}.flow .tok{display:none}.pd:nth-child(3n+1)::before{opacity:.6}}
 </style>
 </head>
 <body>
@@ -193,7 +226,7 @@ footer .cta{margin-top:14px}
       <a href="#implementacao">Implementação</a>
     </div>
   </div>
-  <span class="prog" aria-hidden="true"></span>
+  <div class="wave" aria-hidden="true"><svg id="wave" preserveAspectRatio="none"></svg></div>
 </nav>
 
 <header class="band" id="topo">
@@ -206,6 +239,10 @@ footer .cta{margin-top:14px}
       <h1 class="min">Katana Editor</h1>
       <p><strong>Editor de timbres do BOSS Katana Gen 3, no celular.</strong> Um cabo USB e você mexe em tudo o que o painel esconde. E ainda grava, faz loops e afina.</p>
       <div class="cta"><a class="fill" href="#pedais">Quero saber mais</a><a href="#implementacao">Implementação</a></div>
+      <div class="knobrow">
+        <div class="knob" id="knob" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="11" aria-valuenow="5" aria-valuetext="5"><svg viewBox="-24 -24 168 174" id="knobsvg"></svg></div>
+        <p>Pise num pedal para ouvir. O volume vai até 11.</p>
+      </div>
     </div>
     <div class="stage" id="stage">
       <div class="lay enso" aria-hidden="true"><svg id="enso" viewBox="0 0 600 600"></svg></div>
@@ -218,8 +255,8 @@ footer .cta{margin-top:14px}
         <svg style="left:66%;top:24%;--i:2" viewBox="0 0 26 44"><use href="#n8"/></svg>
         <svg class="pair" style="left:30%;top:26%;--i:3" viewBox="0 0 44 44"><use href="#n16"/></svg>
       </div>
-      <div class="lay board" id="board" aria-hidden="true"></div>
-      <div class="seal" aria-hidden="true"><span class="hanko"><span class="kanji"></span></span></div>
+      <div class="lay board" id="board" role="group" aria-label="Pedais: toque para ouvir um acorde com o efeito"></div>
+      <div class="ticket" aria-hidden="true"><div class="tk"><small>ADMIT ONE</small><b>KATANA</b><small>入場券 · Nº 0050</small></div><span class="stamp">済</span></div>
     </div>
   </div>
 </header>
@@ -271,16 +308,16 @@ footer .cta{margin-top:14px}
         <figure class="plate">
           <div class="frame"><div class="pins">
             <img src="painel.jpg" alt="Painel do Katana-50 Gen 3: AMP TYPE, GAIN, VOLUME, equalizador de três bandas, um knob para BOOSTER e MOD, um para FX e DELAY, REVERB, MASTER e os botões CH1, CH2 e PANEL" loading="lazy">
-            <span class="pin" data-pin="1" style="left:42.1%;top:65%" aria-hidden="true">1</span>
-            <span class="pin" data-pin="2" style="left:59.9%;top:65%" aria-hidden="true">2</span>
-            <span class="pin" data-pin="3" style="left:61.7%;top:31%" aria-hidden="true">3</span>
+            <span class="pin pick" data-pin="1" style="left:42.1%;top:65%;--i:0" aria-hidden="true">1</span>
+            <span class="pin pick" data-pin="2" style="left:59.9%;top:65%;--i:1" aria-hidden="true">2</span>
+            <span class="pin pick" data-pin="3" style="left:61.7%;top:31%;--i:2" aria-hidden="true">3</span>
           </div></div>
         </figure>
         <ul class="pts num">
-          <li data-pin="1"><i>1</i>Três bandas fixas</li>
-          <li data-pin="2"><i>2</i>Um knob para dois efeitos</li>
-          <li data-pin="3"><i>3</i>Só a cor muda</li>
-          <li><i>+</i>O resto nem aparece</li>
+          <li data-pin="1"><i class="pick">1</i>Três bandas fixas</li>
+          <li data-pin="2"><i class="pick">2</i>Um knob para dois efeitos</li>
+          <li data-pin="3"><i class="pick">3</i>Só a cor muda</li>
+          <li><i class="pick">+</i>O resto nem aparece</li>
         </ul>
       </div>
       <p class="lead">No app: dois EQs, noise suppressor, solo, contour, send/return e presets.</p>
@@ -315,9 +352,14 @@ footer .cta{margin-top:14px}
   <div class="wrap sec">
     <div class="side"><p class="kan min" lang="ja">録<small>studio</small></p><span class="vline"><i></i></span></div>
     <div>
-      <h2 class="min">Gravar, afinar e tocar junto</h2>
-      <svg class="brush" viewBox="0 0 340 18" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 11 C 60 6, 140 14, 200 9 S 300 4, 337 11"/></svg>
-      <p class="lead">O áudio vem pelo mesmo cabo, com efeitos e limpo. Sem placa de som.</p>
+      <div class="head">
+        <div>
+          <h2 class="min">Gravar, afinar e tocar junto</h2>
+          <svg class="brush" viewBox="0 0 340 18" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 11 C 60 6, 140 14, 200 9 S 300 4, 337 11"/></svg>
+          <p class="lead">O áudio vem pelo mesmo cabo, com efeitos e limpo. Sem placa de som.</p>
+        </div>
+        <div class="vu" aria-hidden="true"><figure><svg viewBox="0 0 200 132" class="vum"></svg><figcaption>L</figcaption></figure><figure><svg viewBox="0 0 200 132" class="vum"></svg><figcaption>R</figcaption></figure></div>
+      </div>
       <figure class="plate">
         <div class="frame"><img src="studio_gravar.jpg" alt="Studio, Tomadas: faixa da música com o atraso do fone, formas de onda da música e da tomada escolhida, botões de gravar, tocar, vídeo, exportar e apagar, e a lista de tomadas com o botão de ver o vídeo" loading="lazy"></div>
         <figcaption>Cada tomada alinhada com a música, com o timbre guardado.</figcaption>
@@ -378,9 +420,14 @@ footer .cta{margin-top:14px}
   <div class="wrap sec">
     <div class="side"><p class="kan min" lang="ja">解<small class="soft">código</small></p><span class="vline"><i></i></span></div>
     <div>
-      <h2 class="min">Um protocolo sem documentação</h2>
-      <svg class="brush" viewBox="0 0 340 18" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 8 C 90 14, 170 4, 250 11 S 318 8, 337 9"/></svg>
-      <p class="lead">O celular não reconhece o Katana. Foi preciso espiar o editor oficial, decifrar as mensagens e escrever o próprio driver.</p>
+      <div class="head">
+        <div>
+          <h2 class="min">Um protocolo sem documentação</h2>
+          <svg class="brush" viewBox="0 0 340 18" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 8 C 90 14, 170 4, 250 11 S 318 8, 337 9"/></svg>
+          <p class="lead">O celular não reconhece o Katana. Foi preciso espiar o editor oficial, decifrar as mensagens e escrever o próprio driver.</p>
+        </div>
+        <div class="spk" aria-hidden="true"><svg viewBox="0 0 200 200" id="spk"></svg></div>
+      </div>
       <div class="flow" role="list">
         <div role="listitem" style="--i:0"><b>Guitarra</b><span>sinal limpo</span></div>
         <div role="listitem" style="--i:1"><b>Katana Gen 3</b><span>efeitos e amp</span></div>
@@ -464,19 +511,92 @@ footer .cta{margin-top:14px}
     document.getElementById('disc').innerHTML = g;
   }
 
+  // volume (0–11): som, disco, colcheias, cordas e medidores
+  let vol = 5 / 11;
+  const root = document.documentElement;
+  root.style.setProperty('--vol', vol.toFixed(3));
+
+  // som: guitarra sintetizada (Karplus-Strong) passando pelo efeito do pedal
+  let ac = null, master = null, analyser = null, tbuf = null;
+  const bufs = new Map();
+  const audio = () => {
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      master = ac.createGain(); analyser = ac.createAnalyser(); analyser.fftSize = 1024;
+      tbuf = new Float32Array(analyser.fftSize);
+      master.connect(analyser); analyser.connect(ac.destination);
+    }
+    if (ac.state === 'suspended') ac.resume();
+    master.gain.value = 0.9 * vol;
+    return ac;
+  };
+  const string = f => {
+    if (bufs.has(f)) return bufs.get(f);
+    const sr = ac.sampleRate, n = Math.floor(sr * 2.4), b = ac.createBuffer(1, n, sr), d = b.getChannelData(0);
+    const P = Math.max(2, Math.round(sr / f)), ring = new Float32Array(P);
+    for (let i = 0; i < P; i++) ring[i] = Math.random() * 2 - 1;
+    for (let i = 0, k = 0; i < n; i++) { const nx = (k + 1) % P, v = ring[k]; ring[k] = 0.4985 * (v + ring[nx]); d[i] = v; k = nx; }
+    bufs.set(f, b);
+    return b;
+  };
+  const shape = fn => { const n = 2048, c = new Float32Array(n); for (let i = 0; i < n; i++) c[i] = fn(i / (n - 1) * 2 - 1); return c; };
+  const FX = {
+    'booster-t-scream': { k: 7, tone: 2600, mid: 750 }, 'booster-overdrive': { k: 9, tone: 3200 }, 'booster-distortion': { k: 30, tone: 3600 },
+    'booster-60s-fuzz': { k: 70, tone: 2000, fuzz: true }, 'booster-blues-drive': { k: 4, tone: 4500 }, 'fx-chorus': { chorus: true }, 'delay-analog': { delay: true }
+  };
+  const POWER = [82.41, 123.47, 164.81], OPEN = [82.41, 123.47, 164.81, 207.65, 246.94, 329.63];
+  const play = key => {
+    const a = audio(), fx = FX[key], t0 = a.currentTime + 0.03, input = a.createGain(), out = a.createGain();
+    if (fx.k) {
+      const hp = a.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 90;
+      const ws = a.createWaveShaper(); ws.oversample = '4x';
+      ws.curve = shape(fx.fuzz ? x => Math.max(-1, Math.min(1, x * fx.k)) : x => Math.tanh(fx.k * x) / Math.tanh(fx.k));
+      const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = fx.tone;
+      out.gain.value = fx.fuzz ? 0.22 : 0.3;
+      input.connect(hp);
+      let n = hp;
+      if (fx.mid) { const pk = a.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = fx.mid; pk.Q.value = 1; pk.gain.value = 6; n.connect(pk); n = pk; }
+      n.connect(ws); ws.connect(lp); lp.connect(out);
+    } else {
+      input.connect(out);
+      const dl = a.createDelay(1), wet = a.createGain();
+      if (fx.chorus) {
+        dl.delayTime.value = 0.02; wet.gain.value = 0.7;
+        const lfo = a.createOscillator(), lg = a.createGain(); lfo.frequency.value = 1.3; lg.gain.value = 0.005;
+        lfo.connect(lg); lg.connect(dl.delayTime); lfo.start(t0); lfo.stop(t0 + 4);
+        input.connect(dl);
+      } else {
+        dl.delayTime.value = 0.33; wet.gain.value = 0.55;
+        const fb = a.createGain(), lp = a.createBiquadFilter(); fb.gain.value = 0.45; lp.type = 'lowpass'; lp.frequency.value = 2400;
+        input.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl);
+      }
+      dl.connect(wet); wet.connect(out);
+    }
+    out.connect(master);
+    (fx.k ? POWER : OPEN).forEach((f, i) => {
+      const s = a.createBufferSource(), g = a.createGain();
+      s.buffer = string(f); g.gain.value = fx.k ? 0.35 : 0.22;
+      s.connect(g); g.connect(input); s.start(t0 + i * 0.022);
+    });
+    setTimeout(() => { out.disconnect(); }, 6000);
+  };
+
   // pedais coloridos no chão, ligados por cabos; acendem na ordem do sinal; toque = pisar
   const PEDAIS = [
-    ['booster-t-scream', '#2f9e4f'], ['booster-overdrive', '#f2c400'], ['booster-distortion', '#f26b1d'],
-    ['booster-60s-fuzz', '#d63a2f'], ['booster-blues-drive', '#2f78e0'], ['fx-chorus', '#33b184'], ['delay-analog', '#d6337a']
+    ['booster-t-scream', '#2f9e4f', 'T-Scream'], ['booster-overdrive', '#f2c400', 'Overdrive'], ['booster-distortion', '#f26b1d', 'Distortion'],
+    ['booster-60s-fuzz', '#d63a2f', "'60s Fuzz"], ['booster-blues-drive', '#2f78e0', 'Blues Drive'], ['fx-chorus', '#33b184', 'Chorus'], ['delay-analog', '#d6337a', 'Analog Delay']
   ];
   const board = document.getElementById('board');
   const xs = PEDAIS.map((_, i) => 7 + i * 14.3);
   const ys = xs.map(x => 66 + 7 * (1 - ((x - 50) / 46) ** 2));
-  board.innerHTML = PEDAIS.map(([f, c], i) => {
+  board.innerHTML = PEDAIS.map(([f, c, nome], i) => {
     const r = ((xs[i] - 50) / 46 * 7).toFixed(1);
-    return `<span class="pd" style="left:${(xs[i] - 5.75).toFixed(1)}%;top:${ys[i].toFixed(1)}%;--c:${c};--i:${i};--r:${r}deg"><img src="pedais/${f}.svg" alt="" width="120" height="160"></span>`;
+    return `<button type="button" class="pd" data-fx="${f}" aria-label="Ouvir com ${nome}" style="left:${(xs[i] - 5.75).toFixed(1)}%;top:${ys[i].toFixed(1)}%;--c:${c};--i:${i};--r:${r}deg"><img src="pedais/${f}.svg" alt="" width="120" height="160"></button>`;
   }).join('');
-  for (const p of board.querySelectorAll('.pd')) p.addEventListener('click', () => p.classList.toggle('on'));
+  for (const p of board.querySelectorAll('.pd')) p.addEventListener('click', () => {
+    p.classList.add('on'); setTimeout(() => p.classList.remove('on'), 450);
+    play(p.dataset.fx);
+  });
   {
     const y = i => ys[i] + 8;
     let d = `M28 50 C 10 52, 2 ${y(0) - 16}, ${xs[0]} ${y(0)}`;
@@ -484,6 +604,88 @@ footer .cta{margin-top:14px}
     document.getElementById('cw').setAttribute('d', d);
     document.getElementById('cp').setAttribute('d', d);
   }
+
+  // knob de volume: arrastar, roda do mouse ou setas
+  const knob = document.getElementById('knob');
+  {
+    const ang = v => -135 + v * 270 / 11, pt = (a, r) => [60 + r * Math.sin(a * Math.PI / 180), 60 - r * Math.cos(a * Math.PI / 180)];
+    let t = '';
+    for (let v = 0; v <= 11; v++) { const [x1, y1] = pt(ang(v), 50), [x2, y2] = pt(ang(v), v % 5 === 0 || v === 11 ? 58 : 55); t += `<line class="t" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`; }
+    for (const v of [0, 5, 10, 11]) { const [x, y] = pt(ang(v), 72); t += `<text class="num${v === 11 ? ' max' : ''}" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${v}</text>`; }
+    let kn = '';
+    for (let i = 0; i < 32; i++) { const a = i * 360 / 32, [x1, y1] = pt(a, 36), [x2, y2] = pt(a, 41); kn += `<line class="kn" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`; }
+    document.getElementById('knobsvg').innerHTML = `${t}<g id="krot"><circle class="cap" cx="60" cy="60" r="42"/>${kn}<line class="ptr" x1="60" y1="24" x2="60" y2="42"/></g><text class="lbl" x="60" y="140">VOLUME</text>`;
+    const krot = document.getElementById('krot');
+    let v = 5;
+    const set = nv => {
+      const prev = v;
+      v = Math.round(Math.max(0, Math.min(11, nv)) * 2) / 2;
+      vol = v / 11;
+      krot.setAttribute('transform', `rotate(${ang(v).toFixed(1)} 60 60)`);
+      knob.setAttribute('aria-valuenow', v); knob.setAttribute('aria-valuetext', v === 11 ? '11, o máximo' : String(v));
+      root.style.setProperty('--vol', vol.toFixed(3));
+      if (master) master.gain.value = 0.9 * vol;
+      if (v === 11 && prev < 11) for (const s of document.querySelectorAll('.strings')) pluck(s);
+    };
+    set(5);
+    let drag = null;
+    knob.addEventListener('pointerdown', e => { drag = { y: e.clientY, x: e.clientX, v }; knob.setPointerCapture(e.pointerId); });
+    knob.addEventListener('pointermove', e => { if (drag) set(drag.v + ((drag.y - e.clientY) + (e.clientX - drag.x)) / 110 * 11); });
+    knob.addEventListener('pointerup', () => { drag = null; });
+    knob.addEventListener('pointercancel', () => { drag = null; });
+    knob.addEventListener('wheel', e => { e.preventDefault(); set(v - Math.sign(e.deltaY) * 0.5); }, { passive: false });
+    knob.addEventListener('keydown', e => {
+      const d = { ArrowUp: 0.5, ArrowRight: 0.5, ArrowDown: -0.5, ArrowLeft: -0.5, PageUp: 2, PageDown: -2 }[e.key];
+      if (d) { e.preventDefault(); set(v + d); } else if (e.key === 'Home') { e.preventDefault(); set(0); } else if (e.key === 'End') { e.preventDefault(); set(11); }
+    });
+  }
+
+  // VU meters e alto-falante: som real quando um pedal toca; sem som, um sinal no ritmo (pelo volume)
+  const vus = [...document.querySelectorAll('.vum')].map(svg => {
+    const pos = db => (10 ** (db / 20) - 0.1) / (1.413 - 0.1), ang = p => -50 + p * 100;
+    const pt = (a, r) => [100 + r * Math.sin(a * Math.PI / 180), 128 - r * Math.cos(a * Math.PI / 180)];
+    let g = '';
+    const arc = (p0, p1, r) => { const [x0, y0] = pt(ang(p0), r), [x1, y1] = pt(ang(p1), r); return `M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
+    g += `<path d="${arc(0, pos(0), 88)}" fill="none" stroke="#1a1916" stroke-width="1.2"/><path d="${arc(pos(0), 1, 88)}" fill="none" stroke="#c8321f" stroke-width="5"/>`;
+    for (const db of [-20, -10, -7, -5, -3, -2, -1, 0, 1, 2, 3]) {
+      const a = ang(pos(db)), [x1, y1] = pt(a, 88), [x2, y2] = pt(a, 96), [tx, ty] = pt(a, 106), red = db >= 0;
+      g += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${red ? '#c8321f' : '#1a1916'}" stroke-width="1.4"/>`;
+      if ([-20, -10, -5, -3, 0, 3].includes(db)) g += `<text x="${tx.toFixed(1)}" y="${(ty + 3).toFixed(1)}" font-size="9" font-weight="700" text-anchor="middle" fill="${red ? '#c8321f' : '#1a1916'}" font-family="system-ui,sans-serif">${db > 0 ? '+' + db : Math.abs(db)}</text>`;
+    }
+    svg.innerHTML = `<rect width="200" height="132" rx="10" fill="#1b1a18"/><rect x="7" y="7" width="186" height="118" rx="5" fill="#f2e9d0"/>${g}<text x="100" y="92" font-size="20" font-weight="800" text-anchor="middle" fill="#1a1916" font-family="Shippori Mincho,serif">VU</text><line class="ndl" x1="100" y1="128" x2="100" y2="38" stroke="#1a1916" stroke-width="1.6" stroke-linecap="round"/><path d="M78 125 A22 22 0 0 1 122 125 Z" fill="#1b1a18"/>`;
+    return { ndl: svg.querySelector('.ndl'), p: 0, pos, ang };
+  });
+  const spk = document.getElementById('spk');
+  {
+    let s = '<circle class="ln" cx="100" cy="100" r="97" stroke-width="2"/>';
+    for (let i = 0; i < 4; i++) { const a = (45 + i * 90) * Math.PI / 180; s += `<circle class="fl" cx="${(100 + 90 * Math.cos(a)).toFixed(1)}" cy="${(100 + 90 * Math.sin(a)).toFixed(1)}" r="3.5"/>`; }
+    s += '<circle class="ln" cx="100" cy="100" r="82" stroke-width="9" stroke-opacity=".45"/><g id="cone"><circle cx="100" cy="100" r="76" style="fill:var(--bg)" fill-opacity=".08"/>';
+    for (const r of [68, 58, 48, 40]) s += `<circle class="ln" cx="100" cy="100" r="${r}" stroke-width="1" stroke-opacity=".3"/>`;
+    s += '</g><g id="dcap"><circle class="fl" cx="100" cy="100" r="27" fill-opacity=".92"/><circle cx="92" cy="92" r="9" style="fill:var(--ink)" fill-opacity=".12"/></g>';
+    spk.innerHTML = s;
+  }
+  const cone = document.getElementById('cone'), dcap = document.getElementById('dcap');
+  const sc = (el, k) => el.setAttribute('transform', `translate(100 100) scale(${k.toFixed(4)}) translate(-100 -100)`);
+  let shown = 0;
+  const meterIO = new IntersectionObserver(es => { for (const e of es) shown += e.isIntersecting ? 1 : -1; shown = Math.max(0, shown); });
+  meterIO.observe(document.querySelector('.vu')); meterIO.observe(spk);
+  const frame = now => {
+    requestAnimationFrame(frame);
+    if (!shown) return;
+    let real = 0;
+    if (analyser && ac.state === 'running') { analyser.getFloatTimeDomainData(tbuf); let q = 0; for (let i = 0; i < tbuf.length; i += 2) q += tbuf[i] * tbuf[i]; real = Math.min(1.4, Math.sqrt(q / (tbuf.length / 2)) * 5); }
+    const ph = (now / 1000 % 0.6) / 0.6, kick = Math.exp(-ph * 5);
+    const sim = reduce ? 0 : vol * (0.32 + 0.45 * kick);
+    vus.forEach((m, i) => {
+      const lv = Math.max(real, sim * (0.85 + 0.3 * Math.random()) + (i ? 0.03 : 0));
+      const target = Math.max(0, Math.min(1.06, m.pos(20 * Math.log10(Math.max(lv, 1e-4)))));
+      m.p += (target - m.p) * (target > m.p ? 0.25 : 0.09);
+      m.ndl.setAttribute('transform', `rotate(${m.ang(m.p).toFixed(2)} 100 128)`);
+    });
+    const lv = Math.max(real, sim);
+    sc(cone, 1 + 0.045 * lv); sc(dcap, 1 + 0.11 * lv);
+  };
+  requestAnimationFrame(frame);
 
   // palco: camadas que seguem o ponteiro (profundidades diferentes)
   const stage = document.getElementById('stage');
@@ -543,13 +745,31 @@ footer .cta{margin-top:14px}
   const io = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) e.target.classList.add('on'); }, { threshold: 0.2 });
   for (const s of secs) io.observe(s);
 
-  // barra de leitura no menu e linha vertical de cada seção
-  const prog = document.querySelector('.prog');
+  // forma de onda no menu: se preenche com a leitura
+  const wave = document.getElementById('wave');
+  let wW = 0;
+  const drawWave = () => {
+    wW = wave.clientWidth || innerWidth;
+    let z = 11; const r2 = () => (z = z * 16807 % 2147483647) / 2147483647;
+    let d = '';
+    for (let x = 1; x < wW; x += 4) {
+      const t = x / wW, env = 0.25 + 0.75 * Math.abs(Math.sin(t * 41)) * (0.55 + 0.45 * Math.sin(t * 6.1 + 1));
+      const h = Math.max(1.5, 12 * env * (0.45 + 0.55 * r2()));
+      d += `M${x} ${((14 - h) / 2).toFixed(1)}h2v${h.toFixed(1)}h-2z`;
+    }
+    wave.setAttribute('viewBox', `0 0 ${wW} 14`);
+    wave.innerHTML = `<defs><clipPath id="wc"><rect id="wcr" width="0" height="14"/></clipPath></defs><path class="bg" d="${d}"/><path class="fg" d="${d}" clip-path="url(#wc)"/>`;
+  };
+  drawWave();
+  const waveRO = new ResizeObserver(() => { if (Math.abs(wave.clientWidth - wW) > 2) { drawWave(); onScroll(); } });
+  waveRO.observe(wave);
+
+  // linha vertical de cada seção
   let ticking = false;
   const onScroll = () => {
     ticking = false;
     const h = document.documentElement.scrollHeight - innerHeight;
-    prog.style.setProperty('--sp', h > 0 ? (scrollY / h).toFixed(4) : 0);
+    const wr = document.getElementById('wcr'); if (wr) wr.setAttribute('width', (h > 0 ? scrollY / h * wW : 0).toFixed(1));
     for (const s of secs) {
       const r = s.getBoundingClientRect();
       const p = Math.min(1, Math.max(0, (innerHeight * 0.75 - r.top) / Math.max(1, r.height)));
