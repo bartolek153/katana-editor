@@ -1,3 +1,5 @@
+// anel de log (reporte de bug): antes de tudo, para pegar o log desde o começo
+import './src/cloud/logInstall';
 import { registerRootComponent } from 'expo';
 
 import App from './App';

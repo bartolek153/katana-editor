@@ -3,7 +3,7 @@
  * USB, POWER AMP IN, MIDI), as preferências do app e "Sobre". Abre por cima de tudo (engrenagem no
  * topo, SettingsButton) e lê o SYSTEM do amp ao abrir. Rótulos, faixas e listas são os do BTS.
  */
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Reanimated from 'react-native-reanimated';
 import { StatusBar } from 'expo-status-bar';
@@ -19,6 +19,9 @@ import { COLORS } from '../protocol/katana';
 import { showValue } from '../protocol/params';
 import { Knob } from '../ui/Knob';
 import { BackupPage } from './BackupPage';
+import { CloudPage } from './CloudPage';
+import { ReportPage } from './ReportPage';
+import { captureForReport } from '../cloud/screenshot';
 import { VSlider } from '../ui/VSlider';
 import { EditableValue } from '../ui/EditableValue';
 import { enterItem, fadeIn, tabIn } from '../ui/motion';
@@ -26,11 +29,12 @@ import { C, glow } from '../ui/theme';
 import { draftText, parseTyped } from '../ui/valueInput';
 
 type Katana = ReturnType<typeof useKatana>;
-type Page = string; // chave da seção SYSTEM, 'backup', 'prefs' ou 'about'
+type Page = string; // chave da seção SYSTEM, 'backup', 'prefs', 'about', 'cloud' ou 'report'
 
 const NAV: { group: string; items: { key: Page; label: string }[] }[] = [
   { group: 'AMP · GLOBAL', items: SYS_SECTIONS.map((s) => ({ key: s.key, label: s.label })) },
   { group: 'APP', items: [{ key: 'backup', label: 'Backup' }, { key: 'prefs', label: 'Preferências' }, { key: 'about', label: 'Sobre' }] },
+  { group: 'NUVEM', items: [{ key: 'cloud', label: 'Nuvem' }, { key: 'report', label: 'Reportar bug / ideia' }] },
 ];
 const ORDER = NAV.flatMap((g) => g.items.map((i) => i.key));
 
@@ -43,27 +47,46 @@ const HELP: Record<string, string> = {
   'usb-setting-loop-back-btn': 'Devolve pelo USB o som que veio do USB (grava junto com a música).',
 };
 
-/** Engrenagem para a barra do topo: abre as Configurações por cima da tela atual. */
+/**
+ * Engrenagem para a barra do topo: abre as Configurações por cima da tela atual. Segurar = atalho para
+ * "Reportar bug / ideia". Nos dois casos o print da tela atual é tirado antes de abrir (vai no reporte, se o
+ * usuário quiser).
+ */
 export function SettingsButton({ k }: { k: Katana }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<Page | null>(null);
+  const busy = useRef(false);
+  const openAt = async (p: Page) => {
+    if (busy.current) return;
+    busy.current = true;
+    await captureForReport();
+    busy.current = false;
+    setOpen(p);
+  };
   return (
     <>
-      <Pressable onPress={() => setOpen(true)} style={styles.gear} hitSlop={4} accessibilityLabel="Configurações">
+      <Pressable
+        onPress={() => openAt(SYS_SECTIONS[0].key)}
+        onLongPress={() => openAt('report')}
+        style={styles.gear}
+        hitSlop={4}
+        accessibilityLabel="Configurações"
+        accessibilityHint="Segure para reportar um bug ou sugerir uma ideia"
+      >
         <GearIcon />
       </Pressable>
-      {open && (
+      {open != null && (
         <Modal
           visible
           transparent
           animationType="none"
-          onRequestClose={() => setOpen(false)}
+          onRequestClose={() => setOpen(null)}
           supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}
           statusBarTranslucent
           navigationBarTranslucent
         >
           {/* transparente + fundo escuro próprio: o Modal opaco do Android abre branco antes de desenhar (piscava) */}
           <View style={{ flex: 1, backgroundColor: C.bg }}>
-            <SettingsScreen k={k} onClose={() => setOpen(false)} />
+            <SettingsScreen k={k} initialPage={open} onClose={() => setOpen(null)} />
           </View>
         </Modal>
       )}
@@ -71,8 +94,8 @@ export function SettingsButton({ k }: { k: Katana }) {
   );
 }
 
-export function SettingsScreen({ k, onClose }: { k: Katana; onClose: () => void }) {
-  const [page, setPage] = useState<Page>(SYS_SECTIONS[0].key);
+export function SettingsScreen({ k, onClose, initialPage }: { k: Katana; onClose: () => void; initialPage?: Page }) {
+  const [page, setPage] = useState<Page>(initialPage ?? SYS_SECTIONS[0].key);
   const [dir, setDir] = useState(1);
   const insets = useSafeAreaInsets();
   const sys = useSystem(k.ampRef, k.status === 'ready' && k.link === 'ok');
@@ -138,6 +161,10 @@ export function SettingsScreen({ k, onClose }: { k: Katana; onClose: () => void 
               <BackupPage k={k} sys={sys} />
             ) : page === 'prefs' ? (
               <PrefsPage />
+            ) : page === 'cloud' ? (
+              <CloudPage />
+            ) : page === 'report' ? (
+              <ReportPage k={k} onGoCloud={() => go('cloud')} />
             ) : (
               <AboutPage k={k} />
             )}

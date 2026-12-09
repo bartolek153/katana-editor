@@ -45,6 +45,11 @@ function subscribe(l: () => void) {
   };
 }
 
+/** Leitura fora do React (ex. configuração da nuvem em src/cloud/session.ts). */
+export function getPrefs(): Prefs {
+  return current();
+}
+
 export function usePrefs(): Prefs {
   return useSyncExternalStore(subscribe, current);
 }

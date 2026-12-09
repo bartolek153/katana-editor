@@ -216,6 +216,32 @@ continuar válida enquanto a Meta baixa o vídeo (2 h).
 - Instagram: na tomada com vídeo → "Publicar no Instagram" (legenda pré-preenchida, agora ou agendar).
 - Reportar: Configurações → "Reportar bug / Sugerir ideia" (+ atalho segurando o logo): tipo, título, descrição, anexa versão, aparelho,
   amp, últimas linhas do log (anel em memória `src/cloud/logRing.ts`) e print da tela (`react-native-view-shot`).
+- **Implementado (09/12, worktree do agente do app; compila e passa nos testes do PC, nada testado no celular nem contra o
+  backend real)**:
+  - `types.ts` (tipos escritos à mão do openapi.yaml), `client.ts` (`CloudClient`: Bearer, prazo de 20 s, `CloudError` com o
+    `code` do ErrorBody ou `network`/`timeout`/`not_configured`/`not_signed_in`/`bad_response`; 401 `token_expired` →
+    renova e repete 1 vez), `auth.ts` (`Auth`: troca do código com PKCE, renovação quando falta < 1 min — uma por vez —,
+    refresh recusado = desconecta, `/oauth2/revoke` ao sair, sessão presa ao domínio|client id), `session.ts` (login
+    gerenciado com `expo-auth-session` `AuthRequest` code + S256, scopes openid email profile, redirect `katana://auth`;
+    tokens no `expo-secure-store` em 2 chaves; e-mail tirado do id token; estado da conta para a tela). Testes:
+    `client.test.ts` (fetch falso).
+  - Configuração em `prefs.json` (`cloud: {apiUrl, domain, clientId}`, padrão vazio = nuvem desligada), editável em
+    Configurações → Nuvem. `app.json`: `scheme: "katana"` + plugins `expo-secure-store` e `expo-web-browser`.
+  - Presets: `presetSync.ts` (lógica pura, testada com servidor falso em `presetSync.test.ts`) + `presetSyncService.ts`
+    (`presets-sync.json` = `since`, versão conhecida por id e fila `put`/`delete`; rodada ao abrir a aba e 2 s depois de cada
+    mudança; sem rede tenta de novo a cada 60 s). Regras: versão maior vence; conflito → ficam os dois (o local vira
+    `<nome> (aqui)` com id novo — o nome tem 16 caracteres por causa do amp, por isso não "(este aparelho)"); apagado lá ×
+    editado aqui = a edição volta (PUT com a versão do tombstone); apagado aqui × editado lá = a da nuvem volta. Primeira
+    rodada sobe toda a biblioteca local.
+  - Tomadas: `takeUpload.ts` (plano, `.sync.json` **sem BPM** e cortado para caber em 64 KB — sai o `log` do relógio, depois
+    `speeds`, depois o patch do timbre) + `cloudTakes.ts` (exporta o M4A pelo `exportTake` do Studio, junta o `_video.mp4`,
+    PUT com `File.createUploadTask` do expo-file-system 58 com progresso, `/complete`; enviadas em `cloud-takes.json`).
+    Arquivos na nuvem: `audio.m4a` (kind m4a) e `video.mp4` (kind video); id = nome do WAV sem extensão.
+  - Instagram: `posts.ts` (ISO com o fuso do aparelho, limites de 1 min a 75 dias) + janela da tomada (legenda do
+    `preview-caption`, agora/agendar). Lista de posts em Configurações → Nuvem.
+  - Reporte: `report.ts` (monta o `ReportInput`, log cortado em 200 KB pelo fim), `logRing.ts` (500 linhas, ligado em
+    `index.ts` antes de tudo), `screenshot.ts` (print ao abrir as Configurações), `native.ts` (versão do app/Android/modelo;
+    módulos nativos novos só carregados se existirem no APK). Atalho = segurar a engrenagem (o app não tem logo na tela).
 
 ## Divisão para os agentes (depois do esqueleto)
 0. **Esqueleto (eu)**: `go.mod`, `config`, `store`/`blob` (interfaces + fakes), `httpapi`, `auth` (validação de JWT com JWKS falso nos testes), `openapi.yaml`,
