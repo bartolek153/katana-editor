@@ -123,6 +123,7 @@ paths:
     get:
       tags: [tomadas]
       summary: Lista tomadas sincronizadas
+      description: Mais recentes primeiro; sem syncJson (ver GET /v1/takes/{id}).
       responses:
         '200':
           description: OK
@@ -137,6 +138,11 @@ paths:
     post:
       tags: [tomadas]
       summary: Registra uma tomada e devolve URLs de upload
+      description: |
+        Id já existente: pronta = 409; pendente (envio interrompido) = recomeça (apaga os arquivos já enviados
+        e devolve URLs novas). contentType por kind: m4a audio/mp4, video video/mp4, wav/mix/dry audio/wav
+        (vazio = o do kind). Limites no SSM: takes/max_bytes (por arquivo), takes/max_total_bytes (soma),
+        takes/allowed_kinds. syncJson até 64 KB.
       requestBody:
         required: true
         content:
