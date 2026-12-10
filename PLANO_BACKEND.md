@@ -65,6 +65,7 @@ Function URL) → o mesmo `http.Handler` serve local e na Lambda. AWS SDK Go v2.
 | Post | `USER` | `POST#<id>` | `takeId, file, caption, publishAt?, status, igContainerId?, igMediaId?, permalink?, error?` |
 | Reporte | `USER` | `REPORT#<id>` | `kind, title, issueNumber?, issueUrl?, attachments[]` |
 Um usuário só → `PK=USER` e `Query` por prefixo de SK. Listagens incrementais usam `updatedAt` (filtro).
+Status de cada item e expiração: `docs/backend-dados.md`.
 
 ## API (`/v1`, JSON, erros `{ "error": { "code", "message" } }`)
 **Sem auth**: `GET /v1/health`. **Com JWT do Cognito** (`Authorization: Bearer <access token>`): o resto.
