@@ -270,7 +270,12 @@ Depois que o `prod` existir (passos 2–8 com `ENV=prod`):
 aws iam create-open-id-connect-provider --url https://token.actions.githubusercontent.com --client-id-list sts.amazonaws.com
 
 # Papel que o workflow assume: só o environment prod deste repo; só atualiza o código das 2 Lambdas de prod
-sed "s/<CONTA>/$CONTA/g" docs/aws/gha-trust.json > /tmp/katana-aws/gha-trust.json
+# Prefixo do "sub" do token do GitHub para este repo. Com use_immutable_subject (padrão em repos novos) ele traz
+# IDs fixos (repo:dono@id/repo@id); sem isso, é repo:dono/repo. A política precisa bater exatamente.
+SUB_PREFIX=$(gh api repos/{owner}/{repo}/actions/oidc/customization/sub -q .sub_claim_prefix)
+[ -n "$SUB_PREFIX" ] || SUB_PREFIX="repo:$(gh repo view --json nameWithOwner -q .nameWithOwner)"
+echo "$SUB_PREFIX"
+sed "s/<CONTA>/${CONTA}/g; s#<SUB_PREFIX>#$SUB_PREFIX#" docs/aws/gha-trust.json > /tmp/katana-aws/gha-trust.json
 sed "s/<CONTA>/$CONTA/g" docs/aws/gha-deploy-policy.json > /tmp/katana-aws/gha-deploy-policy.json
 aws iam create-role --role-name katana-gha-deploy --assume-role-policy-document file:///tmp/katana-aws/gha-trust.json
 aws iam put-role-policy --role-name katana-gha-deploy --policy-name deploy --policy-document file:///tmp/katana-aws/gha-deploy-policy.json
@@ -282,6 +287,9 @@ No GitHub (web):
 1. Settings → Environments → **New environment** `prod` → **Required reviewers** (você) e **Deployment branches**:
    só `master`.
 2. Settings → Pages → Source: **GitHub Actions** (publica a `landing/` e a documentação da API em `/api/`).
+
+Se o deploy falhar com "Not authorized to perform sts:AssumeRoleWithWebIdentity", o `sub` da política não bate com o
+do token: confira o `SUB_PREFIX` acima e o environment (`prod`).
 
 A partir daí, cada PR mesclado na master que mexa em `backend/` roda testes, compila, espera a sua aprovação e
 atualiza o código de `katana-prod-api` e `katana-prod-worker`, conferindo `/v1/health`. Configuração, variáveis e

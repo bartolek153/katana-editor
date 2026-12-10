@@ -8,7 +8,7 @@
       "Condition": {
         "StringEquals": {
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub": "repo:bartolek153/katana-editor:environment:prod"
+          "token.actions.githubusercontent.com:sub": "<SUB_PREFIX>:environment:prod"
         }
       }
     }
