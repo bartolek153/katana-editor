@@ -164,6 +164,17 @@ Eventos (JSON): `{type: "publish", postId}`, `{type: "refresh-ig-token"}`, `{typ
   - `refresh-ig-token` grava `instagram/token` (SecureString, Overwrite) e `instagram/token_expires_at` (String, RFC 3339).
 
 ### Instagram: obter o ig user id e o token (passo a passo para o usuário)
+**Confirmado em 10/12 (prod, Reel publicado):** apps da Meta criados em 2026 não têm mais a opção "API setup with
+Instagram login" ("não está disponível para apps mais recentes"); só **Unified login**. O caminho que funcionou:
+caso de uso do Instagram no app ligado a um portfólio empresarial → **usuário do sistema** com a conta do Instagram
+atribuída como ativo → token do usuário do sistema (validade "Nunca"; permissões `instagram_basic`,
+`instagram_content_publish`) → `instagram/api_host = graph.facebook.com`, `instagram/token` e `instagram/user_id`.
+O id da conta vem de `GET /me/assigned_instagram_accounts?fields=id,username` (com esse token, `/me/accounts` volta
+vazio porque não há Página). Sem `app_id`/`app_secret`: o `refresh-ig-token` só registra um aviso. Cuidado no console
+do SSM: não colar aspas do terminal no valor (o id saiu como `'1784…'` e a Graph API recusou com erro 100/33); a
+Lambda guarda os parâmetros por até 5 min, então uma correção só vale depois disso. As opções A e B abaixo valem para
+apps antigos.
+
 Requisito comum: conta do Instagram **profissional** (Criador de conteúdo ou Empresa — Configurações → Tipo de conta).
 Um app da Meta em **modo de desenvolvimento** basta para publicar na própria conta (quem tem papel no app não precisa de
 revisão do app). Criar em <https://developers.facebook.com/apps> → "Criar app" → caso de uso de Instagram.
