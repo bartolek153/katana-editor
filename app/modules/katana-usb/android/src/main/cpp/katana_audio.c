@@ -1,5 +1,5 @@
 /*
- * Captura do áudio USB do Katana Gen 3 (PLANO_GRAVACAO.md, construção item 1).
+ * Captura do áudio USB do Katana Gen 3 (docs/planos/PLANO_GRAVACAO.md, construção item 1).
  *
  * O áudio do amp é classe FF: o Android não o oferece como placa de som e a API USB Java não faz
  * transferências isócronas. Aqui a libusb usa o MESMO fd que o Kotlin abriu (UsbDeviceConnection), toma a

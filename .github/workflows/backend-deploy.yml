@@ -1,4 +1,5 @@
-# Deploy do backend em prod a cada push na master (= PR mesclado) que mexa no backend/infra.
+# Deploy do backend em prod a cada push na master (= PR mesclado) que mexa no backend.
+# Só atualiza o CÓDIGO das Lambdas criadas à mão (docs/backend-deploy.md); configuração e permissões são manuais.
 # Pulado (sem falhar) enquanto a variável do repo AWS_DEPLOY_ROLE_ARN não existir.
 name: backend-deploy
 
@@ -7,20 +8,19 @@ on:
     branches: [master]
     paths:
       - "backend/**"
-      - "infra/**"
       - ".github/workflows/backend-*.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Um deploy de cada vez; o seguinte espera (não cancela um apply no meio).
 concurrency:
   group: backend-deploy-prod
   cancel-in-progress: false
 
 env:
-  TF_VERSION: "1.15.9"
+  API_FUNCTION: katana-prod-api
+  WORKER_FUNCTION: katana-prod-worker
 
 jobs:
   deploy:
@@ -32,10 +32,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    env:
-      TF_VAR_owner_email: ${{ secrets.OWNER_EMAIL }}
-      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
-      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -52,32 +48,27 @@ jobs:
           role-session-name: katana-deploy-${{ github.run_id }}
           aws-region: us-east-1
           mask-aws-account-id: true
-      - uses: hashicorp/setup-terraform@v4
-        with:
-          terraform_version: ${{ env.TF_VERSION }}
-          terraform_wrapper: false
-      - name: init (estado de prod)
+      - name: Atualizar o código das Lambdas
         run: |
-          test -n "$TF_STATE_BUCKET" || { echo "::error::variável do repo TF_STATE_BUCKET não definida"; exit 1; }
-          terraform -chdir=infra/main init -input=false \
-            -backend-config=../envs/prod.backend.hcl -backend-config="bucket=$TF_STATE_BUCKET"
-      - name: apply
-        run: |
-          terraform -chdir=infra/main apply -auto-approve -input=false -no-color -lock-timeout=300s \
-            -var-file=../envs/prod.tfvars
+          for pair in "$API_FUNCTION:api" "$WORKER_FUNCTION:worker"; do
+            fn="${pair%%:*}"; zip="backend/dist/${pair##*:}.zip"
+            echo "atualizando $fn com $zip"
+            aws lambda update-function-code --function-name "$fn" --zip-file "fileb://$zip" \
+              --query '{versao:Version,estado:LastUpdateStatus}' --output text
+            aws lambda wait function-updated-v2 --function-name "$fn"
+          done
       - name: Smoke test (GET /v1/health)
+        if: vars.API_URL != ''
         env:
           EXPECTED: ${{ github.sha }}
+          API_URL: ${{ vars.API_URL }}
         run: |
-          api_url="$(terraform -chdir=infra/main output -raw api_url)"
-          url="${api_url%/}/v1/health"
-          echo "API: $url"
+          url="${API_URL%/}/v1/health"
           for i in 1 2 3 4 5 6 7 8 9 10; do
             if body="$(curl -fsS --max-time 10 "$url")"; then
               version="$(jq -r .version <<<"$body")"
               if [ "$version" = "$EXPECTED" ]; then
-                echo "ok: version=$version"
-                echo "Deploy ok: \`$version\` em $url" >> "$GITHUB_STEP_SUMMARY"
+                echo "Deploy ok: \`$version\`" >> "$GITHUB_STEP_SUMMARY"
                 exit 0
               fi
               echo "tentativa $i: version=$version (esperado $EXPECTED)"

@@ -88,7 +88,7 @@ export function CloudPage() {
       <Block
         index={3}
         title="Endereços"
-        text={`Vêm do deploy (terraform output: api_url, cognito_domain, app_client_id). No Cognito, o app client precisa do retorno ${REDIRECT_URI}.`}
+        text={`Vêm da configuração na AWS: Function URL da API, domínio do Cognito e id do app client app. No Cognito, o app client precisa do retorno ${REDIRECT_URI}.`}
       >
         <Field label="URL DA API" value={draft.apiUrl} onChangeText={(v) => setDraft({ ...draft, apiUrl: v })} placeholder="https://xxxx.lambda-url.us-east-1.on.aws" keyboardType="url" />
         <Field label="DOMÍNIO DO LOGIN (COGNITO)" value={draft.domain} onChangeText={(v) => setDraft({ ...draft, domain: v })} placeholder="katana-prod-123.auth.us-east-1.amazoncognito.com" keyboardType="url" />

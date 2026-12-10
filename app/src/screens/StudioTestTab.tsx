@@ -1,5 +1,5 @@
 /**
- * Aba Studio provisória: gravação do áudio USB do amp para testar no celular (PLANO_GRAVACAO.md,
+ * Aba Studio provisória: gravação do áudio USB do amp para testar no celular (docs/planos/PLANO_GRAVACAO.md,
  * construção item 1). Gravar/Parar, medidor dos 4 canais, tempo, contadores da captura, CPU/bateria e a
  * lista dos WAV gravados (puxar com adb). A aba Studio do protótipo vem depois.
  */

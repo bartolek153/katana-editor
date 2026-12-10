@@ -1,9 +1,8 @@
-# Software da BOSS/Roland (copyright: não redistribuir)
-bts_files/
-bts_extract/
+# Pasta local (fora do git): software da BOSS/Roland (copyright: não redistribuir), gravações de teste,
+# músicas e outros arquivos pessoais
+/local/
 
 # Gravações de teste (grandes e pessoais)
-audio_teste/
 *.wav
 *.raw
 
@@ -30,22 +29,17 @@ app/modules/katana-player/android/.gradle/
 *.keystore
 *.jks
 
-# Opcional: derivados do BTS (dá para gerar de novo com gen_map.py / gen_ui.py)
-# katana_map.json
-# katana_ui.json
+# Opcional: derivados do BTS (dá para gerar de novo com tools/gen_map.py / tools/gen_ui.py)
+# data/katana_map.json
+# data/katana_ui.json
 # app/src/data/ui.json
 
 # Testes do afinador no host
 app/native/tuner/build/
 
-# Backend / Terraform
+# Backend
 backend/bin/
 backend/dist/
-.terraform/
-*.tfstate
-*.tfstate.*
-*.tfplan
-crash.log
 
 # Worktrees dos agentes e arquivos pessoais/de terceiros (repo público)
 .claude/worktrees/

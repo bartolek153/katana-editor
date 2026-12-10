@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """
-Gera katana_map.json a partir do address_map.js e do resource.js do BOSS Tone Studio
-(extraídos do ZIP embutido no .exe para bts_extract/).
+Gera data/katana_map.json a partir do address_map.js e do resource.js do BOSS Tone Studio
+(extraídos do ZIP embutido no .exe para local/bts_extract/).
 
-    python3 gen_map.py [bts_extract] [katana_map.json]
+    python3 tools/gen_map.py [local/bts_extract] [data/katana_map.json]
 
 Endereços no JS estão no formato "bytes de 7 bits" (ex. 0x20000600 = 20 00 06 00);
 somamos em linear (nibble) e convertemos de volta, como o converter.js do BTS.
 Só leitura de texto: nada do BTS é executado.
 """
 import json
+import os
 import re
 import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # raiz do repo (este arquivo está em tools/)
 
 SIZES = {"INTEGER1x1": 1, "INTEGER1x2": 1, "INTEGER1x3": 1, "INTEGER1x4": 1, "INTEGER1x5": 1,
          "INTEGER1x6": 1, "INTEGER1x7": 1, "INTEGER2x4": 2, "INTEGER2x7": 2, "INTEGER4x4": 4}
@@ -48,8 +51,8 @@ def field(entry, key):
 
 
 def main():
-    src = sys.argv[1] if len(sys.argv) > 1 else "bts_extract"
-    out = sys.argv[2] if len(sys.argv) > 2 else "katana_map.json"
+    src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "local", "local/bts_extract")
+    out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "data", "data/katana_map.json")
     js = open(f"{src}/html/js/config/address_map.js", encoding="utf-8").read()
     blocks = parse_blocks(js)
 

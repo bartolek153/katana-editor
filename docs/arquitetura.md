@@ -207,8 +207,8 @@ flowchart LR
   AppNode -- "A2DP: backing track, loop, clique" --> Fone
 
   subgraph PC["PC Linux (desenvolvimento)"]
-    Py["katana.py / katana_gui.py<br/>raw MIDI do ALSA"]
-    Usbmon["usbmon + usbmon_sysex.py"]
+    Py["tools/katana.py / tools/katana_gui.py<br/>raw MIDI do ALSA"]
+    Usbmon["usbmon + tools/usbmon_sysex.py"]
   end
   PC -. "USB, quando o amp não está no celular" .-> Amp
 ```

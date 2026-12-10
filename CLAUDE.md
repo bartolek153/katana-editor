@@ -24,7 +24,7 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
 - Implicação: o MIDI nativo do Android provavelmente não reconhece o amp (classe FF), mas
   WebUSB / Android USB Host só precisa empacotar em USB-MIDI e mandar no bulk 0x03.
 
-### MIDI / SysEx (CONFIRMADO por captura usbmon do BTS, `cap.pcap` / `cap_sysex.txt`)
+### MIDI / SysEx (CONFIRMADO por captura usbmon do BTS, `docs/capturas/cap.pcap` / `docs/capturas/cap_sysex.txt`)
 - Identity Request `F0 7E 7F 06 01 F7` → resposta `F0 7E 10 06 02 41 07 05 00 00 05 00 00 00 F7`.
 - **Model ID = `01 05 07`** (3 bytes). Endereço 4 bytes, tamanho 4 bytes:
   RQ1 `F0 41 10 01 05 07 11 [a a a a] [s s s s] cs F7`, DT1 `F0 41 10 01 05 07 12 [a a a a] [dados] cs F7`.
@@ -48,11 +48,11 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   `1E` 128, `1F` 97, ... até `20 01 1E 00`).
 - Seção AMP `20 00 06 00` (10 bytes): `00` GAIN, `01` VOLUME, `02` BASS, `03` MIDDLE, `04` TREBLE,
   `07` **tipo de amp** (valores vistos 03–05), `09` **variação do amp** (0/1). `05,06,08` = PRESENCE, POWER, RESONANCE (nomes em `katana.ts`).
-  (confirmado girando o painel com `katana.py listen`, `listen1.txt` / `listen2.txt`)
+  (confirmado girando o painel com `tools/katana.py listen`, `docs/capturas/listen1.txt` / `docs/capturas/listen2.txt`)
 - MASTER não gera notificação nenhuma (provavelmente global e fora do patch).
 - **Liga/desliga dos efeitos: `20 00 08 xx`** = BOOSTER `00`, MOD `01`, FX `02`, DELAY `03`, DELAY2 `04`
   (delay do solo), REVERB `05` (pelo mapa do BTS; antes eu achava que REVERB era `04`). Testado com
-  `katana.py fx booster` (LED acende, som muda).
+  `tools/katana.py fx booster` (LED acende, som muda).
 - Seções de efeito: botão = `20 00 04 0n` (n: 0 BOOSTER, 1 MOD, 2 FX, 3 DELAY, 4 REVERB; valor 0–2 =
   variação/cor), espelhado em `7F 01 01 0(n+1)` (LEDs). Knob = `20 01 1C 0n` (posição gravada no
   patch), espelhado em `30 00 02 0n`, e mexe em parâmetros reais do efeito da variação ativa (v):
@@ -72,14 +72,14 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
 
 - DELAY 2 (segundo delay): `20 00 08 04` liga; tipo/parâmetros em `DELAY(4..6)` = `20 00 2E/30/32`.
   Suposição: usa a cor do DELAY (`20 00 04 03`), não há COLOR próprio — a confirmar.
-- CHAIN: `20 00 02 00` (0–8). Ordem dos blocos em cada valor: `katana_ui.json` → `chain_orders`.
+- CHAIN: `20 00 02 00` (0–8). Ordem dos blocos em cada valor: `data/katana_ui.json` → `chain_orders`.
 
 ### Mapa oficial do BTS (fonte principal daqui pra frente)
-- O `.exe` do BTS tem um ZIP embutido com a interface HTML/JS: `unzip` extrai para `bts_extract/`
-  (cópia da pasta do BTS em `bts_files/`). `html/js/config/address_map.js` = TODOS os parâmetros
+- O `.exe` do BTS tem um ZIP embutido com a interface HTML/JS: `unzip` extrai para `local/bts_extract/`
+  (cópia da pasta do BTS em `local/bts_files/`). `html/js/config/address_map.js` = TODOS os parâmetros
   (nome, endereço, tamanho, min/max/ofs); `resource.js` = listas de nomes (tipos de efeito etc.).
 - Endereços no JS já estão no formato de bytes de 7 bits; `converter.js` `nibble()` converte para linear.
-- `gen_map.py` gera `katana_map.json` (2463 parâmetros do patch temporário `20 00..`, SYSTEM
+- `tools/gen_map.py` gera `data/katana_map.json` (2463 parâmetros do patch temporário `20 00..`, SYSTEM
   `10 00..`, SETUP, TEMP `30 00..`, COMMAND `7F 00..`, + enums). Patches gravados 1–10 têm o mesmo
   layout em `20 10..`, `20 20..` … `21 20..`.
 - Comandos (`7F 00 ..`): `00 00` EDITOR_LEVEL, `00 01` EDITOR_MODE, `00 02` RUNNING_MODE,
@@ -98,7 +98,7 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
 - **Descartar edições**: o BTS não tem comando (só `PATCH_TEMP_CLEAR 7F 01 00 03` comentado em
   `address_const.js:29`); clicar no patch atual manda PATCH_SELECT de novo. O app faz o mesmo (Reverter).
 - Valores com `display_offset`: valor guardado = valor mostrado + ofs (ex. BOOSTER_BOTTOM −50..50, ofs 50).
-- **SYSTEM `10 00 xx 00`** (configurações globais, fora do patch; mapa do BTS, `gen_system.py` → `app/src/data/system.json`):
+- **SYSTEM `10 00 xx 00`** (configurações globais, fora do patch; mapa do BTS, `tools/gen_system.py` → `app/src/data/system.json`):
   `00` STEREO EXPAND (o BTS não mostra), `02` USB (`00` TO EFFECT LEVEL −20..20 dB ofs 20, `01` EFFECT OUT, `02` MIX,
   `04` DRY OUT 0–100 = 0–200%, `03` LOOP BACK), `04` GLOBAL EQ (`00` SW, `01` memória 0–2 verde/vermelho/amarelo),
   memória n=1–3: `06/08/0A` POSITION (INPUT/OUTPUT/LINE OUT/SP OUT) + TYPE (PEQ/GE-10), PEQ `0C/0E/10` (11), GE-10
@@ -118,7 +118,7 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
 - Formato: **4 canais, 48 kHz, float 32**, implicit feedback (sync = o endpoint oposto).
 - Captura: **canais 1/2 = som processado estéreo** (com efeitos; caudas de delay/reverb aparecem com a
   guitarra muda; 1≠2 com efeito estéreo), **canais 3/4 = guitarra seca (DI), mono duplicado**, ~18 dB
-  abaixo. Exemplos em `audio_teste/`. Playback de 4 canais: função de 3/4 (re-amp?) não testada.
+  abaixo. Exemplos em `local/audio_teste/`. Playback de 4 canais: função de 3/4 (re-amp?) não testada.
 
 ### Modo USB "Generic" (firmware 1.07; testado 07/12)
 - Ligar segurando [MOD] = Generic; segurando [BOOSTER] = driver BOSS (vendor). Fica gravado no amp.
@@ -134,43 +134,43 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
 - API Monitor (rohitab, x86): gravou as estruturas MIDIHDR (tamanhos), mas não os bytes de lpData.
 
 ## Ferramentas
-- `katana.py`: cliente Linux (raw MIDI, acha o KATANA3 sozinho): `info`, `read ADDR N`, `listen`
+- `tools/katana.py`: cliente Linux (raw MIDI, acha o KATANA3 sozinho): `info`, `read ADDR N`, `listen`
   (liga modo editor e mostra notificações), `write ADDR XX` (só endereços confirmados), `patch N`,
   `fx` (estado + tipos por cor), `fx booster` (alterna), `fx mod on|off`, `fx delay verde|vermelho|amarelo`,
-  `fx booster tipos`, `fx booster tipo t-scream [cor]`. Usa `katana_map.json` para nomes e permissão de escrita.
+  `fx booster tipos`, `fx booster tipo t-scream [cor]`. Usa `data/katana_map.json` para nomes e permissão de escrita.
   Mensagens geradas conferem byte a byte com as do BTS na captura. Ainda não testado no amp.
-- `katana_probe.py`: varre Model IDs de 3 bytes com RQ1 (só leitura), direto em
+- `tools/katana_probe.py`: varre Model IDs de 3 bytes com RQ1 (só leitura), direto em
   `/dev/snd/midiCND0`, sem dependências. `--dev`, `--model "00 00 xx"`, `--deep` (00 xx yy).
   Etapas `00 00 xx` e `--deep` (`00 xx yy`, só 3 endereços) **não responderam**.
   Padrão `--dev` desatualizado (C2D0); hoje o amp está em `/dev/snd/midiC0D0`.
-- `katana_gui.py`: GUI Tkinter de teste (usa katana.py + katana_map.json + katana_ui.json). Abas:
+- `tools/katana_gui.py`: GUI Tkinter de teste (usa tools/katana.py + data/katana_map.json + data/katana_ui.json). Abas:
   Painel (canal, AMP, 5 efeitos: liga, cor ativa, tipo por cor), Efeitos (todos os subparâmetros de
   BOOSTER, MOD, FX, DELAY, DELAY 2, REVERB, PEDAL FX, EQ 1/2, NS, SOLO, CONTOUR, SEND/RETURN, conforme
   o tipo escolhido) e Chain (9 ordens). Liga o modo editor e acompanha o painel pelas notificações.
   Passada só-leitura por todas as seções no amp real: todos os parâmetros lidos (06/12). Tipos de amp (ordem do layout do BTS, provável):
   ACOUSTIC, CLEAN, PUSHED, CRUNCH, LEAD, BROWN. Só uma ferramenta por vez abre o raw MIDI.
-- `gen_ui.py` → `katana_ui.json`: modelo de edição do BTS extraído de `bts_extract/html/export/item.json`
+- `tools/gen_ui.py` → `data/katana_ui.json`: modelo de edição do BTS extraído de `local/bts_extract/html/export/item.json`
   (controle ↔ parâmetro: `pid` = "PATCH%GRUPO(n)%deslocamento LINEAR no grupo") e `layout.div`
   (rótulos, opções de select, listas/fórmulas de exibição "stringer"). Cada tipo de efeito tem uma
   página (`modfx-twah-page`, `delay-sde3000-page`…); o select de tipo tem `order` = tipo → página.
   Grupos-modelo (ex. `FX_DETAIL(1)`) são trocados pela instância da seção/cor (`subst`).
   Codificação: INTEGER1x7 = 1 byte; 2x7 = 2 bytes de 7 bits; 4x4 = 4 bytes de 4 bits (ex. DELAY TIME);
   valor guardado = valor mostrado + ofs. Também extrai as 9 ordens de CHAIN do `chain_config.js`.
-- `usbmon_sysex.py`: lê captura usbmon (pcap clássico, link type 189/220), extrai SysEx
+- `tools/usbmon_sysex.py`: lê captura usbmon (pcap clássico, link type 189/220), extrai SysEx
   OUT ep 0x03 / IN ep 0x84/0x85, detecta empacotamento USB-MIDI (4 bytes) ou cru, e acha o
-  tamanho do Model ID pelo checksum. Funcionou na captura real: `python3 usbmon_sysex.py cap.pcap --devnum 6`.
-- `cap.pcap` / `cap_sysex.txt`: captura de 06/12/2026 (BTS conecta, GAIN no BTS, troca para
+  tamanho do Model ID pelo checksum. Funcionou na captura real: `python3 tools/usbmon_sysex.py docs/capturas/cap.pcap --devnum 6`.
+- `docs/capturas/cap.pcap` / `docs/capturas/cap_sysex.txt`: captura de 06/12/2026 (BTS conecta, GAIN no BTS, troca para
   patch 2 e 5, knob VOLUME físico).
 - Captura no host (sem sudo depois da preparação): `sudo modprobe usbmon`,
   `sudo setfacl -m u:bartolek:r /dev/usbmon1` (some no reboot), usuário no grupo `wireshark`
-  (sem `sg` no Manjaro: `echo 'exec dumpcap -i usbmon1 -F pcap -w cap.pcap' | newgrp wireshark`).
+  (sem `sg` no Manjaro: `echo 'exec dumpcap -i usbmon1 -F pcap -w docs/capturas/cap.pcap' | newgrp wireshark`).
 
 ## Próximos passos
 1. ~~Model ID~~ (feito: `01 05 07`) e ~~empacotamento USB~~ (feito: USB-MIDI 4 bytes).
 2. Confirmar no Linux sem BTS: devolver o amp ao host (desligar USB na VM), ler nome do patch
    com RQ1, ativar modo editor, ver notificações dos knobs.
 3. Mapear endereços: notificações do painel com modo editor, diff de dumps do patch, arquivos .tsl.
-4. ~~Escrever parâmetros~~: DT1 do katana.py em GAIN `20 00 06 00` funcionou (3E→30 e alternando 05/50, releitura confirmou e o som muda,
+4. ~~Escrever parâmetros~~: DT1 do tools/katana.py em GAIN `20 00 06 00` funcionou (3E→30 e alternando 05/50, releitura confirmou e o som muda,
    06/12). Amp não ecoa a própria escrita. Salvar no canal: implementado como o BTS (ver "WRITE do BTS"),
    **falta testar no amp**.
 5. App: Android → página WebUSB no Chrome via OTG; iPhone → precisa BT-DUAL ou ponte (ESP32/Raspberry Pi).
@@ -215,7 +215,7 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
     `50/52`, GE-10 `54/56` em sliders verticais), NS `58`, SOLO (`3A` com, `3C` EQ, `3E` delay do solo com
     SW próprio), CONTOUR (`40` ativo OFF/1–3, curvas `42/44/46`), SEND/RETURN `5A`. Lê tudo de uma vez.
   - **Aba Presets** (06/12, `src/screens/PresetsTab.tsx`, ainda não testada no celular): preset = patch
-    inteiro (86 blocos, 2649 bytes, `src/amp/patch.ts` + `src/data/patch_blocks.json` de `gen_app_data.py`).
+    inteiro (86 blocos, 2649 bytes, `src/amp/patch.ts` + `src/data/patch_blocks.json` de `tools/gen_app_data.py`).
     Tocar = `writeTemp` (DT1 no patch temporário, canais não mudam); segurar = renomear/apagar (Desfazer);
     "Guardar som atual" = `readPatch`; seta ↓ = copiar os 4 canais (só leitura, backup; canal que falhar não
     impede os outros); blocos ou lista (lembrado). **Gravar em canal** (07/12) = escolhe canal + confirma →
@@ -234,7 +234,7 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
     global; topo e painel de knobs usam a largura toda; só a pedalboard e o seletor somam `insets` laterais.
     **Blur no Android** (expo-blur 58): padrão é `blurMethod: 'none'` (só translúcido). Precisa envolver o
     conteúdo de trás em `<BlurTargetView ref>` e passar `blurTarget={ref}` + `blurMethod="dimezisBlurView"`.
-  - Ícone do app: `assets/icones/logo.jpg` (kanji 刀 branco, do usuário) → `gen_app_icon.py` gera
+  - Ícone do app: `assets/icones/logo.jpg` (kanji 刀 branco, do usuário) → `tools/gen_app_icon.py` gera
     `app/assets/icon.png` e o ícone adaptativo (kanji a 48% no adaptativo e 64% no icon.png — `FG_SCALE`/`ICON_SCALE`; fundo `#141518`). Ícones só
     entram no APK depois de `npx expo prebuild -p android` + nova compilação.
   - **Configurações** (07/12, `src/screens/SettingsScreen.tsx`, engrenagem no topo → modal; ainda não testada no celular):
@@ -243,15 +243,15 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
     memória, `when` = controle condicional), `src/amp/system.ts` (`useSystem`: lê os 18 blocos ao abrir, segue notificações
     `10 00 ..`, escreve na hora, knobs 1/40 ms via `throttle.ts`; não marca o patch como alterado). Mock responde SYSTEM.
     Preferências em `prefs.json` (`src/prefs/`): reduzir movimento (sistema/reduzir/normal → `MotionPrefs` em `motion.ts`,
-    `ReducedMotionConfig` do Reanimated) e "Nome do Katana / Pedal real" (antes era estado local). `gen_system.py` gera os
+    `ReducedMotionConfig` do Reanimated) e "Nome do Katana / Pedal real" (antes era estado local). `tools/gen_system.py` gera os
     dados; rodar de novo se o BTS mudar.
   - **Backup do amp** (08/12, Configurações → Backup; `src/amp/backup.ts` testado com o mock, `backupStore.ts`,
     `screens/BackupPage.tsx`; **não testado no amp**): JSON `katana-backup` v1 com o patch inteiro dos 4 canais + os 18
     blocos SYSTEM, em `Paths.document/backups/`. Restaurar canais = `loadDump` + `savePatch` (PATCH_WRITE) por canal;
     configurações = DT1 direto. Antes de restaurar guarda um backup automático do estado atual. Compartilhar (FileProvider
     do katana-player, cópia em `cache/export`) e Importar (document picker).
-  - `gen_app_data.py` (raiz) gera `app/src/data/` (ui.json, effects.json, icons.ts). Rodar de novo se
-    `katana_ui.json`, `pedais.json` ou os ícones mudarem.
+  - `tools/gen_app_data.py` (raiz) gera `app/src/data/` (ui.json, effects.json, icons.ts). Rodar de novo se
+    `data/katana_ui.json`, `data/pedais.json` ou os ícones mudarem.
 - **App Android em React Native** (decidido 06/12). USB: o Android não vê o amp como MIDI (classe FF) →
   módulo nativo Kotlin com UsbManager, interface 3, bulk OUT 0x03 / IN 0x84, pacotes USB-MIDI de 4 bytes.
 - Processo de UI/UX combinado: contexto/tarefas → organização das telas → protótipo clicável (HTML com
@@ -284,26 +284,26 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   precisa de módulo nativo (libusb/NDK com o fd do UsbManager, transferências isócronas), não da API de áudio.
 - Ajustes (06/12): sem efeito de "afundar" nos botões; seleção da cor = sombra brilhante da própria cor (sem
   borda branca), botões de cor empilhados na vertical na extrema direita do painel; seletor de pedal = fundo com blur, item escolhido com sombra da cor do pedal (cores de
-  `gen_icons.py`; pedais escuros clareados); todos os 67 ícones no protótipo; tipos de AMP com desenho de amp;
+  `tools/gen_icons.py`; pedais escuros clareados); todos os 67 ícones no protótipo; tipos de AMP com desenho de amp;
   botões EQ 1/EQ 2 sem subtítulo (truncava); indicador de "alteração não salva" = bolinha azul sobreposta ao
   canto do botão do canal (nada pode deslocar o layout ao mudar de estado); valor do knob: toque → digita (Enter confirma, Esc cancela; aceita "1.3k", "2,5" etc., limita ao mín/máx).
 - Cor de destaque: **azul** (#1F6FEB preenchimentos, #58A6FF texto/traços). Fundo escuro.
-- Na UI, o pedal de referência aparece sem "(provável)" (a certeza continua só em `pedais.json`).
+- Na UI, o pedal de referência aparece sem "(provável)" (a certeza continua só em `data/pedais.json`).
 - Quer **ícones com imagens dos pedais oficiais** em que cada tipo de efeito se inspira
   (ex. BLUES DRIVE → BOSS BD-2, T-SCREAM → Ibanez Tube Screamer).
-- `pedais.json`: os 67 tipos (booster, MOD/FX, delay, reverb) com pedal de referência, marca, certeza
+- `data/pedais.json`: os 67 tipos (booster, MOD/FX, delay, reverb) com pedal de referência, marca, certeza
   (29 têm referência; o resto é genérico BOSS) e nome de arquivo esperado em `assets/pedais/<slug>.png`.
   Referências vêm de conhecimento geral, não do BTS; as "prováveis" precisam de conferência.
-- O BTS não tem fotos de pedais (só ícones de botão/cadeia em `bts_extract/html/images/`).
-- Decisão (06/12): **desenhos próprios + fotos opcionais do usuário**. `gen_icons.py` gera 67 SVG em
+- O BTS não tem fotos de pedais (só ícones de botão/cadeia em `local/bts_extract/html/images/`).
+- Decisão (06/12): **desenhos próprios + fotos opcionais do usuário**. `tools/gen_icons.py` gera 67 SVG em
   `assets/icones/<secao>-<slug>.svg` (formato de pedal, cor aproximada do pedal de referência, nome do
   Katana, sem logos) e `assets/galeria.html`. Se existir `assets/pedais/<mesmo nome>.png`, usar a foto.
   Não baixar fotos oficiais em massa (direitos das marcas); fotos são trazidas pelo usuário, uso pessoal.
 
 ## Gravação (planejada)
-- Plano e etapas de validação em `PLANO_GRAVACAO.md` (etapas 0–3 antes de construir). **07/12: etapas 0–3
+- Plano e etapas de validação em `docs/planos/PLANO_GRAVACAO.md` (etapas 0–3 antes de construir). **07/12: etapas 0–3
   feitas, captura no celular via libusb FUNCIONA** (48 kHz, float32 × 4, 0 erros; 10 min com o editor em uso sem perdas).
-  `analisa_captura.py` analisa a captura crua ou um WAV do app (Python puro, `--wav` exporta o cru). Decidido (06/12):
+  `tools/analisa_captura.py` analisa a captura crua ou um WAV do app (Python puro, `--wav` exporta o cru). Decidido (06/12):
   backing track no fone Bluetooth, guitarra no alto-falante do amp, USB só captura; app só para uso pessoal.
 - **Captura de verdade (07/12, branch `feature/gravacao`, compila, falta testar no celular)**: núcleo C
   `audio_core.c` (anel SPSC, medidor, WAV, reparo; `npm run test:native` no PC) + `katana_audio.c` (JNI/libusb,
@@ -311,7 +311,7 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   liga/desliga a escrita (rampa 3 ms). WAV **float32 48 kHz**: `stereo+dry` (padrão: estéreo + `_seco.wav`),
   `stereo`, `quad`. Pasta `Android/data/com.katanaeditor.app/files/gravacoes/`. Eventos `onAudioLevel`
   (50 ms, com CPU/bateria) / `onAudioStatus`. Aba provisória `StudioTestTab.tsx` (+ `src/audio/`).
-  Detalhes e roteiro de teste em `PLANO_GRAVACAO.md`.
+  Detalhes e roteiro de teste em `docs/planos/PLANO_GRAVACAO.md`.
 
 ## Studio (08/12, `app/src/screens/StudioScreen.tsx`; tag `v0.1.0` = versão antes dele)
 - **Reorganizado (08/12 à noite, pedidos do usuário após testes)**: modos Tomadas | Looper (lembrados entre montagens,
@@ -469,7 +469,7 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   no trecho de power chord (A5) a leitura passa de A1 para A2 (`tuner_wav --fmin 65.4`).
 
 ## Nuvem (09/12, app; compila e passa nos testes do PC, **nada testado no celular nem contra o backend real**)
-- Contrato em `backend/api/openapi.yaml`; plano em `PLANO_BACKEND.md` (seção App). Tudo opcional: endereços vazios
+- Contrato em `backend/api/openapi.yaml`; plano em `docs/planos/PLANO_BACKEND.md` (seção App). Tudo opcional: endereços vazios
   (padrão) = app 100 % local. Código em `app/src/cloud/` (`client.ts`, `auth.ts`, `session.ts`, `presetSync.ts` +
   `presetSyncService.ts`, `takeUpload.ts` + `cloudTakes.ts`, `posts.ts`, `report.ts`, `logRing.ts`, `screenshot.ts`,
   `native.ts`) e telas `screens/CloudPage.tsx`, `ReportPage.tsx`, `TakeCloudPanel.tsx`, `cloudUi.tsx`.
@@ -492,5 +492,5 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
 
 ## Regras
 - Só enviar escritas (DT1) ao amp depois de confirmar endereço; preferir leituras (RQ1) na exploração.
-  O mapa oficial do BTS (`katana_map.json`) conta como confirmação; `katana.py write` bloqueia o resto.
+  O mapa oficial do BTS (`data/katana_map.json`) conta como confirmação; `tools/katana.py write` bloqueia o resto.
 - Não testar PATCH_WRITE / PATCH_INIT / PATCH_CLEAR sem o usuário pedir (sobrescrevem canais salvos).

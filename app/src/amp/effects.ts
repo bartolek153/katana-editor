@@ -1,4 +1,4 @@
-/** Tipos de efeito por seção, com pedal de referência, cor e ícone (effects.json, de pedais.json). */
+/** Tipos de efeito por seção, com pedal de referência, cor e ícone (effects.json, de data/pedais.json). */
 import effectsJson from '../data/effects.json';
 import { ICONS } from '../data/icons';
 

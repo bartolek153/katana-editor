@@ -108,7 +108,7 @@ type Graph struct {
 	HTTP      *http.Client
 }
 
-// unset: vazio ou o valor provisório que o Terraform põe nos segredos ("definir", ver infra/main/data.tf).
+// unset: vazio ou o valor provisório "definir" (parâmetro criado sem o valor real ainda).
 func unset(s string) bool { s = strings.TrimSpace(s); return s == "" || s == "definir" }
 
 // FromParams monta o cliente a partir do SSM: instagram/api_host, instagram/graph_version, instagram/user_id,

@@ -6,7 +6,7 @@ info:
     Backend do Katana Editor (app Android que edita o BOSS Katana Gen 3 pelo USB).
     Presets na nuvem, tomadas sincronizadas no S3, publicação de Reels no Instagram e reporte de bugs/ideias
     como issues no GitHub. Autenticação: access token do Amazon Cognito (`Authorization: Bearer`).
-    Contrato da implementação: mudanças aqui são combinadas antes (ver PLANO_BACKEND.md).
+    Contrato da implementação: mudanças aqui são combinadas antes (ver docs/planos/PLANO_BACKEND.md).
 servers:
   - url: https://{functionUrl}
     variables:
@@ -491,7 +491,10 @@ components:
         file: { type: string }
         caption: { type: string }
         publishAt: { type: string, format: date-time }
-        status: { type: string, enum: [scheduled, queued, processing, published, failed, canceled] }
+        status:
+          type: string
+          enum: [scheduled, queued, processing, published, failed, canceled]
+          description: "queued = publicar agora; scheduled = agendado (publishAt); processing = o worker está publicando; published, failed (mensagem em error) e canceled são finais. Só scheduled pode ser cancelado. Detalhes em docs/backend-dados.md."
         igContainerId: { type: string }
         igMediaId: { type: string }
         permalink: { type: string, format: uri }

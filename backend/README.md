@@ -1,7 +1,7 @@
 # Backend do Katana Editor
 
 API em Go (Lambda com Function URL), worker e a CLI `katana-cli`. Contrato: [`api/openapi.yaml`](api/openapi.yaml) e
-[`../PLANO_BACKEND.md`](../PLANO_BACKEND.md). Infraestrutura em [`../infra/`](../infra/) (Terraform).
+[`docs/planos/PLANO_BACKEND.md`](../docs/planos/PLANO_BACKEND.md). Infraestrutura criada à mão: [`../docs/backend-deploy.md`](../docs/backend-deploy.md).
 
 ## Rodar e testar no PC
 ```sh
@@ -9,6 +9,7 @@ cd backend
 make lint          # gofmt + go vet
 make test          # go test -race ./...  (store, S3 e Cognito falsos; não precisa de AWS)
 make run           # API local em :8080 (go run ./cmd/api -local :8080)
+                   # Swagger em http://localhost:8080/docs/ (o token de teste aparece no log: Authorize → colar)
 make cli           # bin/katana-cli
 make dist          # zips arm64 das Lambdas (dist/api.zip, dist/worker.zip)
 ```
@@ -17,8 +18,7 @@ Os testes usam `store.NewMemory()`, `blob.NewMemory()` e `authtest.NewSigner()` 
 ## Login (CLI)
 Uma vez por PC; o refresh token vale 10 anos e o access token (1 h) é renovado sozinho.
 ```sh
-cd infra/main && terraform output    # api_url, cognito_domain, cli_client_id
-katana-cli login --api-url <api_url> --domain <cognito_domain> --client-id <cli_client_id>
+katana-cli login --api-url <Function URL> --domain <domínio do Cognito> --client-id <client cli>
 katana-cli whoami                    # GET /v1/me
 katana-cli logout                    # revoga o refresh token e apaga as credenciais
 ```

@@ -6,7 +6,7 @@ amp real. O que ainda **não foi testado no amp** está marcado.
 
 Código de referência: `app/src/protocol/` (`sysex.ts`, `usbMidi.ts`, `katana.ts`, `params.ts`),
 `app/src/amp/client.ts`, `app/src/amp/save.ts`, `app/modules/katana-usb/.../KatanaUsbModule.kt` e, no PC,
-`katana.py`.
+`tools/katana.py`.
 
 ## 1. USB
 
@@ -84,8 +84,8 @@ Exemplo conferido com a captura do BTS (PATCH_WRITE no canal 2):
 
 ## 3. Mapa de endereços (principal)
 
-O mapa completo (2463 parâmetros do patch, SYSTEM, SETUP, TEMP, COMMAND) é gerado do BTS por `gen_map.py`
-em `katana_map.json`; o app usa `app/src/data/ui.json`, `system.json` e `patch_blocks.json`.
+O mapa completo (2463 parâmetros do patch, SYSTEM, SETUP, TEMP, COMMAND) é gerado do BTS por `tools/gen_map.py`
+em `data/katana_map.json`; o app usa `app/src/data/ui.json`, `system.json` e `patch_blocks.json`.
 
 ### 3.1 Comandos e estado
 

@@ -9,13 +9,13 @@ Gera os ícones do app a partir de assets/icones/logo.jpg (kanji branco sobre fu
   app/assets/android-icon-background.png 1024, cor sólida
   app/assets/android-icon-monochrome.png 1024, igual ao foreground (ícone temático do Android 13+)
 
-    python3 gen_app_icon.py
+    python3 tools/gen_app_icon.py
 """
 import os
 
 from PIL import Image
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # raiz do repo (este arquivo está em tools/)
 SRC = os.path.join(ROOT, "assets", "icones", "logo.jpg")
 OUT = os.path.join(ROOT, "app", "assets")
 BG = (0x14, 0x15, 0x18)  # mesmo fundo do app (C.bg)

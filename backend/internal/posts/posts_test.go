@@ -184,7 +184,7 @@ func TestLegenda(t *testing.T) {
 
 	// Sem .sync.json, modelo e hashtags do SSM.
 	e = newEnv(t, config.MapSource{
-		"instagram/caption_template": "{{.Title}}{{if .Song}} ({{.Song}}){{end}} {{.Date}}\n\n\n{{.Timbre}}",
+		"instagram/caption_template": "[[.Title]][[if .Song]] ([[.Song]])[[end]] [[.Date]]\n\n\n[[.Timbre]]",
 		"instagram/hashtags":         "katana, guitarra #boss",
 	})
 	e.putTake(t, "t2", "ready", nil)
@@ -194,7 +194,7 @@ func TestLegenda(t *testing.T) {
 	}
 
 	// Modelo inválido → padrão.
-	e = newEnv(t, config.MapSource{"instagram/caption_template": "{{.Nada", "instagram/hashtags": ""})
+	e = newEnv(t, config.MapSource{"instagram/caption_template": "[[.Nada", "instagram/hashtags": ""})
 	e.putTake(t, "t3", "ready", `{"song":{"title":"Música"}}`) // syncJson como string JSON
 	_, m = e.do(t, "GET", "/v1/posts/preview-caption?takeId=t3", "")
 	if c, _ := m["caption"].(string); !strings.HasPrefix(c, "Riff em Lá · Música\nGravado em") {

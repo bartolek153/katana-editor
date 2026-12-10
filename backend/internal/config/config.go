@@ -1,5 +1,5 @@
-// Package config lê a configuração do backend: nomes de recursos vêm de variáveis de ambiente (definidas pelo
-// Terraform) e ajustes/segredos vêm do SSM Parameter Store em /katana/<env>/..., com cache por contêiner.
+// Package config lê a configuração do backend: nomes de recursos vêm de variáveis de ambiente (configuradas
+// à mão na Lambda, ver docs/backend-deploy.md) e ajustes/segredos vêm do SSM Parameter Store em /katana/<env>/..., com cache por contêiner.
 package config
 
 import (
@@ -25,6 +25,8 @@ type Env struct {
 	SchedulerGroup   string // KATANA_SCHEDULER_GROUP
 	SchedulerRoleARN string // KATANA_SCHEDULER_ROLE_ARN
 	ParamPrefix      string // KATANA_PARAM_PREFIX, padrão /katana/<env>/
+	// Docs liga o Swagger UI em /docs. KATANA_DOCS=on|off; vazio = ligado fora de prod.
+	Docs bool
 }
 
 // LoadEnv lê o ambiente. Campos obrigatórios faltando viram erro (falhar cedo, no início do contêiner).
@@ -40,6 +42,7 @@ func LoadEnv() (Env, error) {
 		SchedulerGroup:   os.Getenv("KATANA_SCHEDULER_GROUP"),
 		SchedulerRoleARN: os.Getenv("KATANA_SCHEDULER_ROLE_ARN"),
 	}
+	e.Docs = DocsEnabled(e.Name, os.Getenv("KATANA_DOCS"))
 	e.ParamPrefix = getenv("KATANA_PARAM_PREFIX", "/katana/"+e.Name+"/")
 	if !strings.HasSuffix(e.ParamPrefix, "/") {
 		e.ParamPrefix += "/"
@@ -54,6 +57,17 @@ func LoadEnv() (Env, error) {
 		return e, fmt.Errorf("config: variáveis faltando: %s", strings.Join(missing, ", "))
 	}
 	return e, nil
+}
+
+// DocsEnabled decide se /docs (Swagger UI) fica ligado: v = "on"/"off" força; vazio = só fora de prod.
+func DocsEnabled(env, v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "on", "true", "1":
+		return true
+	case "off", "false", "0":
+		return false
+	}
+	return env != "prod"
 }
 
 func getenv(k, def string) string {

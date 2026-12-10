@@ -77,7 +77,7 @@ Pedalboard na ordem da CHAIN lida do amp, com a faixa do AMP. Tocar no ícone ab
 (página do BTS para o tipo escolhido, valor editável por toque: aceita "1.3k", "2,5" etc.); o botão do pedal
 liga/desliga; tocar no pedal já selecionado abre o seletor de tipo (switch "Nome do Katana" / "Pedal real").
 Cada efeito tem três cores (verde, vermelho, amarelo) com tipo próprio; os botões de cor ficam empilhados à
-direita do painel. Ícones dos pedais são desenhos próprios (sem logos), gerados por `gen_icons.py`.
+direita do painel. Ícones dos pedais são desenhos próprios (sem logos), gerados por `tools/gen_icons.py`.
 
 ### EQ e mais
 

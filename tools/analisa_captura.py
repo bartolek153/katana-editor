@@ -6,8 +6,8 @@ Formato cru: float32 little-endian, 4 canais intercalados, 48 kHz
 WAV: float32 de 1, 2 ou 4 canais (take_X.wav, take_X_seco.wav, ou "4 canais"); confere também se o
 cabeçalho bate com o tamanho do arquivo (se o app morreu gravando, a lista de gravações do app repara).
 
-    python3 analisa_captura.py captura_XXXX.raw [--wav]
-    python3 analisa_captura.py take_XXXX.wav
+    python3 tools/analisa_captura.py captura_XXXX.raw [--wav]
+    python3 tools/analisa_captura.py take_XXXX.wav
 
 Mostra duração, pico/RMS por canal, se 3 == 4, buracos de zeros no meio do som (possível perda de
 pacotes) e saltos bruscos no canal seco; --wav grava <nome>_proc.wav (1/2, estéreo) e <nome>_seco.wav

@@ -32,8 +32,8 @@ opção de filmar com a câmera do celular. Uso pessoal (app não vai para a Pla
   (`libusb_wrap_sys_device`, sem descoberta). Armadilha: NÃO usar o auto-detach da libusb (o DISCONNECT_CLAIM
   dela exclui o driver "usbfs" → EBUSY se o Kotlin já tomou). 10 s: 480 002 quadros (48 024 Hz), 80 000
   pacotes de 96–112 bytes (6–7 quadros), 0 erros, float32 × 4 canais confirmado, 1≠2 (estéreo), 3=4 (seco
-  ~9 dB abaixo no pico), sem buracos nem saltos (`analisa_captura.py`). MIDI funcionando ao mesmo tempo.
-  Arquivos em `audio_teste/android/`. Aba Studio provisória: `src/screens/StudioTestTab.tsx`.
+  ~9 dB abaixo no pico), sem buracos nem saltos (`tools/analisa_captura.py`). MIDI funcionando ao mesmo tempo.
+  Arquivos em `local/audio_teste/android/`. Aba Studio provisória: `src/screens/StudioTestTab.tsx`.
 - `adb` pelo Wi-Fi cai quando a tela apaga (economia do Wi-Fi): manter a tela ligada ou usar o cabo para `pull`.
 - **Etapa 3: PASSOU (captura).** 10 min com o editor em uso: 28 800 137 quadros em 599,997 s (48 000,5 Hz),
   4 800 000 pacotes, 0 erros, sem buracos nem saltos. MIDI sem nenhuma falha durante a gravação.
@@ -68,14 +68,14 @@ Branch `feature/gravacao`. Precisa de APK novo (`npx expo run:android` ou EAS); 
   a cada 1 s CPU do processo e das 2 threads de áudio, taxa medida, bateria % e mA) e `onAudioStatus`.
 - **JS**: API em `modules/katana-usb/index.ts`; `src/audio/meter.ts` (testado) e `useRecorder.ts`;
   `StudioTestTab.tsx` = Gravar/Parar, formato, medidor dos 4 canais, contadores, CPU/bateria, lista dos WAV.
-- `analisa_captura.py` agora lê também os WAV do app (1/2/4 canais) e avisa cabeçalho desatualizado.
+- `tools/analisa_captura.py` agora lê também os WAV do app (1/2/4 canais) e avisa cabeçalho desatualizado.
 
 ### Teste de uma versão paralela (07/12 12:45–13:03; código em `git stash` "captura de verdade (versão master…)")
 Sem saber desta branch, a captura foi refeita na master com a mesma arquitetura (thread USB → fila de 4 MiB →
 thread de escrita, WAV float 32 processado + `_seco`) e testada no amp; depois foi descartada em favor desta.
 O que vale para qualquer versão:
 - **O motor dá conta:** 6 min 14 s com 1 pacote com erro em 3 milhões, 0 estouros da fila, 48 kHz exatos
-  (8000 pacotes/s = 48 000 quadros/s), sem buracos nem saltos (`audio_teste/android/tomadas/`).
+  (8000 pacotes/s = 48 000 quadros/s), sem buracos nem saltos (`local/audio_teste/android/tomadas/`).
 - **Quedas do USB = cabo/conector:** com o cabo USB-C num sentido o amp caiu 4 vezes em 4 min
   (`usbDeviceRemoved` + volta em 0,5 s com novo endereço, sem evento na porta do celular; status 5 = NO_DEVICE).
   **Invertendo o conector**, 6 min sem nenhuma queda. Uma queda derruba MIDI (bulkTransfer −1, fd morto) e áudio
@@ -84,7 +84,7 @@ O que vale para qualquer versão:
   refazer `adb connect` com o IP novo.
 
 ### Teste desta versão no celular (07/12 13:27, APK com todas as branches juntas)
-- Funciona: tomada de 87,3 s íntegra (`audio_teste/android/gravacoes/`), WAV válido, sem buracos/saltos,
+- Funciona: tomada de 87,3 s íntegra (`local/audio_teste/android/gravacoes/`), WAV válido, sem buracos/saltos,
   `lostFrames=0`; terminou com `reason=device` por **queda do USB** (72 pacotes com erro = só o instante).
 - As quedas voltaram (13:28:49 e 13:29:26, mesma assinatura: some e volta em 0,5 s). O Android não registra
   causa (sem acesso ao log do kernel sem root); descartado: controle térmico (SIOP limita o brilho a cada 10 s,
@@ -100,8 +100,8 @@ O que vale para qualquer versão:
    Pedais gravando e voltar. Conferir "Captura sem perdas" e CPU/bateria.
 4. Testes de erro: tirar o cabo gravando (o WAV deve ficar válido, motivo "amp desconectado").
 5. Puxar e analisar:
-   `adb pull /sdcard/Android/data/com.katanaeditor.app/files/gravacoes/ audio_teste/android/`
-   `python3 analisa_captura.py audio_teste/android/gravacoes/take_XXXX.wav` (e o `_seco.wav`).
+   `adb pull /sdcard/Android/data/com.katanaeditor.app/files/gravacoes/ local/audio_teste/android/`
+   `python3 tools/analisa_captura.py local/audio_teste/android/gravacoes/take_XXXX.wav` (e o `_seco.wav`).
 6. Longo: 30 min com "Estéreo + seco" para medir bateria/CPU (anotar % no começo e no fim).
 
 ## Validação antes de construir (em ordem; cada etapa descarta um risco)
@@ -151,7 +151,7 @@ Gravar 10 minutos com o editor em uso (mexer em knobs, trocar canal durante a gr
    música, `.sync.json` gravado pelo nativo, botão Mixar → `_mix.wav`), calibração "fone no captador" (só aparelhos) e
    "tocando". Teste 1: calibração tocando variou 56–157 ms entre rodadas (reação humana) → criado o modo captador
    (**ainda não testado**). O `.sync.json` falhou no 1º teste (permissão do expo-file-system; corrigido, falta testar).
-   Tomada `audio_teste/android/tocar_junto/take_20261207_142148*` + mixes feitos no PC com a música entrando em
+   Tomada `local/audio_teste/android/tocar_junto/take_20261207_142148*` + mixes feitos no PC com a música entrando em
    250–650 ms (usuário: 250 ms "quase perfeito, porém com atraso"; falta dizer qual soa no tempo).
    Próximo: testar calibração no captador, gravar tomada, Mixar no app e comparar.
 3. Importar backing track (ver "Backing track do YouTube" abaixo); decodificar e converter para

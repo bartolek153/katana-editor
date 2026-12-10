@@ -3,6 +3,7 @@ package config
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -62,5 +63,18 @@ func TestLoadEnv(t *testing.T) {
 	e, err := LoadEnv()
 	if err != nil || e.ParamPrefix != "/katana/prod/" || len(e.AppClientIDs) != 2 {
 		t.Fatalf("%+v %v", e, err)
+	}
+}
+
+func TestParseTemplateDelims(t *testing.T) {
+	for _, tpl := range []string{"[[.A]][[if .B]] [[.B]][[end]]", "{{.A}}{{if .B}} {{.B}}{{end}}"} {
+		x, err := ParseTemplate("t", tpl, "zero")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b strings.Builder
+		if err := x.Execute(&b, map[string]string{"A": "a", "B": "b"}); err != nil || b.String() != "a b" {
+			t.Fatalf("%q → %q %v", tpl, b.String(), err)
+		}
 	}
 }

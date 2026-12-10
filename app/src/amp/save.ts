@@ -1,7 +1,7 @@
 /**
  * Gravar o patch temporário num canal (PATCH_WRITE), na mesma sequência do BTS. Sem React (testável).
  *
- * O que o BTS faz ao clicar WRITE (bts_extract/html/js/businesslogic/bts/):
+ * O que o BTS faz ao clicar WRITE (local/bts_extract/html/js/businesslogic/bts/):
  *  - patch_controller.js:131-142  lê nome e destino do diálogo e chama sendPatchName + writePatch.
  *  - patch_controller.js:324-328  sendPatchName: DT1 20 00 00 00 = nome (ASCII, 16, completado com espaço).
  *  - patch_controller.js:359-391  writePatch: DT1 7F 00 01 04 = 00 nn (nn = nº do patch: 0 PANEL, 1-4 A, 5-8 B)

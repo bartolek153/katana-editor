@@ -1,5 +1,5 @@
 {
- "source": "gen_system.py (BTS address_map.js + export/item.json + layout.div)",
+ "source": "tools/gen_system.py (BTS address_map.js + export/item.json + layout.div)",
  "groups": {
   "COM": "10 00 00 00",
   "USB_COM": "10 00 02 00",

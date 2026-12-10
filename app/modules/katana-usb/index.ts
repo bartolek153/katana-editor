@@ -77,7 +77,7 @@ export type AudioInfo = {
  * Formato do WAV (sempre float 32 bits, 48 kHz — exatamente as amostras que o amp manda):
  * - stereo: canais 1/2 (som processado);
  * - stereo+dry: o estéreo + `<nome>_seco.wav` mono com a guitarra seca (canal 3) para re-amp/edição;
- * - quad: os 4 canais crus num arquivo só (diagnóstico; `analisa_captura.py` lê direto).
+ * - quad: os 4 canais crus num arquivo só (diagnóstico; `tools/analisa_captura.py` lê direto).
  */
 export type RecordingLayout = 'stereo' | 'stereo+dry' | 'quad';
 

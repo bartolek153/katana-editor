@@ -7,9 +7,9 @@ Captura (no host Linux, com o amp repassado para a VM Windows):
     sudo tshark -i usbmon1 -F pcap -w captura.pcap      # 1 = barramento do amp (lsusb)
 
 Uso:
-    python3 usbmon_sysex.py captura.pcap
-    python3 usbmon_sysex.py captura.pcap --devnum 12     # filtra um dispositivo
-    python3 usbmon_sysex.py captura.pcap --raw           # mostra também os pacotes USB crus
+    python3 tools/usbmon_sysex.py captura.pcap
+    python3 tools/usbmon_sysex.py captura.pcap --devnum 12     # filtra um dispositivo
+    python3 tools/usbmon_sysex.py captura.pcap --raw           # mostra também os pacotes USB crus
 
 Lê pcap clássico (não pcapng) com link type 189 ou 220 (usbmon). Sem dependências.
 Descobre sozinho se os bytes vêm empacotados em eventos USB-MIDI de 4 bytes ou crus,

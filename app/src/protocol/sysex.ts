@@ -1,5 +1,5 @@
 /**
- * SysEx Roland do Katana Gen 3 (Model ID 01 05 07), porte do katana.py.
+ * SysEx Roland do Katana Gen 3 (Model ID 01 05 07), porte do tools/katana.py.
  *   RQ1: F0 41 10 01 05 07 11 [a a a a] [s s s s] cs F7
  *   DT1: F0 41 10 01 05 07 12 [a a a a] [dados...] cs F7
  * Endereços e tamanhos são 4 bytes de 7 bits.

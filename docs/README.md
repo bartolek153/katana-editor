@@ -12,11 +12,12 @@ Os diagramas estão em Mermaid (o GitHub desenha direto no Markdown).
 | [dados.md](dados.md) | Formatos JSON e de áudio (presets, músicas, prefs, rotina, backup, `.sync.json`, `.video.json`, `session.json`) | modelo de dados |
 | [arquivos-android.md](arquivos-android.md) | Onde cada arquivo fica no celular (filesDir, cache, armazenamento externo, MediaStore) | árvore + fluxo entre pastas |
 | [telas.md](telas.md) | Navegação, abas, janelas, Configurações | mapa de navegação |
-| [backend-deploy.md](backend-deploy.md) | Backend na AWS: bootstrap OIDC, CI/CD (GitHub Actions), variáveis/secrets, Pages, SSM, custos | — |
+| [backend-deploy.md](backend-deploy.md) | Backend na AWS: passo a passo de criação (CLI/console), GitHub Actions, SSM, custos | — |
+| [backend-dados.md](backend-dados.md) | Backend: tabela do DynamoDB, status de posts/tomadas/reportes, quando cada coisa expira | — |
 | [testes.md](testes.md) | Testes automáticos, compilação/instalação, o que já foi testado no aparelho | — |
 
 Outras fontes no repositório:
 
 - [`CLAUDE.md`](../CLAUDE.md): diário técnico detalhado do projeto (descobertas, decisões, pendências).
-- [`PLANO_GRAVACAO.md`](../PLANO_GRAVACAO.md): plano e resultados da validação da captura de áudio.
+- [`docs/planos/PLANO_GRAVACAO.md`](planos/PLANO_GRAVACAO.md): plano e resultados da validação da captura de áudio.
 - Comentários no topo de cada arquivo de código: a explicação mais próxima do que o código faz.

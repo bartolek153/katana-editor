@@ -10,10 +10,10 @@ Envia SOMENTE pedidos de leitura (RQ1, comando 0x11). Nada é gravado no amp.
 Não precisa de bibliotecas: fala direto com o dispositivo ALSA raw MIDI.
 
 Uso:
-    python3 katana_probe.py                 # etapa 1: Model IDs 00 00 xx  (~1 min)
-    python3 katana_probe.py --deep          # etapa 2: Model IDs 00 xx yy  (~10-15 min)
-    python3 katana_probe.py --model "00 00 07"   # testa um Model ID específico
-    python3 katana_probe.py --dev /dev/snd/midiC2D0
+    python3 tools/katana_probe.py                 # etapa 1: Model IDs 00 00 xx  (~1 min)
+    python3 tools/katana_probe.py --deep          # etapa 2: Model IDs 00 xx yy  (~10-15 min)
+    python3 tools/katana_probe.py --model "00 00 07"   # testa um Model ID específico
+    python3 tools/katana_probe.py --dev /dev/snd/midiC2D0
 """
 import argparse
 import os

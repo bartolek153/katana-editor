@@ -7,6 +7,7 @@ import (
 	"text/template"
 	"unicode/utf8"
 
+	"github.com/bartolek153/katana-editor/backend/internal/config"
 	"github.com/bartolek153/katana-editor/backend/internal/githubissues"
 )
 
@@ -109,7 +110,7 @@ func issueData(it *item) IssueData {
 func (m *Module) renderBody(custom string, d IssueData) string {
 	var buf bytes.Buffer
 	if strings.TrimSpace(custom) != "" {
-		t, err := template.New("issue").Option("missingkey=error").Parse(custom)
+		t, err := config.ParseTemplate("issue", custom, "error")
 		if err == nil {
 			err = t.Execute(&buf, d)
 		}
