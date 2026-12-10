@@ -191,11 +191,11 @@ A Lambda relê o SSM a cada ~5 min.
 ## Passo 7. Lambdas e Function URL
 
 ```sh
-ROLE_ARN=arn:aws:iam::$CONTA:role/$NOME-app
+ROLE_ARN=arn:aws:iam::${CONTA}:role/$NOME-app
 VARS="Variables={KATANA_ENV=$ENV,KATANA_TABLE=$NOME,KATANA_MEDIA_BUCKET=$BUCKET,KATANA_PARAM_PREFIX=/katana/$ENV/,\
-KATANA_WORKER_FUNCTION=$NOME-worker,KATANA_WORKER_ARN=arn:aws:lambda:$AWS_REGION:$CONTA:function:$NOME-worker,\
+KATANA_WORKER_FUNCTION=$NOME-worker,KATANA_WORKER_ARN=arn:aws:lambda:$AWS_REGION:${CONTA}:function:$NOME-worker,\
 KATANA_USER_POOL_ID=$POOL,KATANA_APP_CLIENT_IDS=$APP_CLIENT\,$CLI_CLIENT,\
-KATANA_SCHEDULER_GROUP=$NOME,KATANA_SCHEDULER_ROLE_ARN=arn:aws:iam::$CONTA:role/$NOME-scheduler}"
+KATANA_SCHEDULER_GROUP=$NOME,KATANA_SCHEDULER_ROLE_ARN=arn:aws:iam::${CONTA}:role/$NOME-scheduler}"
 
 for fn in api worker; do
   aws logs create-log-group --log-group-name /aws/lambda/$NOME-$fn
@@ -228,8 +228,8 @@ Notas:
 
 ```sh
 aws scheduler create-schedule-group --name $NOME
-WORKER_ARN=arn:aws:lambda:$AWS_REGION:$CONTA:function:$NOME-worker
-SCHED_ROLE=arn:aws:iam::$CONTA:role/$NOME-scheduler
+WORKER_ARN=arn:aws:lambda:$AWS_REGION:${CONTA}:function:$NOME-worker
+SCHED_ROLE=arn:aws:iam::${CONTA}:role/$NOME-scheduler
 
 aws scheduler create-schedule --group-name $NOME --name refresh-ig-token \
   --schedule-expression 'rate(7 days)' --flexible-time-window Mode=FLEXIBLE,MaximumWindowInMinutes=60 \
@@ -275,7 +275,7 @@ sed "s/<CONTA>/$CONTA/g" docs/aws/gha-deploy-policy.json > /tmp/katana-aws/gha-d
 aws iam create-role --role-name katana-gha-deploy --assume-role-policy-document file:///tmp/katana-aws/gha-trust.json
 aws iam put-role-policy --role-name katana-gha-deploy --policy-name deploy --policy-document file:///tmp/katana-aws/gha-deploy-policy.json
 
-gh variable set AWS_DEPLOY_ROLE_ARN --body arn:aws:iam::$CONTA:role/katana-gha-deploy
+gh variable set AWS_DEPLOY_ROLE_ARN --body arn:aws:iam::${CONTA}:role/katana-gha-deploy
 gh variable set API_URL --body "<Function URL de prod>"
 ```
 No GitHub (web):
