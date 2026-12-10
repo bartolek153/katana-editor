@@ -1,6 +1,6 @@
 /**
- * Modelo de edição do BTS (ui.json = katana_ui.json, gerado por gen_ui.py):
- * controle -> endereço, codificação e texto mostrado. Porte de katana_gui.py.
+ * Modelo de edição do BTS (ui.json = data/katana_ui.json, gerado por tools/gen_ui.py):
+ * controle -> endereço, codificação e texto mostrado. Porte de tools/katana_gui.py.
  */
 import uiJson from '../data/ui.json';
 import { Addr, addOffset, parseAddr } from './sysex';

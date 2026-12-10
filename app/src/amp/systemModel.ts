@@ -1,6 +1,6 @@
 /**
  * Configurações globais do amp (região SYSTEM 10 00 ..), como o BTS mostra na janela SYSTEM.
- * Dados de system.json (gen_system.py). Sem React Native, testável.
+ * Dados de system.json (tools/gen_system.py). Sem React Native, testável.
  *
  * Os valores ficam numa memória de bytes (endereço linear -> byte), igual ao amp: assim a mesma
  * memória serve para as três memórias do GLOBAL EQ e as duas do LINE OUT CUSTOM.

@@ -184,7 +184,7 @@ p github/token      '<PAT fine-grained: só este repo, Issues: Read and write>' 
 p instagram/user_id '<id da conta do Instagram>'
 p instagram/token   '<token de longa duração>' SecureString
 ```
-Como obter o PAT e o token do Instagram: `PLANO_BACKEND.md` (seções de reportes e "Instagram: obter o ig user id e o
+Como obter o PAT e o token do Instagram: `docs/planos/PLANO_BACKEND.md` (seções de reportes e "Instagram: obter o ig user id e o
 token"). As labels do repo: `gh label create via-app --color 5319e7` (`bug` e `enhancement` já existem por padrão).
 A Lambda relê o SSM a cada ~5 min.
 

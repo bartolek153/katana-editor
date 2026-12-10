@@ -19,5 +19,5 @@ Os diagramas estão em Mermaid (o GitHub desenha direto no Markdown).
 Outras fontes no repositório:
 
 - [`CLAUDE.md`](../CLAUDE.md): diário técnico detalhado do projeto (descobertas, decisões, pendências).
-- [`PLANO_GRAVACAO.md`](../PLANO_GRAVACAO.md): plano e resultados da validação da captura de áudio.
+- [`docs/planos/PLANO_GRAVACAO.md`](planos/PLANO_GRAVACAO.md): plano e resultados da validação da captura de áudio.
 - Comentários no topo de cada arquivo de código: a explicação mais próxima do que o código faz.

@@ -1,7 +1,7 @@
 # Backend do Katana Editor
 
 API em Go (Lambda com Function URL), worker e a CLI `katana-cli`. Contrato: [`api/openapi.yaml`](api/openapi.yaml) e
-[`../PLANO_BACKEND.md`](../PLANO_BACKEND.md). Infraestrutura criada à mão: [`../docs/backend-deploy.md`](../docs/backend-deploy.md).
+[`docs/planos/PLANO_BACKEND.md`](../docs/planos/PLANO_BACKEND.md). Infraestrutura criada à mão: [`../docs/backend-deploy.md`](../docs/backend-deploy.md).
 
 ## Rodar e testar no PC
 ```sh

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-Gera um ícone SVG simples para cada tipo de efeito (pedais.json) em assets/icones/,
+Gera um ícone SVG simples para cada tipo de efeito (data/pedais.json) em assets/icones/,
 e uma galeria em assets/galeria.html.
 
 Desenhos originais: formato de pedal, cor aproximada do pedal de referência e o nome
 do efeito como o Katana chama. Nada de logos/marcas.
 Se existir uma foto em assets/pedais/<slug>.png, a galeria (e o app) usam a foto no lugar.
 
-    python3 gen_icons.py
+    python3 tools/gen_icons.py
 """
 import colorsys
 import hashlib
@@ -15,7 +15,7 @@ import html
 import json
 import os
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # raiz do repo (este arquivo está em tools/)
 OUT = os.path.join(ROOT, "assets", "icones")
 FOTOS = os.path.join(ROOT, "assets", "pedais")
 
@@ -142,7 +142,7 @@ def svg(nome, cor, formato):
 
 
 def main():
-    dados = json.load(open(os.path.join(ROOT, "pedais.json")))
+    dados = json.load(open(os.path.join(ROOT, "data", "data/pedais.json")))
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(FOTOS, exist_ok=True)
     cards = []
@@ -172,7 +172,7 @@ def main():
             ".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px}"
             "figure{margin:0;text-align:center}img{width:100px;height:133px}"
             "small{color:#999}</style><body><h1>Ícones dos efeitos — Katana Gen 3</h1>"
-            "<p>Desenhos gerados por gen_icons.py. Foto em assets/pedais/&lt;nome&gt;.png substitui o desenho.</p>"
+            "<p>Desenhos gerados por tools/gen_icons.py. Foto em assets/pedais/&lt;nome&gt;.png substitui o desenho.</p>"
             + "".join(cards) + "</body></html>")
     open(os.path.join(ROOT, "assets", "galeria.html"), "w").write(page)
     print(f"{len(feitos)} ícones em {OUT}; galeria em assets/galeria.html")

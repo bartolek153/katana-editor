@@ -2,7 +2,7 @@
 
 Código: `app/modules/katana-usb/android/src/main/cpp/` (captura), `app/modules/katana-player/` (player,
 mix, vídeo, BPM), `app/native/tuner/` (afinador), `app/src/{audio,player,video,tuner}/` (lógica JS).
-Plano e resultados dos testes de validação: [`PLANO_GRAVACAO.md`](../PLANO_GRAVACAO.md).
+Plano e resultados dos testes de validação: [`docs/planos/PLANO_GRAVACAO.md`](planos/PLANO_GRAVACAO.md).
 
 ## 1. O que o amp manda pelo USB
 

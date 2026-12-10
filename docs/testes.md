@@ -73,8 +73,8 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 - No **Expo Go** a interface abre com o amp simulado (sem módulos nativos: sem USB, captura, player).
 - O celular tem uma porta USB-C só: com o amp ligado, use `adb` pelo Wi-Fi
   (`adb tcpip 5555` com o cabo, depois `adb connect <ip-do-celular>:5555`). O Wi-Fi do adb cai quando a tela apaga.
-- Dados gerados do BTS: `python3 gen_app_data.py` (raiz) atualiza `app/src/data/` se `katana_ui.json`,
-  `pedais.json` ou os ícones mudarem; `python3 gen_system.py` para `system.json`; `python3 gen_app_icon.py`
+- Dados gerados do BTS: `python3 tools/gen_app_data.py` (raiz) atualiza `app/src/data/` se `data/katana_ui.json`,
+  `data/pedais.json` ou os ícones mudarem; `python3 tools/gen_system.py` para `system.json`; `python3 tools/gen_app_icon.py`
   para os ícones do app (exigem `prebuild` + nova compilação).
 
 ## 3. Status no aparelho

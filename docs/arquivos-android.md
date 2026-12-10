@@ -116,8 +116,8 @@ flowchart LR
 ## Como puxar para o PC
 
 ```sh
-adb pull /sdcard/Android/data/com.katanaeditor.app/files/gravacoes/ audio_teste/android/
-python3 analisa_captura.py audio_teste/android/gravacoes/take_XXXX.wav
+adb pull /sdcard/Android/data/com.katanaeditor.app/files/gravacoes/ local/audio_teste/android/
+python3 tools/analisa_captura.py local/audio_teste/android/gravacoes/take_XXXX.wav
 ```
 
 `files/` e `cache/` internos só são acessíveis com `adb shell run-as com.katanaeditor.app` (o APK é assinado

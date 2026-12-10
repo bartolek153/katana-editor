@@ -4,18 +4,18 @@ Fala com o BOSS Katana Gen 3 pelo raw MIDI do ALSA (Linux), sem dependências.
 Protocolo descoberto na captura usbmon do BOSS Tone Studio (ver CLAUDE.md).
 
 Uso:
-    python3 katana.py info                    # patch atual + nomes dos patches (só leitura)
-    python3 katana.py read 20000600 10        # RQ1: lê 10 bytes a partir de 20 00 06 00
-    python3 katana.py listen                  # ativa modo editor e mostra o que o amp notifica
-    python3 katana.py write 20000600 3C       # DT1: GAIN = 0x3C (só endereços conhecidos)
-    python3 katana.py patch 2                 # troca para o patch 2
-    python3 katana.py fx                      # estado dos 5 efeitos
-    python3 katana.py fx booster              # liga/desliga (alterna) o booster
-    python3 katana.py fx mod on|off           # liga ou desliga
-    python3 katana.py fx delay vermelho       # escolhe a variação: verde, vermelho, amarelo
-    python3 katana.py fx booster tipos        # lista os tipos de efeito possíveis
-    python3 katana.py fx booster tipo t-scream          # troca o tipo da cor ativa
-    python3 katana.py fx mod tipo chorus amarelo        # troca o tipo de uma cor específica
+    python3 tools/katana.py info                    # patch atual + nomes dos patches (só leitura)
+    python3 tools/katana.py read 20000600 10        # RQ1: lê 10 bytes a partir de 20 00 06 00
+    python3 tools/katana.py listen                  # ativa modo editor e mostra o que o amp notifica
+    python3 tools/katana.py write 20000600 3C       # DT1: GAIN = 0x3C (só endereços conhecidos)
+    python3 tools/katana.py patch 2                 # troca para o patch 2
+    python3 tools/katana.py fx                      # estado dos 5 efeitos
+    python3 tools/katana.py fx booster              # liga/desliga (alterna) o booster
+    python3 tools/katana.py fx mod on|off           # liga ou desliga
+    python3 tools/katana.py fx delay vermelho       # escolhe a variação: verde, vermelho, amarelo
+    python3 tools/katana.py fx booster tipos        # lista os tipos de efeito possíveis
+    python3 tools/katana.py fx booster tipo t-scream          # troca o tipo da cor ativa
+    python3 tools/katana.py fx mod tipo chorus amarelo        # troca o tipo de uma cor específica
 Opções: --dev /dev/snd/midiC0D0 (padrão: acha o KATANA3 sozinho)
 """
 import argparse
@@ -35,12 +35,12 @@ FX_ON = [0x20, 0x00, 0x08, 0x00]     # + FX_SW[n]: 00 desligado / 01 ligado
 FX_SW = [0, 1, 2, 3, 5]              # 08 04 é DELAY2 (delay do solo), REVERB é 08 05
 FX_TYPE_BASE = [0x0A, 0x10, 0x16, 0x28, 0x34]   # tipo da cor v: 20 00 (base + 2v) 00
 FX_ENUM = ["BOOSTER_TYPE", "FX_TYPE", "FX_TYPE", "DELAY_TYPE", "REVERB_TYPE"]
-MAP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "katana_map.json")
+MAP_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "data/katana_map.json")
 FX_VAR = [0x20, 0x00, 0x04, 0x00]    # + n: variação 0..2 (cor do botão)
 FX_KNOB = [0x20, 0x01, 0x1C, 0x00]   # + n: posição do knob do efeito
 
 # Escritas liberadas: o que vimos o BTS/painel usar + tudo que está no mapa oficial do BTS
-# (katana_map.json, gerado por gen_map.py a partir do address_map.js).
+# (data/katana_map.json, gerado por tools/gen_map.py a partir do address_map.js).
 KNOWN_WRITES = {
     (0x7F, 0x00, 0x00, 0x01): "modo editor (01 = liga)",
     (0x7F, 0x00, 0x01, 0x00): "troca de patch (2 bytes: 00 nn)",
@@ -58,7 +58,7 @@ _MAP = None
 
 
 def bts_map():
-    """{(a,b,c,d): parâmetro} + enums, do katana_map.json (vazio se não existir)"""
+    """{(a,b,c,d): parâmetro} + enums, do data/katana_map.json (vazio se não existir)"""
     global _MAP
     if _MAP is None:
         try:
@@ -207,7 +207,7 @@ def type_addr(n, v):
 def type_names(n):
     names = bts_map()[1].get(FX_ENUM[n])
     if not names:
-        raise SystemExit("katana_map.json não encontrado: rode python3 gen_map.py")
+        raise SystemExit("data/katana_map.json não encontrado: rode python3 tools/gen_map.py")
     return names
 
 

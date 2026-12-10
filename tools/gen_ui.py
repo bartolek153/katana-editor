@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Gera katana_ui.json: o modelo de edição do BOSS Tone Studio (quais controles cada tipo de
+Gera data/katana_ui.json: o modelo de edição do BOSS Tone Studio (quais controles cada tipo de
 efeito tem, rótulos, faixas, listas de valores e formatos), lido de
-bts_extract/html/export/{item.json,layout.div} + katana_map.json.
+local/bts_extract/html/export/{item.json,layout.div} + data/katana_map.json.
 
-    python3 gen_ui.py [bts_extract] [katana_ui.json]
+    python3 tools/gen_ui.py [local/bts_extract] [data/katana_ui.json]
 
 Só lê texto; nada do BTS é executado.
 """
@@ -13,6 +13,8 @@ import os
 import re
 import sys
 from html.parser import HTMLParser
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # raiz do repo (este arquivo está em tools/)
 
 VOID = {"br", "img", "input", "hr", "meta", "link", "source", "wbr", "area", "col", "embed"}
 
@@ -102,11 +104,11 @@ SECTIONS = [
 
 
 def main():
-    src = sys.argv[1] if len(sys.argv) > 1 else "bts_extract"
-    out = sys.argv[2] if len(sys.argv) > 2 else "katana_ui.json"
+    src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "local", "local/bts_extract")
+    out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "data", "data/katana_ui.json")
     items = json.load(open(f"{src}/html/export/item.json", encoding="utf-8"))
     dom = DOM(f"{src}/html/export/layout.div")
-    amap = json.load(open("katana_map.json"))
+    amap = json.load(open(os.path.join(ROOT, "data", "data/katana_map.json")))
     B = dom.byid
 
     # grupos do patch temporário: nome -> endereço base, parâmetros por índice

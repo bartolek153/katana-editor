@@ -2,14 +2,14 @@
 """
 GUI de teste (Tkinter, sem dependências) para o BOSS Katana Gen 3 no Linux.
 
-    python3 katana_gui.py
+    python3 tools/katana_gui.py
 
 Abas:
   Painel  — canal, AMP, e os 5 efeitos (liga, cor ativa, tipo de cada cor)
   Efeitos — todos os subparâmetros de cada efeito/tipo, como no BOSS Tone Studio:
             BOOSTER, MOD, FX, DELAY, DELAY 2, REVERB, PEDAL FX, EQ 1/2, NS, SOLO, CONTOUR, SEND/RETURN
   Chain   — ordem dos efeitos
-O modelo de edição vem de katana_ui.json (gen_ui.py) e katana_map.json (gen_map.py).
+O modelo de edição vem de data/katana_ui.json (tools/gen_ui.py) e data/katana_map.json (tools/gen_map.py).
 Liga o modo editor e acompanha o painel do amp. Nada é salvo no canal.
 """
 import json
@@ -20,7 +20,7 @@ from tkinter import ttk
 
 import katana as k
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # raiz do repo (este arquivo está em tools/)
 AMP_TYPES = ["ACOUSTIC", "CLEAN", "PUSHED", "CRUNCH", "LEAD", "BROWN"]  # ordem do layout do BTS
 AMP_KNOBS = ["GAIN", "VOLUME", "BASS", "MIDDLE", "TREBLE", "PRESENCE"]  # 20 00 06 00..05
 COR_HEX = ["#2e9d3a", "#c8312b", "#d9a400"]
@@ -99,9 +99,9 @@ class App:
         self.amp = k.Amp(k.find_dev())
         self.enums = k.bts_map()[1]
         try:
-            self.ui = json.load(open(os.path.join(ROOT, "katana_ui.json")))
+            self.ui = json.load(open(os.path.join(ROOT, "data", "data/katana_ui.json")))
         except FileNotFoundError:
-            raise SystemExit("katana_ui.json não encontrado: rode python3 gen_ui.py")
+            raise SystemExit("data/katana_ui.json não encontrado: rode python3 tools/gen_ui.py")
         self.gbase = {g: lin([int(x, 16) for x in a.split()]) for g, a in self.ui["groups"].items()}
         self.secs = {s["key"]: s for s in self.ui["sections"]}
         self.loading = False
@@ -358,7 +358,7 @@ class App:
         if not tipo:
             return
         try:
-            ped = json.load(open(os.path.join(ROOT, "pedais.json")))
+            ped = json.load(open(os.path.join(ROOT, "data", "data/pedais.json")))
         except FileNotFoundError:
             return
         for s in ped["secoes"].values():

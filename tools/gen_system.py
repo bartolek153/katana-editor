@@ -4,14 +4,14 @@ Gera app/src/data/system.json: as configurações globais do amp (região SYSTEM
 BOSS Tone Studio mostra na janela SYSTEM, com os mesmos rótulos, faixas e listas.
 
 Fontes (só leitura, nada do BTS é executado):
-  bts_extract/html/export/item.json   controle -> parâmetro ("SYSTEM%GRUPO%deslocamento")
-  bts_extract/html/export/layout.div  rótulos, opções dos selects, botões, fórmulas de exibição
-  katana_map.json                     endereço, tamanho, mín/máx/offset de cada parâmetro (address_map.js)
-  bts_extract/html/js/businesslogic/ktn/model_info.js  o que cada modelo esconde
+  local/bts_extract/html/export/item.json   controle -> parâmetro ("SYSTEM%GRUPO%deslocamento")
+  local/bts_extract/html/export/layout.div  rótulos, opções dos selects, botões, fórmulas de exibição
+  data/katana_map.json                     endereço, tamanho, mín/máx/offset de cada parâmetro (address_map.js)
+  local/bts_extract/html/js/businesslogic/ktn/model_info.js  o que cada modelo esconde
 
 O que fica de fora (escondido pelo BTS no Katana-50 Gen 3 ou interno), ver HIDDEN abaixo.
 
-    python3 gen_system.py [bts_extract]
+    python3 tools/gen_system.py [local/bts_extract]
 """
 import json
 import os
@@ -20,7 +20,7 @@ import sys
 
 from gen_ui import DOM, find_all, text_of
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # raiz do repo (este arquivo está em tools/)
 OUT = os.path.join(ROOT, "app", "src", "data", "system.json")
 
 # Seções do app, na ordem do menu SYSTEM do BTS. Cada item: id do controle no item.json.
@@ -115,15 +115,15 @@ def lin(a):
 
 
 def main():
-    src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "bts_extract")
+    src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "local", "local/bts_extract")
     d = ROOT
     while not os.path.isdir(src) and os.path.dirname(d) != d:
         d = os.path.dirname(d)  # git worktree (.claude/worktrees/x): a pasta não versionada fica no repo principal
-        src = os.path.join(d, "bts_extract")
+        src = os.path.join(d, "local", "local/bts_extract")
     items = json.load(open(f"{src}/html/export/item.json", encoding="utf-8"))
     dom = DOM(f"{src}/html/export/layout.div")
     B = dom.byid
-    amap = json.load(open(os.path.join(ROOT, "katana_map.json")))
+    amap = json.load(open(os.path.join(ROOT, "data", "data/katana_map.json")))
 
     groups, gbase = {}, {}
     for p in amap["params"]:
@@ -219,7 +219,7 @@ def main():
     init = [[p["addr"], p["init"] + p["display_offset"]] for g in groups for p in groups[g]]
 
     data = {
-        "source": "gen_system.py (BTS address_map.js + export/item.json + layout.div)",
+        "source": "tools/gen_system.py (BTS address_map.js + export/item.json + layout.div)",
         "groups": {g: gbase[g] for g in sorted(groups, key=lambda g: lin(gbase[g]))},
         "blocks": blocks,
         "sections": out_secs,

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 /**
  * Testes do protocolo (node:test, rodar com `npm test`).
- * Mensagens esperadas copiadas da captura real do BTS (cap_sysex.txt, 06/12).
+ * Mensagens esperadas copiadas da captura real do BTS (docs/capturas/cap_sysex.txt, 06/12).
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

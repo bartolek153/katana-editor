@@ -80,12 +80,17 @@ fundo use um fone Bluetooth (a porta USB fica com o amp).
 │   │   └── katana-player/       Kotlin: decodificação, player, Sonic, mix, BPM, vídeo, looper, exportação
 │   ├── native/tuner/            afinador em C (YIN) + testes
 │   └── plugins/                 config plugins do Expo (filtro USB, Compartilhar, paisagem nos dois sentidos)
-├── docs/                        documentação de engenharia
+├── backend/                     API e worker em Go (Lambda), katana-cli, contrato OpenAPI
 ├── landing/                     página de apresentação do app (index.html + imagens)
+├── tools/                       ferramentas Python da engenharia reversa e geradores (abaixo)
+├── data/                        dados derivados do BTS (katana_map.json, katana_ui.json) e pedais.json
 ├── assets/                      ícones dos pedais (desenhos próprios) e do app
-├── katana.py, katana_gui.py ... ferramentas Python da engenharia reversa (abaixo)
-├── CLAUDE.md                    diário técnico do projeto
-└── PLANO_GRAVACAO.md            plano e resultados da captura de áudio
+├── docs/                        documentação de engenharia
+│   ├── planos/                  PLANO_BACKEND.md, PLANO_GRAVACAO.md
+│   ├── capturas/                capturas usbmon e notificações do amp usadas na engenharia reversa
+│   └── aws/                     políticas IAM e ciclo de vida do S3
+├── local/                       fora do git: material do BTS, gravações de teste, arquivos pessoais
+└── CLAUDE.md                    diário técnico do projeto
 ```
 
 ## Ferramentas da engenharia reversa (Python, Linux)
@@ -94,26 +99,26 @@ Sem dependências externas; falam com o amp pelo raw MIDI do ALSA (`/dev/snd/mid
 
 | Ferramenta | Para quê |
 |---|---|
-| `katana.py` | cliente de linha de comando: `info`, `read ADDR N`, `listen` (modo editor + notificações), `write` (só endereços do mapa), `patch N`, `fx ...` |
-| `katana_gui.py` | GUI Tkinter de teste: painel, todos os parâmetros dos efeitos, chain |
-| `katana_probe.py` | sonda de Model ID por RQ1 (só leitura) — usada para descobrir `01 05 07` |
-| `usbmon_sysex.py` | extrai SysEx de uma captura `usbmon` (pcap), detecta o empacotamento USB-MIDI |
-| `gen_map.py` | gera `katana_map.json` (todos os parâmetros) do `address_map.js` do BTS |
-| `gen_ui.py` | gera `katana_ui.json` (modelo de edição: controles, rótulos, páginas, chain) do BTS |
-| `gen_system.py` | gera `app/src/data/system.json` (configurações globais) |
-| `gen_app_data.py` | copia/gera os dados do app em `app/src/data/` |
-| `gen_icons.py` | desenha os ícones SVG dos 67 tipos de efeito (`assets/icones/`) |
-| `gen_app_icon.py` | gera os ícones do app |
-| `analisa_captura.py` | confere capturas/WAV do app: taxa, buracos, saltos, níveis por canal |
+| `tools/katana.py` | cliente de linha de comando: `info`, `read ADDR N`, `listen` (modo editor + notificações), `write` (só endereços do mapa), `patch N`, `fx ...` |
+| `tools/katana_gui.py` | GUI Tkinter de teste: painel, todos os parâmetros dos efeitos, chain |
+| `tools/katana_probe.py` | sonda de Model ID por RQ1 (só leitura) — usada para descobrir `01 05 07` |
+| `tools/usbmon_sysex.py` | extrai SysEx de uma captura `usbmon` (pcap), detecta o empacotamento USB-MIDI |
+| `tools/gen_map.py` | gera `data/katana_map.json` (todos os parâmetros) do `address_map.js` do BTS |
+| `tools/gen_ui.py` | gera `data/katana_ui.json` (modelo de edição: controles, rótulos, páginas, chain) do BTS |
+| `tools/gen_system.py` | gera `app/src/data/system.json` (configurações globais) |
+| `tools/gen_app_data.py` | copia/gera os dados do app em `app/src/data/` |
+| `tools/gen_icons.py` | desenha os ícones SVG dos 67 tipos de efeito (`assets/icones/`) |
+| `tools/gen_app_icon.py` | gera os ícones do app |
+| `tools/analisa_captura.py` | confere capturas/WAV do app: taxa, buracos, saltos, níveis por canal |
 
 Os scripts `gen_*` leem a interface HTML/JS embutida no instalador do BOSS Tone Studio, extraída localmente
-para `bts_extract/`. Esse material é da BOSS/Roland e **não está no repositório** (`.gitignore`).
+para `local/bts_extract/`. Esse material é da BOSS/Roland e **não está no repositório** (`.gitignore`).
 
 ## Backend (em construção)
 
 API em Go na AWS (Lambda + Function URL, DynamoDB, S3, Cognito) para presets na nuvem, tomadas, posts no Instagram e
 reporte de bugs; infraestrutura configurada à mão (guia e políticas IAM em `docs/`), CI/CD no GitHub Actions com OIDC (sem chaves no repo) e a
-landing publicada no GitHub Pages. Plano em [`PLANO_BACKEND.md`](PLANO_BACKEND.md); como pôr no ar em
+landing publicada no GitHub Pages. Plano em [`docs/planos/PLANO_BACKEND.md`](docs/planos/PLANO_BACKEND.md); como pôr no ar em
 [docs/backend-deploy.md](docs/backend-deploy.md).
 
 ## Documentação
