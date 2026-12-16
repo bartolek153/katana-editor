@@ -3,10 +3,10 @@ info:
   title: Katana Editor API
   version: 0.1.0
   description: |
-    Backend do Katana Editor (app Android que edita o BOSS Katana Gen 3 pelo USB).
-    Presets na nuvem, tomadas sincronizadas no S3, publicação de Reels no Instagram e reporte de bugs/ideias
-    como issues no GitHub. Autenticação: access token do Amazon Cognito (`Authorization: Bearer`).
-    Contrato da implementação: mudanças aqui são combinadas antes (ver docs/planos/PLANO_BACKEND.md).
+    Backend of Katana Editor (an Android app that edits the BOSS Katana Gen 3 over USB).
+    Cloud presets, takes synced to S3, Instagram Reels publishing and bug/idea reports as GitHub issues.
+    Authentication: Amazon Cognito access token (`Authorization: Bearer`).
+    Implementation contract: changes here are agreed beforehand (see docs/plans/BACKEND_PLAN.md).
 servers:
   - url: https://{functionUrl}
     variables:
@@ -14,18 +14,18 @@ servers:
 security:
   - cognito: []
 tags:
-  - { name: sistema }
+  - { name: system }
   - { name: presets }
-  - { name: tomadas }
+  - { name: takes }
   - { name: instagram }
-  - { name: reportes }
+  - { name: reports }
 
 paths:
   /v1/health:
     get:
-      tags: [sistema]
+      tags: [system]
       security: []
-      summary: Saúde do serviço (smoke test do deploy)
+      summary: Service health (deploy smoke test)
       responses:
         '200':
           description: OK
@@ -41,8 +41,8 @@ paths:
                   time: { type: string, format: date-time }
   /v1/me:
     get:
-      tags: [sistema]
-      summary: Quem está logado
+      tags: [system]
+      summary: Who is signed in
       responses:
         '200':
           description: OK
@@ -61,11 +61,11 @@ paths:
   /v1/presets:
     get:
       tags: [presets]
-      summary: Lista presets (incremental)
+      summary: List presets (incremental)
       parameters:
         - name: since
           in: query
-          description: ms epoch; devolve só os alterados depois (inclui apagados com deleted=true). Sem since = todos os não apagados.
+          description: ms epoch; returns only the ones changed after it (including deleted ones with deleted=true). No since = every non-deleted preset.
           schema: { type: integer, format: int64 }
       responses:
         '200':
@@ -77,18 +77,18 @@ paths:
                 required: [presets, now]
                 properties:
                   presets: { type: array, items: { $ref: '#/components/schemas/Preset' } }
-                  now: { type: integer, format: int64, description: usar como próximo since }
+                  now: { type: integer, format: int64, description: use as the next since }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /v1/presets/{id}:
     parameters:
       - $ref: '#/components/parameters/Id'
     put:
       tags: [presets]
-      summary: Cria ou atualiza um preset
+      summary: Create or update a preset
       parameters:
         - name: If-Match
           in: header
-          description: versão atual esperada; ausente = criar (409 se já existir)
+          description: expected current version; absent = create (409 if it already exists)
           schema: { type: string }
       requestBody:
         required: true
@@ -97,7 +97,7 @@ paths:
             schema: { $ref: '#/components/schemas/PresetInput' }
       responses:
         '200':
-          description: Gravado (versão nova)
+          description: Stored (new version)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Preset' }
@@ -106,24 +106,24 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
     delete:
       tags: [presets]
-      summary: Apaga (tombstone; some de vez em 30 dias)
+      summary: Delete (tombstone; gone for good after 30 days)
       parameters:
         - name: If-Match
           in: header
           required: true
           schema: { type: string }
       responses:
-        '204': { description: Apagado }
+        '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
-  # ---------------- tomadas ----------------
+  # ---------------- takes ----------------
   /v1/takes:
     get:
-      tags: [tomadas]
-      summary: Lista tomadas sincronizadas
-      description: Mais recentes primeiro; sem syncJson (ver GET /v1/takes/{id}).
+      tags: [takes]
+      summary: List synced takes
+      description: Newest first; without syncJson (see GET /v1/takes/{id}).
       responses:
         '200':
           description: OK
@@ -136,13 +136,13 @@ paths:
                   takes: { type: array, items: { $ref: '#/components/schemas/Take' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
-      tags: [tomadas]
-      summary: Registra uma tomada e devolve URLs de upload
+      tags: [takes]
+      summary: Register a take and return upload URLs
       description: |
-        Id já existente: pronta = 409; pendente (envio interrompido) = recomeça (apaga os arquivos já enviados
-        e devolve URLs novas). contentType por kind: m4a audio/mp4, video video/mp4, wav/mix/dry audio/wav
-        (vazio = o do kind). Limites no SSM: takes/max_bytes (por arquivo), takes/max_total_bytes (soma),
-        takes/allowed_kinds. syncJson até 64 KB.
+        Existing id: ready = 409; pending (interrupted upload) = starts over (deletes the files already uploaded
+        and returns new URLs). contentType per kind: m4a audio/mp4, video video/mp4, wav/mix/dry audio/wav
+        (empty = the kind's). Limits in SSM: takes/max_bytes (per file), takes/max_total_bytes (sum),
+        takes/allowed_kinds. syncJson up to 64 KB.
       requestBody:
         required: true
         content:
@@ -150,7 +150,7 @@ paths:
             schema: { $ref: '#/components/schemas/TakeInput' }
       responses:
         '201':
-          description: Criada (status pending até /complete)
+          description: Created (status pending until /complete)
           content:
             application/json:
               schema:
@@ -173,8 +173,8 @@ paths:
     parameters:
       - $ref: '#/components/parameters/Id'
     get:
-      tags: [tomadas]
-      summary: Tomada com URLs de download (1 h)
+      tags: [takes]
+      summary: Take with download URLs (1 h)
       responses:
         '200':
           description: OK
@@ -196,27 +196,27 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
-      tags: [tomadas]
-      summary: Apaga a tomada e os arquivos
+      tags: [takes]
+      summary: Delete the take and its files
       responses:
-        '204': { description: Apagada }
+        '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /v1/takes/{id}/complete:
     parameters:
       - $ref: '#/components/parameters/Id'
     post:
-      tags: [tomadas]
-      summary: Confere os arquivos enviados e marca a tomada como pronta
+      tags: [takes]
+      summary: Check the uploaded files and mark the take as ready
       responses:
         '200':
-          description: Pronta
+          description: Ready
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Take' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Algum arquivo não chegou ou tem tamanho diferente
+          description: A file did not arrive or has a different size
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorBody' }
@@ -225,7 +225,7 @@ paths:
   /v1/posts:
     get:
       tags: [instagram]
-      summary: Lista posts (mais recentes primeiro)
+      summary: List posts (newest first)
       responses:
         '200':
           description: OK
@@ -239,7 +239,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [instagram]
-      summary: Publica agora ou agenda um Reel com o vídeo de uma tomada
+      summary: Publish now or schedule a Reel with a take's video
       requestBody:
         required: true
         content:
@@ -247,7 +247,7 @@ paths:
             schema: { $ref: '#/components/schemas/PostInput' }
       responses:
         '202':
-          description: Na fila (queued) ou agendado (scheduled)
+          description: Queued (queued) or scheduled (scheduled)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Post' }
@@ -257,7 +257,7 @@ paths:
   /v1/posts/preview-caption:
     get:
       tags: [instagram]
-      summary: Legenda gerada pelo modelo (para editar no app)
+      summary: Caption rendered from the template (to edit in the app)
       parameters:
         - name: takeId
           in: query
@@ -280,7 +280,7 @@ paths:
       - $ref: '#/components/parameters/Id'
     get:
       tags: [instagram]
-      summary: Estado de um post
+      summary: A post's state
       responses:
         '200':
           description: OK
@@ -291,10 +291,10 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
       tags: [instagram]
-      summary: Cancela um post agendado
+      summary: Cancel a scheduled post
       responses:
         '200':
-          description: Cancelado
+          description: Canceled
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Post' }
@@ -302,11 +302,11 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
-  # ---------------- reportes ----------------
+  # ---------------- reports ----------------
   /v1/reports:
     post:
-      tags: [reportes]
-      summary: Cria um reporte de bug ou ideia (anexos vão por URL assinada)
+      tags: [reports]
+      summary: Create a bug or idea report (attachments go through a signed URL)
       requestBody:
         required: true
         content:
@@ -314,7 +314,7 @@ paths:
             schema: { $ref: '#/components/schemas/ReportInput' }
       responses:
         '201':
-          description: Criado; se houver print, subir em screenshotUpload e depois chamar /submit
+          description: Created; if there is a screenshot, upload it to screenshotUpload and then call /submit
           content:
             application/json:
               schema:
@@ -330,13 +330,13 @@ paths:
     parameters:
       - $ref: '#/components/parameters/Id'
     post:
-      tags: [reportes]
-      summary: Cria a issue no GitHub (idempotente)
+      tags: [reports]
+      summary: Create the GitHub issue (idempotent)
       description: |
-        Se já tem issue, devolve a mesma. 409 = outro /submit do mesmo reporte em andamento (trava de 1 min).
+        If the issue already exists, returns it. 409 = another /submit of the same report in progress (1 min lock).
       responses:
         '200':
-          description: Issue criada
+          description: Issue created
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Report' }
@@ -344,7 +344,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '502':
-          description: GitHub recusou ou fora do ar (tentar de novo)
+          description: GitHub refused or is down (try again)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorBody' }
@@ -352,8 +352,8 @@ paths:
     parameters:
       - $ref: '#/components/parameters/Id'
     get:
-      tags: [reportes]
-      summary: Reporte com links (1 h) para log e print (privados)
+      tags: [reports]
+      summary: Report with links (1 h) to the log and screenshot (private)
       responses:
         '200':
           description: OK
@@ -383,19 +383,19 @@ components:
       schema: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$' }
   responses:
     BadRequest:
-      description: Requisição inválida
+      description: Invalid request
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBody' } } }
     Unauthorized:
-      description: Sem token, token inválido (code=unauthorized) ou expirado (code=token_expired)
+      description: No token, invalid token (code=unauthorized) or expired (code=token_expired)
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBody' } } }
     NotFound:
-      description: Não encontrado
+      description: Not found
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBody' } } }
     Conflict:
-      description: Versão diferente ou estado não permite; error.current traz o estado atual
+      description: Different version or the state does not allow it; error.current carries the current state
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBody' } } }
     RateLimited:
-      description: Limite diário atingido
+      description: Daily limit reached
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBody' } } }
   schemas:
     ErrorBody:
@@ -410,7 +410,7 @@ components:
               type: string
               enum: [bad_request, unauthorized, token_expired, not_found, conflict, too_large, rate_limited, upstream, internal]
             message: { type: string }
-            current: { description: estado atual do recurso (409) }
+            current: { description: current state of the resource (409) }
     Presigned:
       type: object
       required: [url, method, expiresAt]
@@ -421,7 +421,7 @@ components:
         expiresAt: { type: string, format: date-time }
     PatchDump:
       type: object
-      description: 'Patch inteiro do amp (como app/src/amp/patch.ts): endereço do bloco "20 00 06 00" → bytes 0–127.'
+      description: 'Whole amp patch (as in app/src/amp/patch.ts): block address "20 00 06 00" → bytes 0–127.'
       additionalProperties:
         type: array
         items: { type: integer, minimum: 0, maximum: 127 }
@@ -432,8 +432,8 @@ components:
       properties:
         name: { type: string, maxLength: 64 }
         tag: { type: string, maxLength: 32 }
-        created: { type: integer, format: int64, description: ms epoch (do app) }
-        from: { type: string, maxLength: 32, description: 'ex. "A: CH1"' }
+        created: { type: integer, format: int64, description: ms epoch (from the app) }
+        from: { type: string, maxLength: 32, description: 'e.g. "A: CH1"' }
         dump: { $ref: '#/components/schemas/PatchDump' }
     Preset:
       allOf:
@@ -443,7 +443,7 @@ components:
           properties:
             id: { type: string }
             version: { type: integer, format: int64 }
-            updatedAt: { type: integer, format: int64, description: ms epoch (do servidor) }
+            updatedAt: { type: integer, format: int64, description: ms epoch (from the server) }
             deleted: { type: boolean }
     TakeFile:
       type: object
@@ -461,7 +461,7 @@ components:
       properties:
         id: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$' }
         title: { type: string, maxLength: 120 }
-        syncJson: { type: object, description: 'o .sync.json da tomada (timbre, música, alinhamento)' }
+        syncJson: { type: object, description: "the take's .sync.json (tone, song, alignment)" }
         files: { type: array, minItems: 1, maxItems: 8, items: { $ref: '#/components/schemas/TakeFile' } }
     Take:
       type: object
@@ -479,9 +479,9 @@ components:
       additionalProperties: false
       properties:
         takeId: { type: string }
-        file: { type: string, description: nome do arquivo de vídeo da tomada (padrão = o de kind video) }
-        caption: { type: string, maxLength: 2200, description: vazio = modelo do SSM }
-        publishAt: { type: string, format: date-time, description: ausente = agora; até 75 dias à frente }
+        file: { type: string, description: name of the take's video file (default = the one with kind video) }
+        caption: { type: string, maxLength: 2200, description: empty = the SSM template }
+        publishAt: { type: string, format: date-time, description: absent = now; up to 75 days ahead }
     Post:
       type: object
       required: [id, takeId, caption, status, createdAt]
@@ -494,7 +494,7 @@ components:
         status:
           type: string
           enum: [scheduled, queued, processing, published, failed, canceled]
-          description: "queued = publicar agora; scheduled = agendado (publishAt); processing = o worker está publicando; published, failed (mensagem em error) e canceled são finais. Só scheduled pode ser cancelado. Detalhes em docs/backend-dados.md."
+          description: "queued = publish now; scheduled = scheduled (publishAt); processing = the worker is publishing; published, failed (message in error) and canceled are final. Only scheduled can be canceled. Details in docs/backend-data.md."
         igContainerId: { type: string }
         igMediaId: { type: string }
         permalink: { type: string, format: uri }
@@ -518,7 +518,7 @@ components:
         amp:
           type: object
           properties: { model: { type: string }, firmware: { type: string } }
-        log: { type: string, maxLength: 204800, description: últimas linhas do log (vai para o S3 privado) }
+        log: { type: string, maxLength: 204800, description: last lines of the log (goes to private S3) }
         screenshot:
           type: object
           required: [contentType, size]

@@ -1,39 +1,45 @@
-# Backend do Katana Editor
+# Katana Editor backend
 
-API em Go (Lambda com Function URL), worker e a CLI `katana-cli`. Contrato: [`api/openapi.yaml`](api/openapi.yaml) e
-[`docs/planos/PLANO_BACKEND.md`](../docs/planos/PLANO_BACKEND.md). Infraestrutura criada à mão: [`../docs/backend-deploy.md`](../docs/backend-deploy.md).
+Go API (Lambda with a Function URL), worker and the `katana-cli` CLI. Contract: [`api/openapi.yaml`](api/openapi.yaml)
+and [`docs/plans/BACKEND_PLAN.md`](../docs/plans/BACKEND_PLAN.md). Infrastructure created by hand:
+[`../docs/backend-deploy.md`](../docs/backend-deploy.md); data and statuses: [`../docs/backend-data.md`](../docs/backend-data.md).
 
-## Rodar e testar no PC
+![AWS architecture](../assets/architecture.drawio.png)
+
+## Run and test on the PC
 ```sh
 cd backend
 make lint          # gofmt + go vet
-make test          # go test -race ./...  (store, S3 e Cognito falsos; não precisa de AWS)
-make run           # API local em :8080 (go run ./cmd/api -local :8080)
-                   # Swagger em http://localhost:8080/docs/ (o token de teste aparece no log: Authorize → colar)
+make test          # go test -race ./...  (fake store, S3 and Cognito; no AWS needed)
+make run           # local API on :8080 (go run ./cmd/api -local :8080)
+                   # Swagger at http://localhost:8080/docs/ (the test token shows up in the log: Authorize → paste)
 make cli           # bin/katana-cli
-make dist          # zips arm64 das Lambdas (dist/api.zip, dist/worker.zip)
+make dist          # arm64 Lambda zips (dist/api.zip, dist/worker.zip)
 ```
-Os testes usam `store.NewMemory()`, `blob.NewMemory()` e `authtest.NewSigner()` (tokens no formato do Cognito).
+The tests use `store.NewMemory()`, `blob.NewMemory()` and `authtest.NewSigner()` (tokens in Cognito's format).
 
 ## Login (CLI)
-Uma vez por PC; o refresh token vale 10 anos e o access token (1 h) é renovado sozinho.
+Once per PC; the refresh token lasts 10 years and the access token (1 h) is renewed automatically.
 ```sh
-katana-cli login --api-url <Function URL> --domain <domínio do Cognito> --client-id <client cli>
+katana-cli login --api-url <Function URL> --domain <Cognito domain> --client-id <cli client>
 katana-cli whoami                    # GET /v1/me
-katana-cli logout                    # revoga o refresh token e apaga as credenciais
+katana-cli logout                    # revokes the refresh token and deletes the credentials
 ```
-O login abre o navegador no login gerenciado do Cognito (código por e-mail ou passkey) e recebe o retorno em
-`http://localhost:53682/callback` (OAuth code + PKCE S256). Credenciais em `~/.config/katana/credentials` (0600;
-`KATANA_CONFIG_DIR` troca a pasta). Os valores das flags também podem vir de `KATANA_API_URL`,
-`KATANA_COGNITO_DOMAIN` e `KATANA_CLI_CLIENT_ID`.
+Login opens the browser on Cognito's managed login (email code or passkey) and receives the redirect on
+`http://localhost:53682/callback` (OAuth code + PKCE S256). Credentials in `~/.config/katana/credentials` (0600;
+`KATANA_CONFIG_DIR` changes the folder). Flag values can also come from `KATANA_API_URL`, `KATANA_COGNITO_DOMAIN` and
+`KATANA_CLI_CLIENT_ID`.
 
 ## Presets (CLI)
 ```sh
-katana-cli presets list [--since <ms>] [--json]   # tabela; --since inclui os apagados
+katana-cli presets list [--since <ms>] [--json]   # table; --since includes deleted ones
 katana-cli presets get <id>
-katana-cli presets put preset.json                # "version" do arquivo vai no If-Match (sem version = criar)
-katana-cli presets rm <id> [--version n]          # sem --version usa a atual
-katana-cli presets export <pasta>                 # <id>.json de cada um + presets.json no formato do app
-katana-cli presets import presets.json [--overwrite]   # biblioteca do app ({v:1, view, presets})
+katana-cli presets put preset.json                # the file's "version" goes in If-Match (no version = create)
+katana-cli presets rm <id> [--version n]          # without --version uses the current one
+katana-cli presets export <folder>                # <id>.json for each + presets.json in the app's format
+katana-cli presets import presets.json [--overwrite]   # the app's library ({v:1, view, presets})
 ```
-`import` cria os que não existem, pula os que já existem (ou substitui com `--overwrite`) e traz de volta os apagados.
+`import` creates the ones that do not exist, skips the ones that already exist (or replaces them with `--overwrite`)
+and brings deleted ones back.
+
+Run `katana-cli help` for the other commands (takes, posts, reports).
