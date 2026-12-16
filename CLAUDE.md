@@ -24,7 +24,7 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
 - Implicação: o MIDI nativo do Android provavelmente não reconhece o amp (classe FF), mas
   WebUSB / Android USB Host só precisa empacotar em USB-MIDI e mandar no bulk 0x03.
 
-### MIDI / SysEx (CONFIRMADO por captura usbmon do BTS, `docs/capturas/cap.pcap` / `docs/capturas/cap_sysex.txt`)
+### MIDI / SysEx (CONFIRMADO por captura usbmon do BTS, `docs/captures/cap.pcap` / `docs/captures/cap_sysex.txt`)
 - Identity Request `F0 7E 7F 06 01 F7` → resposta `F0 7E 10 06 02 41 07 05 00 00 05 00 00 00 F7`.
 - **Model ID = `01 05 07`** (3 bytes). Endereço 4 bytes, tamanho 4 bytes:
   RQ1 `F0 41 10 01 05 07 11 [a a a a] [s s s s] cs F7`, DT1 `F0 41 10 01 05 07 12 [a a a a] [dados] cs F7`.
@@ -48,7 +48,7 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   `1E` 128, `1F` 97, ... até `20 01 1E 00`).
 - Seção AMP `20 00 06 00` (10 bytes): `00` GAIN, `01` VOLUME, `02` BASS, `03` MIDDLE, `04` TREBLE,
   `07` **tipo de amp** (valores vistos 03–05), `09` **variação do amp** (0/1). `05,06,08` = PRESENCE, POWER, RESONANCE (nomes em `katana.ts`).
-  (confirmado girando o painel com `tools/katana.py listen`, `docs/capturas/listen1.txt` / `docs/capturas/listen2.txt`)
+  (confirmado girando o painel com `tools/katana.py listen`, `docs/captures/listen1.txt` / `docs/captures/listen2.txt`)
 - MASTER não gera notificação nenhuma (provavelmente global e fora do patch).
 - **Liga/desliga dos efeitos: `20 00 08 xx`** = BOOSTER `00`, MOD `01`, FX `02`, DELAY `03`, DELAY2 `04`
   (delay do solo), REVERB `05` (pelo mapa do BTS; antes eu achava que REVERB era `04`). Testado com
@@ -158,12 +158,12 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   valor guardado = valor mostrado + ofs. Também extrai as 9 ordens de CHAIN do `chain_config.js`.
 - `tools/usbmon_sysex.py`: lê captura usbmon (pcap clássico, link type 189/220), extrai SysEx
   OUT ep 0x03 / IN ep 0x84/0x85, detecta empacotamento USB-MIDI (4 bytes) ou cru, e acha o
-  tamanho do Model ID pelo checksum. Funcionou na captura real: `python3 tools/usbmon_sysex.py docs/capturas/cap.pcap --devnum 6`.
-- `docs/capturas/cap.pcap` / `docs/capturas/cap_sysex.txt`: captura de 06/12/2026 (BTS conecta, GAIN no BTS, troca para
+  tamanho do Model ID pelo checksum. Funcionou na captura real: `python3 tools/usbmon_sysex.py docs/captures/cap.pcap --devnum 6`.
+- `docs/captures/cap.pcap` / `docs/captures/cap_sysex.txt`: captura de 06/12/2026 (BTS conecta, GAIN no BTS, troca para
   patch 2 e 5, knob VOLUME físico).
 - Captura no host (sem sudo depois da preparação): `sudo modprobe usbmon`,
   `sudo setfacl -m u:bartolek:r /dev/usbmon1` (some no reboot), usuário no grupo `wireshark`
-  (sem `sg` no Manjaro: `echo 'exec dumpcap -i usbmon1 -F pcap -w docs/capturas/cap.pcap' | newgrp wireshark`).
+  (sem `sg` no Manjaro: `echo 'exec dumpcap -i usbmon1 -F pcap -w docs/captures/cap.pcap' | newgrp wireshark`).
 
 ## Próximos passos
 1. ~~Model ID~~ (feito: `01 05 07`) e ~~empacotamento USB~~ (feito: USB-MIDI 4 bytes).
@@ -301,7 +301,7 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   Não baixar fotos oficiais em massa (direitos das marcas); fotos são trazidas pelo usuário, uso pessoal.
 
 ## Gravação (planejada)
-- Plano e etapas de validação em `docs/planos/PLANO_GRAVACAO.md` (etapas 0–3 antes de construir). **07/12: etapas 0–3
+- Plano e etapas de validação em `docs/plans/RECORDING_PLAN.md` (etapas 0–3 antes de construir). **07/12: etapas 0–3
   feitas, captura no celular via libusb FUNCIONA** (48 kHz, float32 × 4, 0 erros; 10 min com o editor em uso sem perdas).
   `tools/analisa_captura.py` analisa a captura crua ou um WAV do app (Python puro, `--wav` exporta o cru). Decidido (06/12):
   backing track no fone Bluetooth, guitarra no alto-falante do amp, USB só captura; app só para uso pessoal.
@@ -311,7 +311,7 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   liga/desliga a escrita (rampa 3 ms). WAV **float32 48 kHz**: `stereo+dry` (padrão: estéreo + `_seco.wav`),
   `stereo`, `quad`. Pasta `Android/data/com.katanaeditor.app/files/gravacoes/`. Eventos `onAudioLevel`
   (50 ms, com CPU/bateria) / `onAudioStatus`. Aba provisória `StudioTestTab.tsx` (+ `src/audio/`).
-  Detalhes e roteiro de teste em `docs/planos/PLANO_GRAVACAO.md`.
+  Detalhes e roteiro de teste em `docs/plans/RECORDING_PLAN.md`.
 
 ## Studio (08/12, `app/src/screens/StudioScreen.tsx`; tag `v0.1.0` = versão antes dele)
 - **Reorganizado (08/12 à noite, pedidos do usuário após testes)**: modos Tomadas | Looper (lembrados entre montagens,
@@ -469,7 +469,7 @@ substituindo o BOSS Tone Studio (BTS) oficial. Usuário fala português.
   no trecho de power chord (A5) a leitura passa de A1 para A2 (`tuner_wav --fmin 65.4`).
 
 ## Nuvem (09/12, app; compila e passa nos testes do PC, **nada testado no celular nem contra o backend real**)
-- Contrato em `backend/api/openapi.yaml`; plano em `docs/planos/PLANO_BACKEND.md` (seção App). Tudo opcional: endereços vazios
+- Contrato em `backend/api/openapi.yaml`; plano em `docs/plans/BACKEND_PLAN.md` (seção App). Tudo opcional: endereços vazios
   (padrão) = app 100 % local. Código em `app/src/cloud/` (`client.ts`, `auth.ts`, `session.ts`, `presetSync.ts` +
   `presetSyncService.ts`, `takeUpload.ts` + `cloudTakes.ts`, `posts.ts`, `report.ts`, `logRing.ts`, `screenshot.ts`,
   `native.ts`) e telas `screens/CloudPage.tsx`, `ReportPage.tsx`, `TakeCloudPanel.tsx`, `cloudUi.tsx`.

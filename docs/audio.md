@@ -1,175 +1,175 @@
-# Áudio: captura, tocar junto, mix, vídeo, afinador e BPM
+# Audio: capture, play along, mix, video, tuner and BPM
 
-Código: `app/modules/katana-usb/android/src/main/cpp/` (captura), `app/modules/katana-player/` (player,
-mix, vídeo, BPM), `app/native/tuner/` (afinador), `app/src/{audio,player,video,tuner}/` (lógica JS).
-Plano e resultados dos testes de validação: [`docs/planos/PLANO_GRAVACAO.md`](planos/PLANO_GRAVACAO.md).
+Code: `app/modules/katana-usb/android/src/main/cpp/` (capture), `app/modules/katana-player/` (player, mix, video,
+BPM), `app/native/tuner/` (tuner), `app/src/{audio,player,video,tuner}/` (JS logic).
+Plan and results of the validation tests: [`docs/plans/RECORDING_PLAN.md`](plans/RECORDING_PLAN.md).
 
-## 1. O que o amp manda pelo USB
+## 1. What the amp sends over USB
 
-| Item | Valor |
+| Item | Value |
 |---|---|
-| Interface / endpoint | 2, alt 1, isócrono IN `0x8E`, 1 pacote por microframe (8000/s), 96–112 bytes (6–7 quadros) |
-| Formato | **48 kHz, float32, 4 canais intercalados** |
-| Canais 1/2 | som processado (com efeitos), estéreo |
-| Canais 3/4 | guitarra seca (DI), mono duplicado, ~9–18 dB abaixo |
+| Interface / endpoint | 2, alt 1, isochronous IN `0x8E`, 1 packet per microframe (8000/s), 96–112 bytes (6–7 frames) |
+| Format | **48 kHz, float32, 4 interleaved channels** |
+| Channels 1/2 | processed sound (with effects), stereo |
+| Channels 3/4 | dry guitar (DI), duplicated mono, ~9–18 dB lower |
 
-O Android não oferece o amp como placa de som (classe `FF`) e a API USB Java não faz isócrono, então a
-captura é feita com **libusb** (NDK) sobre o fd do `UsbManager`. Medido no aparelho: 10 min a 48 000,5 Hz
-sem perdas com o editor em uso.
+Android does not expose the amp as a sound card (class `FF`) and the Java USB API cannot do isochronous transfers, so
+capture is done with **libusb** (NDK) on `UsbManager`'s fd. Measured on the device: 10 min at 48 000.5 Hz without
+losses with the editor in use.
 
-## 2. Pipeline da captura
+## 2. Capture pipeline
 
 ```mermaid
 flowchart LR
-  subgraph USB["thread USB - katana_audio.c"]
-    X["8 transferências isócronas<br/>× 32 pacotes em voo"] --> CB["callback libusb<br/>só copia quadros"]
+  subgraph USB["USB thread - katana_audio.c"]
+    X["8 isochronous transfers<br/>× 32 packets in flight"] --> CB["libusb callback<br/>only copies frames"]
     CB --> MT["ac_engine_mark_time<br/>CLOCK_MONOTONIC"]
   end
-  CB --> Ring[("anel SPSC lock-free<br/>4 MiB ≈ 5,4 s")]
-  subgraph W["thread de escrita"]
-    Rd["lê do anel"] --> Meter["medidor<br/>pico, RMS, clips"]
-    Rd --> Tap["derivação tap"]
-    Rd --> Wav["WAV float 32<br/>se gravando, com rampa de 3 ms"]
+  CB --> Ring[("lock-free SPSC ring<br/>4 MiB ≈ 5.4 s")]
+  subgraph W["writer thread"]
+    Rd["reads from the ring"] --> Meter["meter<br/>peak, RMS, clips"]
+    Rd --> Tap["tap"]
+    Rd --> Wav["float 32 WAV<br/>when recording, with a 3 ms ramp"]
   end
   Ring --> Rd
-  Tap --> Tuner["afinador C<br/>canal 3"]
+  Tap --> Tuner["C tuner<br/>channel 3"]
   Wav --> Files[("take_....wav<br/>take_..._seco.wav")]
-  Meter --> Ev1["onAudioLevel a cada 50 ms<br/>+ CPU e bateria a cada 1 s"]
+  Meter --> Ev1["onAudioLevel every 50 ms<br/>+ CPU and battery every 1 s"]
   Tuner --> Ev2["onTuner ~20/s"]
-  Wav --> Ev3["onAudioStatus<br/>início e fim da gravação"]
+  Wav --> Ev3["onAudioStatus<br/>recording start and end"]
 ```
 
-- **Captura contínua** enquanto a aba Studio está aberta; "Gravar" só liga/desliga a escrita (começa no
-  próximo bloco, sem cortes).
-- Layouts: `stereo` (canais 1/2), **`stereo+dry`** (padrão: estéreo + `_seco.wav` mono do canal 3) e
-  `quad` (4 canais crus, diagnóstico).
-- **Recuperável**: o cabeçalho WAV é reescrito a cada 1 s gravado com escrita direta no fd; se o app morrer,
-  `listRecordings` repara o cabeçalho. Fim da gravação tem motivo: `user`, `device` (amp desconectado),
-  `io`, `limit` (4 GB do WAV, ~3 h estéreo), `capture`.
-- Anel cheio não bloqueia a thread USB: conta `lostFrames`.
+- **Continuous capture** while the Studio tab is open; "Record" only turns writing on/off (it starts on the next
+  block, without gaps).
+- Layouts: `stereo` (channels 1/2), **`stereo+dry`** (default: stereo + a mono `_seco.wav` from channel 3) and
+  `quad` (4 raw channels, for diagnostics).
+- **Recoverable**: the WAV header is rewritten every 1 s recorded, writing straight to the fd; if the app dies,
+  `listRecordings` repairs the header. The end of a recording has a reason: `user`, `device` (amp unplugged), `io`,
+  `limit` (4 GB WAV, ~3 h stereo), `capture`.
+- A full ring does not block the USB thread: it counts `lostFrames`.
 
-### 2.1 Relógio da captura
+### 2.1 Capture clock
 
-Cada quadro capturado ganha um instante em `CLOCK_MONOTONIC`: depois de cada transferência a thread USB
-registra (instante agora − índice do quadro / taxa); em janelas de 1 s fica o **menor** valor (o que chegou
-com menos atraso). A gravação devolve `startNs` (1º quadro) e `endNs` (fim do último). O `katana-player`
-usa `System.nanoTime()`, que no Android é o mesmo relógio. Isso é a base de todo alinhamento abaixo.
+Every captured frame gets a time on `CLOCK_MONOTONIC`: after each transfer the USB thread records (now − frame
+index / rate); over 1 s windows the **smallest** value is kept (the one that arrived with the least delay). A
+recording returns `startNs` (1st frame) and `endNs` (end of the last one). `katana-player` uses `System.nanoTime()`,
+which on Android is the same clock. This is the basis of every alignment below.
 
-## 3. Player de backing track
+## 3. Backing-track player
 
 ```mermaid
 flowchart LR
-  Src["arquivo importado<br/>MP3, M4A, OGG, FLAC, WAV, MP4..."] --> Dec["Decoder<br/>MediaExtractor + MediaCodec"]
-  Dec --> Res["Resampler polifásico<br/>sinc Kaiser, ~90 dB"]
-  Res --> Cache[("cache WAV 16 bits<br/>48 kHz estéreo")]
-  Cache --> AB["loop A-B"]
-  AB --> Son{"velocidade ≠ 100 %<br/>ou tom ≠ 0?"}
-  Son -- "sim" --> Sonic["Sonic WSOLA<br/>blocos de 480 quadros"]
-  Son -- "não" --> Vol["volume com rampa"]
+  Src["imported file<br/>MP3, M4A, OGG, FLAC, WAV, MP4..."] --> Dec["Decoder<br/>MediaExtractor + MediaCodec"]
+  Dec --> Res["Polyphase resampler<br/>Kaiser sinc, ~90 dB"]
+  Res --> Cache[("16-bit WAV cache<br/>48 kHz stereo")]
+  Cache --> AB["A-B loop"]
+  AB --> Son{"speed ≠ 100 %<br/>or pitch ≠ 0?"}
+  Son -- "yes" --> Sonic["Sonic WSOLA<br/>480-frame blocks"]
+  Son -- "no" --> Vol["volume with ramp"]
   Sonic --> Vol
-  Vol --> Click["clique<br/>BPM e batida 1 da música"]
-  Click --> AT["AudioTrack float<br/>blocos de 10 ms"]
-  AT --> Out(["fone BT / alto-falante"])
-  AT -. "getTimestamp ~30/s" .-> Log[("ClockLog<br/>ns, quadro, velocidade, flags")]
+  Vol --> Click["click<br/>song BPM and beat 1"]
+  Click --> AT["float AudioTrack<br/>10 ms blocks"]
+  AT --> Out(["BT headphones / speaker"])
+  AT -. "getTimestamp ~30/s" .-> Log[("ClockLog<br/>ns, frame, speed, flags")]
 ```
 
-- **Âncora de relógio**: "no instante `ns` o quadro `frame` da música estava saindo no fone", com a
-  velocidade naquele trecho; flag `PRECISE` (veio de `AudioTrack.getTimestamp`) e `JUMP` (seek, loop).
-- `Timeline.kt` faz a contabilidade entre posição da fonte, entrada do Sonic e saída do `AudioTrack`,
-  descontando o atraso interno do Sonic (`bufferedInputFrames`).
-- `getOutputInfo` informa tipo de saída (Bluetooth, alto-falante...) e atrasos reportado/medido.
-- `clockFit.ts` ajusta cada trecho contínuo por uma **reta** (mínimos quadrados, sem pontos fora da curva):
-  medido no celular, resíduo ~2,7 ms e deriva ~10 ppm num fone BT.
+- **Clock anchor**: "at time `ns`, song frame `frame` was coming out of the headphones", with the speed of that
+  stretch; flags `PRECISE` (came from `AudioTrack.getTimestamp`) and `JUMP` (seek, loop).
+- `Timeline.kt` does the accounting between source position, Sonic input and `AudioTrack` output, subtracting
+  Sonic's internal delay (`bufferedInputFrames`).
+- `getOutputInfo` reports the output type (Bluetooth, speaker...) and the reported/measured latencies.
+- `clockFit.ts` fits each continuous stretch with a **line** (least squares, outliers removed): measured on the
+  phone, residual ~2.7 ms and drift ~10 ppm on BT headphones.
 
-## 4. Tocar junto e gravar
+## 4. Playing along and recording
 
-O guitarrista ouve a música no fone e toca; a captura grava o que sai do amp. A amostra capturada no
-instante `t` foi tocada ouvindo o quadro da música que saía em `t − atraso`, onde **atraso** é a soma do que
-o relógio não vê (Bluetooth que não informa direito, latência da captura, costume de quem toca). Ele é
-**calibrado por saída de áudio** e guardado em `prefs.json` (`syncDelays`).
+The guitarist hears the song on the headphones and plays; the capture records what comes out of the amp. The sample
+captured at time `t` was played while hearing the song frame that came out at `t − delay`, where **delay** is the sum
+of what the clock cannot see (Bluetooth that does not report correctly, capture latency, the player's own habit).
+It is **calibrated per audio output** and stored in `prefs.json` (`syncDelays`).
 
 ```mermaid
 sequenceDiagram
   autonumber
-  actor G as Guitarrista
+  actor G as Guitarist
   participant S as StudioScreen / usePlayAlong
   participant U as katana-usb
   participant P as katana-player
   participant A as Katana
 
-  G->>S: Gravar, com a música ligada
+  G->>S: Record, with the song on
   S->>U: startRecording()
-  U-->>S: caminho do WAV
-  par em paralelo
-    S->>A: RQ1 do patch inteiro - timbre da tomada
+  U-->>S: WAV path
+  par in parallel
+    S->>A: RQ1 of the whole patch - the take's tone
   and
-    S->>P: play() - a música sai no fone
+    S->>P: play() - the song plays on the headphones
   end
-  G->>A: toca junto
-  A->>U: áudio isócrono, carimbado em CLOCK_MONOTONIC
-  G->>S: Parar
+  G->>A: plays along
+  A->>U: isochronous audio, stamped on CLOCK_MONOTONIC
+  G->>S: Stop
   S->>U: stopRecording()
   U-->>S: startNs, endNs, frames
-  S->>P: pause() + getClockLog(desde o início)
-  S->>S: takeMap(log, startNs, endNs, frames, atraso)
+  S->>P: pause() + getClockLog(since the start)
+  S->>S: takeMap(log, startNs, endNs, frames, delay)
   S->>U: writeSyncFile - take.sync.json v2
-  S->>P: mixTake(tomada, música, map, speeds, semis)
+  S->>P: mixTake(take, song, map, speeds, semis)
   P-->>S: take_mix.wav
 ```
 
 ### 4.1 `takeMap`
 
-Amostra o alinhamento a cada 5 ms (240 quadros) e guarda só os pontos onde a música deixa de andar junto
-(salto, pausa, troca de velocidade): `[quadroTomada, quadroMúsica, ...]` (−1 = música parada) + a velocidade
-de cada ponto. Também calcula fração tocando, saltos e velocidades vistas. O mix é bloqueado só se a música
-não tocou ou se o **tom** mudou no meio da tomada (o tom não fica no relógio; `pitchEnd`).
+Samples the alignment every 5 ms (240 frames) and keeps only the points where the song stops moving together
+(jump, pause, speed change): `[takeFrame, songFrame, ...]` (−1 = song stopped) + the speed at each point. It also
+computes the fraction played, jumps and speeds seen. The mix is blocked only if the song did not play or if the
+**pitch** changed in the middle of the take (pitch is not in the clock; `pitchEnd`).
 
-### 4.2 Calibração
+### 4.2 Calibration
 
-| Modo | Como | Mede |
+| Mode | How | Measures |
 |---|---|---|
-| `captador` | fone encostado no captador da guitarra; 40 cliques a 120 BPM | só os aparelhos (fone + captura), sem reação humana |
-| `tocar` | nota abafada junto com o clique; 4 de contagem + 8 a 90 BPM | inclui o costume de quem toca |
-| `ouvido` | ajuste fino de uma tomada (`nudgeMs`) levado para a saída com "Usar no fone" | o que soa certo |
+| `captador` (pickup) | headphones touching the guitar pickup; 40 clicks at 120 BPM | only the devices (headphones + capture), no human reaction |
+| `tocar` (play) | muted note together with the click; 4 count-in + 8 at 90 BPM | includes the player's habit |
+| `ouvido` (by ear) | fine adjustment of a take (`nudgeMs`) carried to the output with "Use on headphones" | what sounds right |
 
-`detectOnsets` acha ataques na envoltória do canal seco (blocos de 1 ms); `estimateDelay` pareia cliques e
-notas e tira a mediana. No modo "tocar" o atraso variou 56–157 ms entre rodadas (reação humana), por isso
-existe o modo captador.
+`detectOnsets` finds attacks in the dry channel's envelope (1 ms blocks); `estimateDelay` pairs clicks with notes
+and takes the median. In "play" mode the delay varied 56–157 ms between runs (human reaction), which is why the
+pickup mode exists.
 
-### 4.3 Mix com velocidade e tom
+### 4.3 Mix with speed and pitch
 
-`Mix.kt` lê a tomada (float 32) e a música seguindo o mapa: entre dois pontos do mesmo trecho interpola
-(absorve a deriva entre relógios); depois de um salto segue a velocidade do ponto. Com velocidade ≠ 1 ou
-tom ≠ 0, `MusicRender.kt` passa a música pelo **mesmo Sonic do player** (blocos de 480, 100 ms de
-pré-rolagem, recomeça em saltos) e desconta o atraso do Sonic com a mesma estimativa do player, então a
-música entra no mix onde o relógio diz que ela tocou. Erro residual = o do próprio WSOLA (testes:
-média < 0,6 ms, máximo ~3 ms em cliques secos). Saída: WAV 16 bits estéreo com dither, música a −6 dB.
+`Mix.kt` reads the take (float 32) and the song following the map: between two points of the same stretch it
+interpolates (absorbing the drift between clocks); after a jump it follows the speed of the point. With speed ≠ 1 or
+pitch ≠ 0, `MusicRender.kt` runs the song through **the same Sonic as the player** (480-frame blocks, 100 ms
+pre-roll, restarting at jumps) and subtracts Sonic's delay with the player's own estimate, so the song enters the mix
+where the clock says it played. Residual error = that of WSOLA itself (tests: mean < 0.6 ms, max ~3 ms on dry
+clicks). Output: 16-bit stereo WAV with dither, song at −6 dB.
 
-### 4.4 Exportação
+### 4.4 Export
 
 ```mermaid
 flowchart LR
-  T["tomada"] --> C{"conteúdo"}
-  C -- "mix, nível 0-100 %" --> M["mixTake"]
-  C -- "só a guitarra" --> G["take.wav"]
-  C -- "seco" --> D["take_seco.wav"]
-  M --> F{"formato"}
+  T["take"] --> C{"content"}
+  C -- "mix, level 0-100 %" --> M["mixTake"]
+  C -- "guitar only" --> G["take.wav"]
+  C -- "dry" --> D["take_seco.wav"]
+  M --> F{"format"}
   G --> F
   D --> F
-  F -- "WAV 16 bits" --> W["cache/export"]
+  F -- "16-bit WAV" --> W["cache/export"]
   F -- "M4A AAC-LC 192 kbps" --> E["MediaCodec"] --> W
-  F -- "Vídeo MP4" --> V["muxVideo"] --> W
-  W --> Sh["Compartilhar<br/>FileProvider"]
-  W --> Sv["Salvar<br/>MediaStore: Music ou Movies / Katana Editor"]
+  F -- "MP4 video" --> V["muxVideo"] --> W
+  W --> Sh["Share<br/>FileProvider"]
+  W --> Sv["Save<br/>MediaStore: Music or Movies / Katana Editor"]
 ```
 
-MP3 não é oferecido (o Android não tem codificador MP3). A pasta `cache/export` é limpa a cada exportação
-(arquivos com mais de 24 h).
+MP3 is not offered (Android has no MP3 encoder). The `cache/export` folder is cleaned on every export (files older
+than 24 h).
 
-## 5. Vídeo da câmera
+## 5. Camera video
 
-Com "Vídeo" ligado, o `expo-camera` (CameraX) grava `<tomada>_cam.mp4` **com o microfone**; o microfone só
-serve para alinhar e não entra no vídeo final.
+With "Video" on, `expo-camera` (CameraX) records `<take>_cam.mp4` **with the microphone**; the microphone is only
+used for alignment and does not go into the final video.
 
 ```mermaid
 sequenceDiagram
@@ -179,76 +179,76 @@ sequenceDiagram
   participant U as katana-usb
   participant P as katana-player
 
-  J->>Cam: recordAsync() - guarda callNs
-  Cam-->>J: eventos de progresso - marca chegada em nowNs
-  J->>U: startRecording() no 1º evento, até 2 s
-  Note over J: parar a tomada para a câmera
+  J->>Cam: recordAsync() - stores callNs
+  Cam-->>J: progress events - arrival stamped with nowNs
+  J->>U: startRecording() on the 1st event, up to 2 s
+  Note over J: stopping the take stops the camera
   J->>U: adoptCameraFile - take_cam.mp4
-  J->>J: searchWindow: palpite pelo relógio + janela -0,3 / +0,8 s
-  J->>P: alignVideo(cam, take.wav e take_seco.wav, janela)
-  P-->>J: offsetMs, confiança
-  J->>J: chooseVideoOffset: som se confiança ≥ 0,12, senão relógio
+  J->>J: searchWindow: clock guess + window -0.3 / +0.8 s
+  J->>P: alignVideo(cam, take.wav and take_seco.wav, window)
+  P-->>J: offsetMs, confidence
+  J->>J: chooseVideoOffset: sound if confidence ≥ 0.12, else clock
   J->>U: writeSyncFile - take.video.json
   J->>P: muxVideo(cam, take_mix.wav, take_video.mp4, D)
 ```
 
-- **Relógio** (grosso): cada evento de progresso diz "já gravei d s" e chega ao JS depois do instante a que
-  se refere; `min(chegada − d)` é o melhor palpite do 1º quadro (somam-se ~50 ms de latência típica). Erro
-  esperado: dezenas a centenas de ms.
-- **Som** (fino): `VideoSync.kt` correlaciona a função de ataques (subida de energia em dB, blocos de 1 ms) do
-  microfone com a da tomada e do seco. Na JVM com sala simulada: erro < 0,3 ms, confiança ~0,4 (outra
-  tomada ~0,01). Precisão real limitada pelo sincronismo áudio×vídeo do MP4 da câmera (±1 quadro).
-- `muxVideo`: vídeo copiado sem recodificar a partir de um quadro-chave + áudio em AAC deslocado por D.
-- **Nada disso foi testado no celular ainda.**
+- **Clock** (coarse): each progress event says "I have recorded d s" and reaches JS after the moment it refers to;
+  `min(arrival − d)` is the best guess of the 1st frame (plus ~50 ms of typical latency). Expected error: tens to
+  hundreds of ms.
+- **Sound** (fine): `VideoSync.kt` correlates the onset function (rise in dB energy, 1 ms blocks) of the microphone
+  with those of the take and of the dry track. On the JVM with a simulated room: error < 0.3 ms, confidence ~0.4
+  (another take ~0.01). Real precision is limited by the audio×video sync of the camera's own MP4 (±1 frame).
+- `muxVideo`: video copied without re-encoding from a keyframe + AAC audio shifted by D.
+- **None of this has been tested on the phone yet.**
 
-## 6. Afinador
+## 6. Tuner
 
 ```mermaid
 flowchart LR
-  In["canal 3 - seco<br/>48 kHz"] --> F1["DC + passa-baixa 2 kHz"]
-  F1 --> Dn["decimação para 12 kHz"]
-  Dn --> Y["YIN<br/>quadro 60 ms, 50-1400 Hz"]
-  Y --> Ref["refinamento em 48 kHz<br/>passa-baixa em 1,25 × f0"]
-  Ref --> Gate{"nível acima de -65 dBFS<br/>com histerese?"}
-  Gate -- "não" --> Off["inativo"]
-  Gate -- "sim" --> Conf["confirmação em 2 análises<br/>suavização em cents"]
-  Conf --> Note["nota com histerese<br/>corda mais próxima"]
+  In["channel 3 - dry<br/>48 kHz"] --> F1["DC + 2 kHz low-pass"]
+  F1 --> Dn["decimation to 12 kHz"]
+  Dn --> Y["YIN<br/>60 ms frame, 50-1400 Hz"]
+  Y --> Ref["refinement at 48 kHz<br/>low-pass at 1.25 × f0"]
+  Ref --> Gate{"level above -65 dBFS<br/>with hysteresis?"}
+  Gate -- "no" --> Off["inactive"]
+  Gate -- "yes" --> Conf["confirmed over 2 analyses<br/>smoothing in cents"]
+  Conf --> Note["note with hysteresis<br/>nearest string"]
   Note --> Ev["onTuner ~20/s"]
 ```
 
-- Roda em C na thread de escrita da captura (`tuner_t` ≈ 74 KB, sem alocação); só o resultado vai ao JS.
-- Configurável: A4 430–450 Hz, afinação (cordas em MIDI; vazio = cromático), `fmin` (4 semitons abaixo da
-  corda mais grave da afinação escolhida).
-- Testes sintéticos (`npm run test:tuner`): 90 notas, erro máximo 0,77 cent, nenhum erro de oitava, ±3 cents
-  em ~113 ms. **Testado no amp com a guitarra: OK.** Limite conhecido: power chord lê a periodicidade comum,
-  uma oitava abaixo da tônica (afinador monofônico).
+- Runs in C on the capture's writer thread (`tuner_t` ≈ 74 KB, no allocation); only the result goes to JS.
+- Configurable: A4 430–450 Hz, tuning (strings as MIDI notes; empty = chromatic), `fmin` (4 semitones below the
+  lowest string of the chosen tuning).
+- Synthetic tests (`npm run test:tuner`): 90 notes, max error 0.77 cent, no octave errors, ±3 cents in ~113 ms.
+  **Tested on the amp with the guitar: OK.** Known limit: a power chord reads the common periodicity, one octave
+  below the root (monophonic tuner).
 
-## 7. BPM e treino de velocidade
+## 7. BPM and speed trainer
 
-`Tempo.kt` (`KatanaPlayer.analyzeTempo`), sobre a música decodificada:
+`Tempo.kt` (`KatanaPlayer.analyzeTempo`), on the decoded song:
 
-1. Força dos ataques a cada 10 ms: energia em graves (< ~150 Hz) e agudos (> ~2 kHz), em log, só as subidas.
-2. Período: autocorrelação entre 60 e 200 BPM com peso em torno de 120 BPM e reforço do dobro do período
-   (evita meio tempo / tempo dobrado), pico interpolado.
-3. Fase: a grade que soma mais ataques; `beatFrame` = quadro de uma batida.
-4. Em janelas de 20 s: mediana das confiáveis e refino só no trecho que bate (±3 %); `tempoRange` guarda a
-   faixa quando a música muda de andamento.
+1. Onset strength every 10 ms: energy in the lows (< ~150 Hz) and highs (> ~2 kHz), in log, rises only.
+2. Period: autocorrelation between 60 and 200 BPM weighted around 120 BPM and reinforced by twice the period (avoids
+   half time / double time), interpolated peak.
+3. Phase: the grid that collects the most onsets; `beatFrame` = the frame of one beat.
+4. Over 20 s windows: median of the reliable ones and refinement only over the stretch that matches (±3 %);
+   `tempoRange` stores the range when the song changes tempo.
 
-Música sem BPM é analisada sozinha ao carregar; o Estudo tem "Detectar BPM" e "Batida 1 aqui".
+A song without BPM is analyzed by itself when it loads; Practice has "Detect BPM" and "Beat 1 here".
 
-### 7.1 Cortar a backing track
+### 7.1 Trimming the backing track
 
-Na janela Estudo dá para cortar um trecho da música (`useMusicLibrary().trim` → `KatanaPlayer.trimSong(file, a, b)`,
-quadros de 48 kHz, mínimo 1 s). O nativo lê o cache decodificado, aplica rampas de 10 ms nas pontas cortadas e grava
-`files/music/corte_<ms>.wav` (WAV 16 bits 48 kHz estéreo, via `.part` + renomear), copiando também para o cache
-(não precisa decodificar de novo). O corte entra na biblioteca como **música nova** (`trimmedSong`): título com o
-trecho ("Título (1:30–2:45)"), mesmo BPM, batida 1 e loop A–B deslocados para o novo início (o loop só fica se
-couber), mesmo timbre. A original não muda.
+From the Practice sheet you can cut a section of the song (`useMusicLibrary().trim` →
+`KatanaPlayer.trimSong(file, a, b)`, 48 kHz frames, at least 1 s). Native code reads the decoded cache, applies
+10 ms ramps at the cut ends and writes `files/music/corte_<ms>.wav` (16-bit 48 kHz stereo WAV, via `.part` + rename),
+also copying it to the cache (no need to decode again). The cut joins the library as a **new song**
+(`trimmedSong`): title with the section ("Title (1:30–2:45)"), same BPM, beat 1 and A–B loop shifted to the new start
+(the loop is kept only if it fits), same tone. The original does not change.
 
-### 7.2 Treino de velocidade e timbre da música
+### 7.2 Speed trainer and song tone
 
-O **treino de velocidade** (`player/trainer.ts` + `useSpeedTrainer`) toca o loop A–B começando em X %, sobe
-Y % a cada N voltas até a meta (volta detectada pela posição voltando ao começo do loop).
+The **speed trainer** (`player/trainer.ts` + `useSpeedTrainer`) plays the A–B loop starting at X %, raising it by
+Y % every N passes up to the target (a pass is detected when the position goes back to the loop start).
 
-O **timbre da música** (patch inteiro guardado em `Song.timbre`) é carregado no amp (`loadDump`, sem gravar
-em canal) uma vez quando a música é carregada.
+The **song tone** (whole patch stored in `Song.timbre`) is loaded into the amp (`loadDump`, without saving to a
+channel) once when the song is loaded.

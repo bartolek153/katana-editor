@@ -1,10 +1,14 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Katana Editor</title>
-<meta name="claude:search" content="Página de apresentação de um app Android que edita os timbres de um amplificador de guitarra pelo USB, com gravação, looper, afinador, backing track e rotina de estudo. Estilo japonês em preto e branco com toques de rock: ensō de pincel com um disco de vinil atrás do amp, pedais coloridos que tocam um acorde com o efeito ao serem pisados, knob de volume que vai até 11, VU meters, alto-falante pulsando, ingresso carimbado, legendas em fita crepe, palhetas e divisórias de cordas de guitarra. Landing page.">
+<meta name="description" content="Tone editor for the BOSS Katana Gen 3 on an Android phone: every parameter over USB, plus recording, looper, tuner and play-along.">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="claude:search" content="Landing page for an Android app that edits a guitar amplifier's tones over USB, with recording, looper, tuner, backing track and a practice routine. Black-and-white Japanese style with rock touches: a brush ensō with a vinyl record behind the amp, colored pedals that play a chord with the effect when stomped, a volume knob that goes to 11, VU meters, a pulsing speaker, a stamped ticket, masking-tape captions, picks and guitar-string dividers. Landing page.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
@@ -214,15 +218,15 @@ footer .cta{margin-top:14px}
   <symbol id="n8" viewBox="0 0 26 44"><ellipse cx="9" cy="36" rx="8.5" ry="6" transform="rotate(-22 9 36)"/><rect x="15" y="3" width="2.6" height="33"/><path d="M15 3c1 7 11 9 9 21 0-7-5-10-9-12z"/></symbol>
   <symbol id="n16" viewBox="0 0 44 44"><ellipse cx="9" cy="36" rx="8.5" ry="6" transform="rotate(-22 9 36)"/><ellipse cx="34" cy="31" rx="8.5" ry="6" transform="rotate(-22 34 31)"/><rect x="15" y="5" width="2.6" height="31"/><rect x="40" y="0" width="2.6" height="31"/><path d="M15 5 L42.6 0 V6 L15 11z"/></symbol>
 </svg>
-<nav aria-label="Seções">
+<nav aria-label="Sections">
   <div class="wrap">
     <a class="mark" href="#topo"><span class="kanji" aria-hidden="true"></span><span>Katana Editor</span></a>
     <div class="links">
-      <a href="#pedais">Pedais</a>
-      <a href="#ajustes">Ajustes</a>
+      <a href="#pedais">Pedals</a>
+      <a href="#ajustes">Settings</a>
       <a href="#studio">Studio</a>
-      <a href="#rotina">Rotina</a>
-      <a href="#implementacao">Implementação</a>
+      <a href="#rotina">Routine</a>
+      <a href="#implementacao">Under the hood</a>
     </div>
   </div>
   <div class="wave" aria-hidden="true"><svg id="wave" preserveAspectRatio="none"></svg></div>
@@ -232,29 +236,29 @@ footer .cta{margin-top:14px}
   <div class="wrap hero">
     <div>
       <div class="top">
-        <span class="kanji" role="img" aria-label="Ícone do app: o kanji 刀 (katana) em pincel"></span>
+        <span class="kanji" role="img" aria-label="App icon: the kanji 刀 (katana) in brush strokes"></span>
         <p class="vert min" lang="ja">カタナ・エディター</p>
       </div>
       <h1 class="min">Katana Editor</h1>
-      <p><strong>Editor de timbres do BOSS Katana Gen 3, no celular.</strong> Um cabo USB e você mexe em tudo o que o painel esconde. E ainda grava, faz loops e afina.</p>
-      <div class="cta"><a class="fill" href="#pedais">Quero saber mais</a><a href="#implementacao">Implementação</a></div>
+      <p><strong>A tone editor for the BOSS Katana Gen 3, on your phone.</strong> One USB cable and you can reach everything the panel hides. It also records, loops and tunes.</p>
+      <div class="cta"><a class="fill" href="#pedais">Tell me more</a><a href="#implementacao">Under the hood</a></div>
       <div class="knobrow">
         <div class="knob" id="knob" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="11" aria-valuenow="5" aria-valuetext="5"><svg viewBox="-24 -24 168 174" id="knobsvg"></svg></div>
-        <p>Pise num pedal para ouvir. O volume vai até 11.</p>
+        <p>Stomp on a pedal to hear it. The volume goes to 11.</p>
       </div>
     </div>
     <div class="stage" id="stage">
       <div class="lay enso" aria-hidden="true"><svg id="enso" viewBox="0 0 600 600"></svg></div>
       <div class="lay disc" aria-hidden="true"><svg id="disc" viewBox="0 0 200 200"></svg></div>
       <div class="lay cable" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="w" id="cw"/><path class="p" id="cp"/></svg></div>
-      <div class="lay amp"><img src="caixa.png" alt="O amplificador: um combo BOSS Katana preto, com a grade de tecido e o kanji 刀 abaixo do logo" width="583" height="538"></div>
+      <div class="lay amp"><img src="caixa.png" alt="The amplifier: a black BOSS Katana combo, with the cloth grille and the kanji 刀 below the logo" width="583" height="538"></div>
       <div class="lay notes" aria-hidden="true">
         <svg style="left:38%;top:22%;--i:0" viewBox="0 0 26 44"><use href="#n8"/></svg>
         <svg class="pair" style="left:55%;top:18%;--i:1" viewBox="0 0 44 44"><use href="#n16"/></svg>
         <svg style="left:66%;top:24%;--i:2" viewBox="0 0 26 44"><use href="#n8"/></svg>
         <svg class="pair" style="left:30%;top:26%;--i:3" viewBox="0 0 44 44"><use href="#n16"/></svg>
       </div>
-      <div class="lay board" id="board" role="group" aria-label="Pedais: toque para ouvir um acorde com o efeito"></div>
+      <div class="lay board" id="board" role="group" aria-label="Pedals: tap to hear a chord with the effect"></div>
       <div class="ticket" aria-hidden="true"><div class="tk"><small>ADMIT ONE</small><b>KATANA</b><small>入場券 · Nº 0050</small></div><span class="stamp">済</span></div>
     </div>
   </div>
@@ -262,33 +266,33 @@ footer .cta{margin-top:14px}
 
 <section class="band paper" id="pedais">
   <div class="wrap sec">
-    <div class="side"><p class="kan min" lang="ja">盤<small>pedais</small></p><span class="vline"><i></i></span></div>
+    <div class="side"><p class="kan min" lang="ja">盤<small>pedals</small></p><span class="vline"><i></i></span></div>
     <div>
-      <h2 class="min">A pedalboard é a tela principal</h2>
+      <h2 class="min">The pedalboard is the main screen</h2>
       <svg class="brush" viewBox="0 0 340 18" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 12 C 70 4, 150 15, 220 8 S 320 6, 337 10"/></svg>
-      <p class="lead">Os efeitos viram pedais, na ordem da cadeia. O botão liga e desliga, o pedal abre os knobs.</p>
-      <div class="car" id="car" aria-roledescription="carrossel" aria-label="Telas da pedalboard">
+      <p class="lead">The effects become pedals, in chain order. The footswitch turns them on and off, the pedal opens its knobs.</p>
+      <div class="car" id="car" aria-roledescription="carousel" aria-label="Pedalboard screens">
         <div class="track" id="track">
-          <figure class="plate" aria-label="1 de 2">
-            <div class="frame"><img src="pedais.jpg" alt="Tela Pedais: a pedalboard com os efeitos na ordem da cadeia, o amp no meio e os knobs do Booster embaixo" loading="lazy"></div>
-            <figcaption>A pedalboard e os knobs do Booster.</figcaption>
+          <figure class="plate" aria-label="1 of 2">
+            <div class="frame"><img src="pedais.jpg" alt="Pedals screen: the pedalboard with the effects in chain order, the amp in the middle and the Booster knobs below" loading="lazy"></div>
+            <figcaption>The pedalboard and the Booster knobs.</figcaption>
           </figure>
-          <figure class="plate" aria-label="2 de 2">
-            <div class="frame"><img src="seletor.jpg" alt="Seletor de tipo do Booster na cor verde: 23 pedais desenhados, com o nome do pedal real de referência, como Ibanez Tube Screamer, ProCo RAT e Klon Centaur" loading="lazy"></div>
-            <figcaption>Os 23 boosters, com o nome do pedal real.</figcaption>
+          <figure class="plate" aria-label="2 of 2">
+            <div class="frame"><img src="seletor.jpg" alt="Booster type picker on the green color: 23 drawn pedals, with the name of the real reference pedal, such as Ibanez Tube Screamer, ProCo RAT and Klon Centaur" loading="lazy"></div>
+            <figcaption>The 23 boosters, with the real pedal's name.</figcaption>
           </figure>
         </div>
         <div class="carnav">
-          <button type="button" id="prev" aria-label="Tela anterior">‹</button>
-          <div class="dots" id="dots"><button type="button" aria-label="Tela 1" aria-current="true"></button><button type="button" aria-label="Tela 2" aria-current="false"></button></div>
-          <button type="button" id="next" aria-label="Próxima tela">›</button>
+          <button type="button" id="prev" aria-label="Previous screen">‹</button>
+          <div class="dots" id="dots"><button type="button" aria-label="Screen 1" aria-current="true"></button><button type="button" aria-label="Screen 2" aria-current="false"></button></div>
+          <button type="button" id="next" aria-label="Next screen">›</button>
         </div>
       </div>
       <ul class="pts four">
-        <li><b>67 pedais desenhados</b>Cada um inspirado num pedal real.</li>
-        <li><b>Três cores por efeito</b>Verde, vermelho e amarelo, como no amp.</li>
-        <li><b>Tudo na hora</b>Gira o knob, o amp muda.</li>
-        <li><b>Salvar e reverter</b>Grava no canal ou descarta.</li>
+        <li><b>67 drawn pedals</b>Each one inspired by a real pedal.</li>
+        <li><b>Three colors per effect</b>Green, red and yellow, like on the amp.</li>
+        <li><b>Instant</b>Turn the knob, the amp changes.</li>
+        <li><b>Save and revert</b>Store it in a channel or throw it away.</li>
       </ul>
     </div>
   </div>
@@ -298,47 +302,47 @@ footer .cta{margin-top:14px}
 
 <section class="band" id="ajustes">
   <div class="wrap sec">
-    <div class="side"><p class="kan min" lang="ja">調<small>ajustes</small></p><span class="vline"><i></i></span></div>
+    <div class="side"><p class="kan min" lang="ja">調<small>settings</small></p><span class="vline"><i></i></span></div>
     <div>
-      <h2 class="min">O que o painel do amp não mostra</h2>
+      <h2 class="min">What the amp's panel doesn't show</h2>
       <svg class="brush" viewBox="0 0 340 18" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 9 C 80 15, 160 3, 240 10 S 320 13, 337 7"/></svg>
-      <p class="lead">Uns poucos knobs para mais de 2.400 parâmetros. O resto só por software.</p>
+      <p class="lead">A handful of knobs for more than 2,400 parameters. The rest is software only.</p>
       <div class="panelnote">
         <figure class="plate">
           <div class="frame"><div class="pins">
-            <img src="painel.jpg" alt="Painel do Katana-50 Gen 3: AMP TYPE, GAIN, VOLUME, equalizador de três bandas, um knob para BOOSTER e MOD, um para FX e DELAY, REVERB, MASTER e os botões CH1, CH2 e PANEL" loading="lazy">
+            <img src="painel.jpg" alt="Katana-50 Gen 3 panel: AMP TYPE, GAIN, VOLUME, three-band EQ, one knob for BOOSTER and MOD, one for FX and DELAY, REVERB, MASTER and the CH1, CH2 and PANEL buttons" loading="lazy">
             <span class="pin pick" data-pin="1" style="left:42.1%;top:65%;--i:0" aria-hidden="true">1</span>
             <span class="pin pick" data-pin="2" style="left:59.9%;top:65%;--i:1" aria-hidden="true">2</span>
             <span class="pin pick" data-pin="3" style="left:61.7%;top:31%;--i:2" aria-hidden="true">3</span>
           </div></div>
         </figure>
         <ul class="pts num">
-          <li data-pin="1"><i class="pick">1</i>Três bandas fixas</li>
-          <li data-pin="2"><i class="pick">2</i>Um knob para dois efeitos</li>
-          <li data-pin="3"><i class="pick">3</i>Só a cor muda</li>
-          <li><i class="pick">+</i>O resto nem aparece</li>
+          <li data-pin="1"><i class="pick">1</i>Three fixed bands</li>
+          <li data-pin="2"><i class="pick">2</i>One knob for two effects</li>
+          <li data-pin="3"><i class="pick">3</i>Only the color changes</li>
+          <li><i class="pick">+</i>The rest doesn't even show up</li>
         </ul>
       </div>
-      <p class="lead">No app: dois EQs, noise suppressor, solo, contour, send/return e presets.</p>
+      <p class="lead">In the app: two EQs, noise suppressor, solo, contour, send/return and presets.</p>
       <div class="split even">
         <figure class="plate">
-          <div class="frame"><img src="eq.jpg" alt="Aba EQ e mais: EQ 1 no modo GE-10 com dez sliders de banda, e os botões de EQ 2, NS, Solo, Contour e Send/Return" loading="lazy"></div>
-          <figcaption>EQ paramétrico ou gráfico de 10 bandas.</figcaption>
+          <div class="frame"><img src="eq.jpg" alt="EQ &amp; more tab: EQ 1 in GE-10 mode with ten band sliders, and the EQ 2, NS, Solo, Contour and Send/Return buttons" loading="lazy"></div>
+          <figcaption>Parametric or 10-band graphic EQ.</figcaption>
         </figure>
         <figure class="plate">
-          <div class="frame"><img src="presets.jpg" alt="Aba Presets: lista de sons guardados com os pedais de cada um, busca, menu de estilos e botão Gravar em canal" loading="lazy"></div>
-          <figcaption>Seus sons guardados no celular.</figcaption>
+          <div class="frame"><img src="presets.jpg" alt="Presets tab: list of stored sounds with each one's pedals, search, style menu and the Write to channel button" loading="lazy"></div>
+          <figcaption>Your sounds, stored on the phone.</figcaption>
         </figure>
       </div>
       <div class="split" style="margin-top:clamp(28px,4vw,48px)">
         <figure class="plate">
-          <div class="frame"><img src="config.jpg" alt="Configurações, GLOBAL EQ: liga e desliga, memórias verde, vermelha e amarela, posição na cadeia, tipo paramétrico ou GE-10 e os knobs do equalizador" loading="lazy"></div>
-          <figcaption>GLOBAL EQ, para a sala ou o fone.</figcaption>
+          <div class="frame"><img src="config.jpg" alt="Settings, GLOBAL EQ: on/off, green, red and yellow memories, position in the chain, parametric or GE-10 type and the EQ knobs" loading="lazy"></div>
+          <figcaption>GLOBAL EQ, for the room or the headphones.</figcaption>
         </figure>
         <ul class="pts">
-          <li><b>Configurações do amp</b>Line out, GLOBAL EQ, USB, power amp in e MIDI.</li>
-          <li><b>Backup</b>Canais e configurações num arquivo.</li>
-          <li><b>Preferências</b>Movimento, nome dos pedais, vídeo.</li>
+          <li><b>Amp settings</b>Line out, GLOBAL EQ, USB, power amp in and MIDI.</li>
+          <li><b>Backup</b>Channels and settings in one file.</li>
+          <li><b>Preferences</b>Motion, pedal names, video.</li>
         </ul>
       </div>
     </div>
@@ -353,40 +357,40 @@ footer .cta{margin-top:14px}
     <div>
       <div class="head">
         <div>
-          <h2 class="min">Gravar, afinar e tocar junto</h2>
+          <h2 class="min">Record, tune and play along</h2>
           <svg class="brush" viewBox="0 0 340 18" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 11 C 60 6, 140 14, 200 9 S 300 4, 337 11"/></svg>
-          <p class="lead">O áudio vem pelo mesmo cabo, com efeitos e limpo. Sem placa de som.</p>
+          <p class="lead">The audio comes over the same cable, wet and dry. No audio interface.</p>
         </div>
         <div class="vu" aria-hidden="true"><figure><svg viewBox="0 0 200 132" class="vum"></svg><figcaption>L</figcaption></figure><figure><svg viewBox="0 0 200 132" class="vum"></svg><figcaption>R</figcaption></figure></div>
       </div>
       <figure class="plate">
-        <div class="frame"><img src="studio_gravar.jpg" alt="Studio, Tomadas: faixa da música com o atraso do fone, formas de onda da música e da tomada escolhida, botões de gravar, tocar, vídeo, exportar e apagar, e a lista de tomadas com o botão de ver o vídeo" loading="lazy"></div>
-        <figcaption>Cada tomada alinhada com a música, com o timbre guardado.</figcaption>
+        <div class="frame"><img src="studio_gravar.jpg" alt="Studio, Takes: song strip with the headphone delay, waveforms of the song and of the chosen take, record, play, video, export and delete buttons, and the list of takes with a button to watch the video" loading="lazy"></div>
+        <figcaption>Every take aligned with the song, with its tone saved.</figcaption>
       </figure>
       <div class="trio">
         <div>
-          <h3 class="min">Gravar</h3>
-          <p>4 canais a 48 kHz, direto do USB. Sai em WAV ou M4A.</p>
+          <h3 class="min">Record</h3>
+          <p>4 channels at 48 kHz, straight from USB. Out as WAV or M4A.</p>
         </div>
         <div>
-          <figure class="plate"><div class="frame"><img src="afinador.jpg" alt="Afinador: nota E2 com −1,1 cents, régua de afinação e as seis cordas da afinação padrão" loading="lazy"></div></figure>
-          <h3 class="min">Afinar</h3>
-          <p>Afinador próprio, de padrão a Drop D.</p>
+          <figure class="plate"><div class="frame"><img src="afinador.jpg" alt="Tuner: note E2 at −1.1 cents, tuning scale and the six strings of standard tuning" loading="lazy"></div></figure>
+          <h3 class="min">Tune</h3>
+          <p>Its own tuner, from standard to Drop D.</p>
         </div>
         <div>
-          <figure class="plate"><div class="frame"><img src="musica.jpg" alt="Studio com a lista de músicas: a backing track escolhida e os botões para adicionar uma música ou um loop" loading="lazy"></div></figure>
-          <h3 class="min">Tocar junto</h3>
-          <p>Backing track no fone Bluetooth, com o atraso compensado.</p>
+          <figure class="plate"><div class="frame"><img src="musica.jpg" alt="Studio with the song list: the chosen backing track and the buttons to add a song or a loop" loading="lazy"></div></figure>
+          <h3 class="min">Play along</h3>
+          <p>Backing track on Bluetooth headphones, with the delay compensated.</p>
         </div>
       </div>
       <div class="split even" style="margin-top:clamp(36px,5vw,60px)">
         <figure class="plate">
-          <div class="frame"><img src="looper.jpg" alt="Looper: modo Compassos ou Livre, BPM, número de compassos, metrônomo, contagem, volume do clique e a lista de camadas" loading="lazy"></div>
-          <figcaption><b>Looper.</b> Camadas por cima, cada uma com seu timbre.</figcaption>
+          <div class="frame"><img src="looper.jpg" alt="Looper: Bars or Free mode, BPM, number of bars, metronome, count-in, click volume and the list of layers" loading="lazy"></div>
+          <figcaption><b>Looper.</b> Layers on top of each other, each with its own tone.</figcaption>
         </figure>
         <figure class="plate">
-          <div class="frame"><img src="exportar.jpg" alt="Exportar uma tomada: ajuste fino do alinhamento em milissegundos, Ver o vídeo, e as opções de conteúdo (guitarra com a música, só a guitarra ou seca), nível da música e formato M4A, WAV ou vídeo MP4" loading="lazy"></div>
-          <figcaption><b>Exportar.</b> Áudio ou vídeo da câmera, com ou sem a música.</figcaption>
+          <div class="frame"><img src="exportar.jpg" alt="Exporting a take: fine alignment in milliseconds, Watch the video, and the content options (guitar with the song, guitar only or dry), song level and M4A, WAV or MP4 video format" loading="lazy"></div>
+          <figcaption><b>Export.</b> Audio or camera video, with or without the song.</figcaption>
         </figure>
       </div>
     </div>
@@ -397,19 +401,19 @@ footer .cta{margin-top:14px}
 
 <section class="band" id="rotina">
   <div class="wrap sec">
-    <div class="side"><p class="kan min" lang="ja">習<small>rotina</small></p><span class="vline"><i></i></span></div>
+    <div class="side"><p class="kan min" lang="ja">習<small>routine</small></p><span class="vline"><i></i></span></div>
     <div>
-      <h2 class="min">Meia hora de estudo por dia</h2>
+      <h2 class="min">Half an hour of practice a day</h2>
       <svg class="brush" viewBox="0 0 340 18" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 10 C 70 14, 150 5, 230 10 S 310 12, 337 8"/></svg>
-      <p class="lead">Técnica, harmonia e vocabulário, em três blocos.</p>
+      <p class="lead">Technique, harmony and vocabulary, in three blocks.</p>
       <figure class="plate">
-        <div class="frame"><img src="rotina.jpg" alt="Rotina de estudo, dia A: plano da semana em E maior com as formas E e G, e a lista de exercícios do dia com BPM e tempo de cada um" loading="lazy"></div>
-        <figcaption>O plano da semana e os exercícios do dia.</figcaption>
+        <div class="frame"><img src="rotina.jpg" alt="Practice routine, day A: the week's plan in E major with the E and G shapes, and the day's exercises with each one's BPM and time" loading="lazy"></div>
+        <figcaption>The week's plan and the day's exercises.</figcaption>
       </figure>
       <div class="trio">
-        <div><h3 class="min">Plano da semana</h3><p>Tom, escala, formas e tríades.</p></div>
-        <div><h3 class="min">No braço</h3><p>Escalas, CAGED e campo harmônico.</p></div>
-        <div><h3 class="min">Metrônomo</h3><p>Cada exercício lembra o seu BPM.</p></div>
+        <div><h3 class="min">Week plan</h3><p>Key, scale, shapes and triads.</p></div>
+        <div><h3 class="min">On the fretboard</h3><p>Scales, CAGED and harmonized chords.</p></div>
+        <div><h3 class="min">Metronome</h3><p>Each exercise remembers its BPM.</p></div>
       </div>
     </div>
   </div>
@@ -417,30 +421,30 @@ footer .cta{margin-top:14px}
 
 <section class="band ink" id="implementacao">
   <div class="wrap sec">
-    <div class="side"><p class="kan min" lang="ja">解<small class="soft">código</small></p><span class="vline"><i></i></span></div>
+    <div class="side"><p class="kan min" lang="ja">解<small class="soft">code</small></p><span class="vline"><i></i></span></div>
     <div>
       <div class="head">
         <div>
-          <h2 class="min">Um protocolo sem documentação</h2>
+          <h2 class="min">An undocumented protocol</h2>
           <svg class="brush" viewBox="0 0 340 18" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M3 8 C 90 14, 170 4, 250 11 S 318 8, 337 9"/></svg>
-          <p class="lead">O celular não reconhece o Katana. Foi preciso espiar o editor oficial, decifrar as mensagens e escrever o próprio driver.</p>
+          <p class="lead">The phone doesn't recognize the Katana. It took spying on the official editor, decoding its messages and writing a driver from scratch.</p>
         </div>
         <div class="spk" aria-hidden="true"><svg viewBox="0 0 200 200" id="spk"></svg></div>
       </div>
       <div class="flow" role="list">
-        <div role="listitem" style="--i:0"><b>Guitarra</b><span>sinal limpo</span></div>
-        <div role="listitem" style="--i:1"><b>Katana Gen 3</b><span>efeitos e amp</span></div>
-        <div role="listitem" style="--i:2"><b>USB</b><span>SysEx Roland + áudio</span></div>
-        <div role="listitem" style="--i:3"><b>Celular</b><span>Kotlin e C</span></div>
+        <div role="listitem" style="--i:0"><b>Guitar</b><span>clean signal</span></div>
+        <div role="listitem" style="--i:1"><b>Katana Gen 3</b><span>effects and amp</span></div>
+        <div role="listitem" style="--i:2"><b>USB</b><span>Roland SysEx + audio</span></div>
+        <div role="listitem" style="--i:3"><b>Phone</b><span>Kotlin and C</span></div>
         <span class="wire" aria-hidden="true"></span><span class="tok" aria-hidden="true"></span>
       </div>
       <div class="facts">
-        <div><strong>2.463</strong><span>parâmetros mapeados</span></div>
-        <div><strong>4 × 48 kHz</strong><span>canais de áudio</span></div>
-        <div><strong>&lt; 1 cent</strong><span>de erro no afinador</span></div>
-        <div><strong>67</strong><span>pedais em SVG</span></div>
+        <div><strong>2,463</strong><span>parameters mapped</span></div>
+        <div><strong>4 × 48 kHz</strong><span>audio channels</span></div>
+        <div><strong>&lt; 1 cent</strong><span>tuner error</span></div>
+        <div><strong>67</strong><span>SVG pedals</span></div>
       </div>
-      <ul class="stack" aria-label="Tecnologias">
+      <ul class="stack" aria-label="Technologies">
         <li>React Native · Expo</li><li>TypeScript</li><li>Kotlin · Android USB Host</li><li>C · NDK · libusb</li><li>Python · usbmon</li>
       </ul>
     </div>
@@ -450,10 +454,10 @@ footer .cta{margin-top:14px}
 <footer class="band">
   <div class="wrap">
     <div>
-      <p>Katana Editor. Sem vínculo com a BOSS ou a Roland; BOSS e Katana são marcas dos seus donos.</p>
-      <div class="cta"><a href="#topo">Voltar ao início</a></div>
+      <p>Katana Editor. Not affiliated with BOSS or Roland; BOSS and Katana are trademarks of their owners.</p>
+      <div class="cta"><a href="#topo">Back to top</a></div>
     </div>
-    <svg class="guitar" viewBox="0 0 600 200" role="img" aria-label="Desenho de uma guitarra elétrica em tinta, com o kanji 刀 no headstock">
+    <svg class="guitar" viewBox="0 0 600 200" role="img" aria-label="Ink drawing of an electric guitar, with the kanji 刀 on the headstock">
       <defs><mask id="kmask" maskUnits="userSpaceOnUse" x="0" y="0" width="600" height="200"><image href="kanji.png" x="539" y="83" width="34" height="34"/></mask></defs>
       <circle class="b" cx="110" cy="104" r="66"/>
       <circle class="b" cx="196" cy="98" r="48"/>
@@ -591,7 +595,7 @@ footer .cta{margin-top:14px}
   const ys = xs.map(x => 66 + 7 * (1 - ((x - 50) / 46) ** 2));
   board.innerHTML = PEDAIS.map(([f, c, nome], i) => {
     const r = ((xs[i] - 50) / 46 * 7).toFixed(1);
-    return `<button type="button" class="pd" data-fx="${f}" aria-label="Ouvir com ${nome}" style="left:${(xs[i] - 5.75).toFixed(1)}%;top:${ys[i].toFixed(1)}%;--c:${c};--i:${i};--r:${r}deg"><img src="pedais/${f}.svg" alt="" width="120" height="160"></button>`;
+    return `<button type="button" class="pd" data-fx="${f}" aria-label="Hear it with ${nome}" style="left:${(xs[i] - 5.75).toFixed(1)}%;top:${ys[i].toFixed(1)}%;--c:${c};--i:${i};--r:${r}deg"><img src="pedais/${f}.svg" alt="" width="120" height="160"></button>`;
   }).join('');
   board.addEventListener('pointerenter', () => { load('di_riff'); load('di_acorde'); }, { once: true });
   board.addEventListener('touchstart', () => { load('di_riff'); load('di_acorde'); }, { once: true, passive: true });
@@ -624,7 +628,7 @@ footer .cta{margin-top:14px}
       v = Math.round(Math.max(0, Math.min(11, nv)) * 2) / 2;
       vol = v / 11;
       krot.setAttribute('transform', `rotate(${ang(v).toFixed(1)} 60 60)`);
-      knob.setAttribute('aria-valuenow', v); knob.setAttribute('aria-valuetext', v === 11 ? '11, o máximo' : String(v));
+      knob.setAttribute('aria-valuenow', v); knob.setAttribute('aria-valuetext', v === 11 ? '11, the max' : String(v));
       root.style.setProperty('--vol', vol.toFixed(3));
       if (master) master.gain.value = 0.9 * vol;
       if (v === 11 && prev < 11) for (const s of document.querySelectorAll('.strings')) pluck(s);

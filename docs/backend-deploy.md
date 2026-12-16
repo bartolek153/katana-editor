@@ -1,23 +1,25 @@
-# Passo a passo: criar o backend na AWS (manual) e ligar o GitHub Actions
+# Step by step: creating the backend on AWS (by hand) and wiring up GitHub Actions
 
-Sem Terraform, por decisão do usuário (09/12/2026): você cria os recursos à mão, pela **AWS CLI** (comandos abaixo,
-para copiar e colar) ou pelo **console** (cada passo diz o que marcar). O GitHub Actions só testa (nos PRs) e
-**atualiza o código** das Lambdas que já existem (no merge na master).
+No Terraform, by choice: you create the resources by hand, with the **AWS CLI** (commands below, ready to copy and
+paste) or in the **console** (each step says what to tick). GitHub Actions only tests (on PRs) and **updates the
+code** of Lambdas that already exist (on merge to master).
 
-Arquivos usados: `docs/aws/*.json` (políticas IAM e ciclo de vida do S3, com `<CONTA>` e `<ENV>` para trocar).
-Região: **us-east-1**. Faça primeiro `dev`; `prod` é igual com `ENV=prod`.
+Files used: `docs/aws/*.json` (IAM policies and S3 lifecycle, with `<ACCOUNT>` and `<ENV>` to replace).
+Region: **us-east-1**. There is a single environment, `prod`.
+
+![AWS architecture](../assets/architecture.drawio.png)
 
 ```mermaid
 flowchart LR
-  App[App / katana-cli] -->|JWT do Cognito| URL[Function URL]
+  App[App / katana-cli] -->|Cognito JWT| URL[Function URL]
   URL --> API[Lambda katana-ENV-api]
   API --> DDB[(DynamoDB katana-ENV)]
-  API --> S3[(S3 katana-ENV-media-CONTA)]
+  API --> S3[(S3 katana-ENV-media-ACCOUNT)]
   API --> SSM[SSM /katana/ENV/]
-  API -->|Invoke assíncrono| W[Lambda katana-ENV-worker]
-  API -->|cria schedule do post| SCH[EventBridge Scheduler]
+  API -->|async Invoke| W[Lambda katana-ENV-worker]
+  API -->|creates the post schedule| SCH[EventBridge Scheduler]
   SCH --> W
-  W --> IG[Graph API do Instagram]
+  W --> IG[Instagram Graph API]
   API --> GH[GitHub Issues]
   GHA[GitHub Actions] -->|OIDC, UpdateFunctionCode| API
   GHA --> W
@@ -25,47 +27,48 @@ flowchart LR
 
 ---
 
-## Passo 0. Preparar o terminal
+## Step 0. Prepare the terminal
 
-Na raiz do projeto, com a AWS CLI logada (`aws sts get-caller-identity` funciona):
+From the project root, with the AWS CLI signed in (`aws sts get-caller-identity` works):
 
 ```sh
 export AWS_REGION=us-east-1
-export ENV=dev
-export CONTA=$(aws sts get-caller-identity --query Account --output text)
-export EMAIL='seu-email@exemplo.com'          # login do Cognito e alerta de orçamento (não vai para o git)
-export NOME=katana-$ENV
-export BUCKET=$NOME-media-$CONTA
+export ENV=prod
+export ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+export EMAIL='you@example.com'                 # Cognito login and budget alert (does not go into git)
+export NAME=katana-$ENV
+export BUCKET=$NAME-media-$ACCOUNT
 
-# Cópias dos JSONs de docs/aws com <CONTA> e <ENV> trocados (fora do repo):
+# Copies of the JSONs in docs/aws with <ACCOUNT> and <ENV> replaced (outside the repo):
 mkdir -p /tmp/katana-aws
-for f in docs/aws/*.json; do sed "s/<CONTA>/$CONTA/g; s/<ENV>/$ENV/g" "$f" > /tmp/katana-aws/$(basename "$f"); done
+for f in docs/aws/*.json; do sed "s/<ACCOUNT>/$ACCOUNT/g; s/<ENV>/$ENV/g" "$f" > /tmp/katana-aws/$(basename "$f"); done
 ```
 
-## Passo 1. Compilar
+In zsh, write `${ACCOUNT}:` (with braces) before a colon: `$ACCOUNT:r` would be read as a modifier.
+
+## Step 1. Build
 
 ```sh
-make -C backend dist     # backend/dist/api.zip e backend/dist/worker.zip (Linux arm64)
+make -C backend dist     # backend/dist/api.zip and backend/dist/worker.zip (Linux arm64)
 make -C backend cli      # backend/bin/katana-cli
 ```
 
-## Passo 2. DynamoDB (tabela única)
+## Step 2. DynamoDB (single table)
 
 ```sh
-aws dynamodb create-table --table-name $NOME \
+aws dynamodb create-table --table-name $NAME \
   --attribute-definitions AttributeName=PK,AttributeType=S AttributeName=SK,AttributeType=S \
   --key-schema AttributeName=PK,KeyType=HASH AttributeName=SK,KeyType=RANGE \
   --billing-mode PAY_PER_REQUEST
-aws dynamodb wait table-exists --table-name $NOME
-aws dynamodb update-time-to-live --table-name $NOME \
+aws dynamodb wait table-exists --table-name $NAME
+aws dynamodb update-time-to-live --table-name $NAME \
   --time-to-live-specification Enabled=true,AttributeName=expiresAt
+aws dynamodb update-table --table-name $NAME --deletion-protection-enabled
 ```
-Console: DynamoDB → Criar tabela → chave de partição `PK` (String), de classificação `SK` (String), capacidade
-**sob demanda**; depois Configurações adicionais → TTL → atributo `expiresAt`.
-Em **prod**, ligue também a proteção contra exclusão:
-`aws dynamodb update-table --table-name $NOME --deletion-protection-enabled`.
+Console: DynamoDB → Create table → partition key `PK` (String), sort key `SK` (String), **on-demand** capacity; then
+Additional settings → TTL → attribute `expiresAt`, and turn on deletion protection.
 
-## Passo 3. S3 (mídia, privado)
+## Step 3. S3 (media, private)
 
 ```sh
 aws s3api create-bucket --bucket $BUCKET
@@ -76,34 +79,38 @@ aws s3api put-bucket-ownership-controls --bucket $BUCKET \
 aws s3api put-bucket-lifecycle-configuration --bucket $BUCKET \
   --lifecycle-configuration file:///tmp/katana-aws/s3-lifecycle.json
 ```
-Criptografia SSE-S3 já é o padrão. Sem CORS (o app é nativo). O ciclo de vida aborta uploads incompletos em 1 dia e
-apaga `reports/` (log e print dos reportes) depois de 180 dias.
+SSE-S3 encryption is already the default. No CORS (the app is native). The lifecycle aborts incomplete uploads after
+1 day and deletes `reports/` (report logs and screenshots) after 180 days. If the console gives the bucket a
+different name (it may add a suffix), use that name in `BUCKET` and in the IAM policy.
 
-## Passo 4. Cognito (login sem senha)
+## Step 4. Cognito (passwordless login)
 
-Recomendo o **console** para o Cognito (as opções de passkey e login gerenciado são mais claras lá); os comandos
-equivalentes vêm em seguida.
+I recommend the **console** for Cognito (the passkey and managed-login options are clearer there); the equivalent
+commands follow.
 
-**Console:** Cognito → Criar user pool:
-1. Aplicativo: "Aplicativo móvel"; nome `katana-dev`. Opções de login: **E-mail**. Cadastro público: **desligado**.
-   Plano (pricing tier): **Essentials**.
-2. Em Autenticação → Métodos de login → *Choice-based sign-in*: marcar **código de uso único por e-mail (Email OTP)**
-   e **Passkey** (se o console exigir senha, deixe marcada também — ninguém recebe senha). Passkey: verificação do
-   usuário **obrigatória**; relying party = o domínio do passo 3.
-3. Domínio → **domínio do Cognito** com prefixo `katana-dev-<CONTA>` e **login gerenciado** (managed login,
-   versão nova). Estilo: padrão.
-4. Clientes de aplicativo → criar **dois** clientes **públicos** (sem segredo):
-   - `app`: URL de retorno `katana://auth`
-   - `cli`: URL de retorno `http://localhost:53682/callback`
+**Console:** Cognito → Create user pool:
+1. Application: "Mobile app"; name `katana-prod`. Sign-in options: **Email**. Self-registration: **off**. Pricing
+   tier: **Essentials**.
+2. In Authentication → Sign-in methods → *Choice-based sign-in*: tick **Email one-time password (Email OTP)** and
+   **Passkey** (if the console requires password, leave it ticked too; nobody gets a password). Passkey: user
+   verification **required**; relying party = the domain from item 3.
+3. Domain → a **custom domain** (e.g. `auth.example.com`, with an ACM certificate in us-east-1 and a CNAME to the
+   CloudFront target Cognito shows; at Cloudflare use "DNS only") or a **Cognito domain** with prefix
+   `katana-prod-<ACCOUNT>`, and **managed login** (the new version). Style: default.
+4. App clients → create **two** **public** clients (no secret):
+   - `app`: callback URL `katana://auth`
+   - `cli`: callback URL `http://localhost:53682/callback`
 
-   Nos dois: OAuth **código de autorização** (PKCE), escopos `openid`, `email`, `profile`; provedor só Cognito; fluxos
-   `ALLOW_USER_AUTH` e `ALLOW_REFRESH_TOKEN_AUTH`; validade: access e id **60 min**, refresh **3650 dias**, sessão de
-   autenticação **10 min**; revogação de token **ligada**; evitar erros de usuário inexistente **ligado**.
-5. Usuários → Criar usuário: seu e-mail, **marcar e-mail como verificado**, **não enviar convite** e sem senha.
+   On both: OAuth **authorization code** (PKCE), scopes `openid`, `email`, `profile`; Cognito as the only provider;
+   flows `ALLOW_USER_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`; validity: access and id **60 min**, refresh **3650 days**,
+   authentication session **10 min**; token revocation **on**; prevent user existence errors **on**.
+   Each client needs a **managed login branding** (Branding → create with the defaults), otherwise the login page
+   says "Login pages unavailable".
+5. Users → Create user: your email, **mark email as verified**, **do not send an invitation**, no password.
 
-**CLI equivalente:**
+**Equivalent CLI:**
 ```sh
-POOL=$(aws cognito-idp create-user-pool --pool-name $NOME --user-pool-tier ESSENTIALS \
+POOL=$(aws cognito-idp create-user-pool --pool-name $NAME --user-pool-tier ESSENTIALS \
   --username-attributes email --auto-verified-attributes email \
   --username-configuration CaseSensitive=false \
   --admin-create-user-config AllowAdminCreateUserOnly=true \
@@ -111,13 +118,13 @@ POOL=$(aws cognito-idp create-user-pool --pool-name $NOME --user-pool-tier ESSEN
   --account-recovery-setting 'RecoveryMechanisms=[{Name=verified_email,Priority=1}]' \
   --query UserPool.Id --output text); echo $POOL
 
-aws cognito-idp create-user-pool-domain --user-pool-id $POOL --domain $NOME-$CONTA --managed-login-version 2
-export DOMINIO=$NOME-$CONTA.auth.$AWS_REGION.amazoncognito.com
+aws cognito-idp create-user-pool-domain --user-pool-id $POOL --domain $NAME-$ACCOUNT --managed-login-version 2
+export DOMAIN=$NAME-$ACCOUNT.auth.$AWS_REGION.amazoncognito.com
 
 aws cognito-idp set-user-pool-mfa-config --user-pool-id $POOL \
-  --web-authn-configuration RelyingPartyId=$DOMINIO,UserVerification=required
+  --web-authn-configuration RelyingPartyId=$DOMAIN,UserVerification=required
 
-cliente() {  # $1 = nome, $2 = URL de retorno
+client() {  # $1 = name, $2 = callback URL
   aws cognito-idp create-user-pool-client --user-pool-id $POOL --client-name "$1" --no-generate-secret \
     --allowed-o-auth-flows-user-pool-client --allowed-o-auth-flows code \
     --allowed-o-auth-scopes openid email profile --supported-identity-providers COGNITO \
@@ -127,7 +134,7 @@ cliente() {  # $1 = nome, $2 = URL de retorno
     --auth-session-validity 10 --enable-token-revocation --prevent-user-existence-errors ENABLED \
     --query UserPoolClient.ClientId --output text
 }
-APP_CLIENT=$(cliente app katana://auth); CLI_CLIENT=$(cliente cli http://localhost:53682/callback)
+APP_CLIENT=$(client app katana://auth); CLI_CLIENT=$(client cli http://localhost:53682/callback)
 echo $APP_CLIENT $CLI_CLIENT
 
 for c in $APP_CLIENT $CLI_CLIENT; do
@@ -137,29 +144,32 @@ done
 aws cognito-idp admin-create-user --user-pool-id $POOL --username "$EMAIL" \
   --user-attributes Name=email,Value="$EMAIL" Name=email_verified,Value=true --message-action SUPPRESS
 ```
-Anote `POOL`, `APP_CLIENT`, `CLI_CLIENT` e `DOMINIO` (vão para as Lambdas, o app e a CLI).
+Write down `POOL`, `APP_CLIENT`, `CLI_CLIENT` and `DOMAIN` (they go to the Lambdas, the app and the CLI).
 
-**A confirmar no primeiro login** (passo 9): se o Cognito aceita a política sem `PASSWORD` (pode tirar depois), se o
-código por e-mail funciona para o usuário criado sem convite e se a passkey funciona no domínio `amazoncognito.com`
-(se não funcionar: domínio próprio no Cognito, ou ficar só com o código por e-mail).
+Common problems on the first login:
+- `invalid_scope`: the client is missing `openid email profile`. When updating a client with
+  `update-user-pool-client`, pass **every** setting again (fields left out are reset).
+- "Login pages unavailable": the client has no managed login branding (see above).
+- The custom domain does not resolve: the CNAME is missing or a resolver cached the earlier failure (try another
+  DNS such as 1.1.1.1, or wait).
 
-## Passo 5. IAM (papéis)
+## Step 5. IAM (roles)
 
 ```sh
-# Papel das Lambdas (API e worker)
-aws iam create-role --role-name $NOME-app --assume-role-policy-document file:///tmp/katana-aws/lambda-trust.json
-aws iam put-role-policy --role-name $NOME-app --policy-name app --policy-document file:///tmp/katana-aws/lambda-app-policy.json
-aws iam attach-role-policy --role-name $NOME-app \
+# Role for the Lambdas (API and worker)
+aws iam create-role --role-name $NAME-app --assume-role-policy-document file:///tmp/katana-aws/lambda-trust.json
+aws iam put-role-policy --role-name $NAME-app --policy-name app --policy-document file:///tmp/katana-aws/lambda-app-policy.json
+aws iam attach-role-policy --role-name $NAME-app \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
 
-# Papel que o EventBridge Scheduler assume para chamar o worker
-aws iam create-role --role-name $NOME-scheduler --assume-role-policy-document file:///tmp/katana-aws/scheduler-trust.json
-aws iam put-role-policy --role-name $NOME-scheduler --policy-name invoke-worker --policy-document file:///tmp/katana-aws/scheduler-policy.json
+# Role that EventBridge Scheduler assumes to call the worker
+aws iam create-role --role-name $NAME-scheduler --assume-role-policy-document file:///tmp/katana-aws/scheduler-trust.json
+aws iam put-role-policy --role-name $NAME-scheduler --policy-name invoke-worker --policy-document file:///tmp/katana-aws/scheduler-policy.json
 ```
-Console: IAM → Funções → Criar função → "Política de confiança personalizada" (colar o `*-trust.json`) → depois
-Adicionar permissões → Criar política em linha (colar o `*-policy.json`).
+Console: IAM → Roles → Create role → "Custom trust policy" (paste the `*-trust.json`) → then Add permissions → Create
+inline policy (paste the `*-policy.json`).
 
-## Passo 6. SSM Parameter Store (configuração)
+## Step 6. SSM Parameter Store (configuration)
 
 ```sh
 p() { aws ssm put-parameter --overwrite --name "/katana/$ENV/$1" --type "${3:-String}" --value "$2" >/dev/null && echo "ok $1"; }
@@ -170,178 +180,184 @@ p github/repo              bartolek153/katana-editor
 p github/labels_bug        bug,via-app
 p github/labels_idea       enhancement,via-app
 p instagram/graph_version  v23.0
-p instagram/api_host       graph.facebook.com        # ou graph.instagram.com (Login do Instagram)
+p instagram/api_host       graph.facebook.com        # or graph.instagram.com (Instagram login)
 p instagram/hashtags       '#bosskatana #katanagen3 #guitarra #guitar'
 p instagram/caption_template "$(printf '%s\n' '[[.Title]][[if .Song]] · [[.Song]][[end]]' '[[- if .Timbre]]' 'Timbre: [[.Timbre]][[end]]' 'Gravado em [[.Date]] com o BOSS Katana Gen 3 e o Katana Editor.')"
 ```
-Os modelos (`instagram/caption_template`, `github/issue_template`) usam **`[[ ]]`** no lugar de `{{ }}` do Go
-(`[[.Title]]`, `[[if .Song]]…[[end]]`): o Parameter Store recusa valores com `{{`. O `caption_template` é opcional;
-sem ele vale o modelo padrão do código.
+The templates (`instagram/caption_template`, `github/issue_template`) use **`[[ ]]`** instead of Go's `{{ }}`
+(`[[.Title]]`, `[[if .Song]]…[[end]]`): Parameter Store rejects values containing `{{`. `caption_template` is
+optional; without it the code's default template is used. Store plain values: quotes typed into a value are kept as
+part of it.
 
-Depois, quando tiver (o backend funciona sem eles; só issues/Instagram ficam desligados):
+Later, when you have them (the backend works without them; only issues/Instagram stay off):
 ```sh
-p github/token      '<PAT fine-grained: só este repo, Issues: Read and write>' SecureString
-p instagram/user_id '<id da conta do Instagram>'
-p instagram/token   '<token de longa duração>' SecureString
+p github/token      '<fine-grained PAT: this repo only, Issues: Read and write>' SecureString
+p instagram/user_id '<Instagram account id>'
+p instagram/token   '<long-lived token>' SecureString
 ```
-Como obter o PAT e o token do Instagram: `docs/planos/PLANO_BACKEND.md` (seções de reportes e "Instagram: obter o ig user id e o
-token"). As labels do repo: `gh label create via-app --color 5319e7` (`bug` e `enhancement` já existem por padrão).
-A Lambda relê o SSM a cada ~5 min.
+How to get the PAT and the Instagram token: `docs/plans/BACKEND_PLAN.md` (sections on reports and on the Instagram
+token). For new Meta apps (Unified login only), use a **system user** token from Meta Business (it does not expire)
+with `api_host = graph.facebook.com`, and take the account id from `/me/assigned_instagram_accounts`. Repo labels:
+`gh label create via-app --color 5319e7` (`bug` and `enhancement` exist by default).
+The Lambda re-reads SSM every ~5 min, so a changed value can take that long to apply.
 
-## Passo 7. Lambdas e Function URL
+## Step 7. Lambdas and Function URL
 
 ```sh
-ROLE_ARN=arn:aws:iam::${CONTA}:role/$NOME-app
-VARS="Variables={KATANA_ENV=$ENV,KATANA_TABLE=$NOME,KATANA_MEDIA_BUCKET=$BUCKET,KATANA_PARAM_PREFIX=/katana/$ENV/,\
-KATANA_WORKER_FUNCTION=$NOME-worker,KATANA_WORKER_ARN=arn:aws:lambda:$AWS_REGION:${CONTA}:function:$NOME-worker,\
+ROLE_ARN=arn:aws:iam::${ACCOUNT}:role/$NAME-app
+VARS="Variables={KATANA_ENV=$ENV,KATANA_TABLE=$NAME,KATANA_MEDIA_BUCKET=$BUCKET,KATANA_PARAM_PREFIX=/katana/$ENV/,\
+KATANA_WORKER_FUNCTION=$NAME-worker,KATANA_WORKER_ARN=arn:aws:lambda:$AWS_REGION:${ACCOUNT}:function:$NAME-worker,\
 KATANA_USER_POOL_ID=$POOL,KATANA_APP_CLIENT_IDS=$APP_CLIENT\,$CLI_CLIENT,\
-KATANA_SCHEDULER_GROUP=$NOME,KATANA_SCHEDULER_ROLE_ARN=arn:aws:iam::${CONTA}:role/$NOME-scheduler}"
+KATANA_SCHEDULER_GROUP=$NAME,KATANA_SCHEDULER_ROLE_ARN=arn:aws:iam::${ACCOUNT}:role/$NAME-scheduler}"
 
 for fn in api worker; do
-  aws logs create-log-group --log-group-name /aws/lambda/$NOME-$fn
-  aws logs put-retention-policy --log-group-name /aws/lambda/$NOME-$fn --retention-in-days 14
+  aws logs create-log-group --log-group-name /aws/lambda/$NAME-$fn
+  aws logs put-retention-policy --log-group-name /aws/lambda/$NAME-$fn --retention-in-days 14
 done
 
-aws lambda create-function --function-name $NOME-api --runtime provided.al2023 --architectures arm64 \
+aws lambda create-function --function-name $NAME-api --runtime provided.al2023 --architectures arm64 \
   --handler bootstrap --role $ROLE_ARN --zip-file fileb://backend/dist/api.zip \
   --memory-size 256 --timeout 15 --environment "$VARS"
-aws lambda create-function --function-name $NOME-worker --runtime provided.al2023 --architectures arm64 \
+aws lambda create-function --function-name $NAME-worker --runtime provided.al2023 --architectures arm64 \
   --handler bootstrap --role $ROLE_ARN --zip-file fileb://backend/dist/worker.zip \
   --memory-size 256 --timeout 900 --environment "$VARS"
 
-# URL pública da API (a autenticação é o JWT do Cognito, validado no Go)
-aws lambda create-function-url-config --function-name $NOME-api --auth-type NONE
-aws lambda add-permission --function-name $NOME-api --statement-id url-publica \
+# Public API URL (authentication is the Cognito JWT, validated in Go)
+aws lambda create-function-url-config --function-name $NAME-api --auth-type NONE
+aws lambda add-permission --function-name $NAME-api --statement-id public-url \
   --action lambda:InvokeFunctionUrl --principal '*' --function-url-auth-type NONE
-aws lambda add-permission --function-name $NOME-api --statement-id url-publica-invoke \
+aws lambda add-permission --function-name $NAME-api --statement-id public-url-invoke \
   --action lambda:InvokeFunction --principal '*' --invoked-via-function-url
-export API_URL=$(aws lambda get-function-url-config --function-name $NOME-api --query FunctionUrl --output text)
+export API_URL=$(aws lambda get-function-url-config --function-name $NAME-api --query FunctionUrl --output text)
 echo $API_URL
 ```
-Notas:
-- A vírgula entre os dois client ids vai escapada (`\,`) porque a CLI usa vírgula para separar variáveis.
-- Se a sua CLI não tiver `--invoked-via-function-url`, crie a URL pelo console (Lambda → Configuração → URL da
-  função → Tipo de autenticação NONE), que já põe as duas permissões.
-- Para atualizar só o código depois: `aws lambda update-function-code --function-name $NOME-api --zip-file fileb://backend/dist/api.zip`.
+Notes:
+- The comma between the two client ids is escaped (`\,`) because the CLI uses commas to separate variables.
+- If your CLI lacks `--invoked-via-function-url`, create the URL in the console (Lambda → Configuration → Function URL
+  → Auth type NONE), which adds both permissions.
+- To update only the code later: `aws lambda update-function-code --function-name $NAME-api --zip-file fileb://backend/dist/api.zip`.
+- To change one environment variable without losing the others, merge into the current ones:
+  `aws lambda get-function-configuration --function-name $NAME-api --query Environment` + `jq` +
+  `update-function-configuration --environment file://...`.
 
-## Passo 8. EventBridge Scheduler
+## Step 8. EventBridge Scheduler
 
 ```sh
-aws scheduler create-schedule-group --name $NOME
-WORKER_ARN=arn:aws:lambda:$AWS_REGION:${CONTA}:function:$NOME-worker
-SCHED_ROLE=arn:aws:iam::${CONTA}:role/$NOME-scheduler
+aws scheduler create-schedule-group --name $NAME
+WORKER_ARN=arn:aws:lambda:$AWS_REGION:${ACCOUNT}:function:$NAME-worker
+SCHED_ROLE=arn:aws:iam::${ACCOUNT}:role/$NAME-scheduler
 
-aws scheduler create-schedule --group-name $NOME --name refresh-ig-token \
+aws scheduler create-schedule --group-name $NAME --name refresh-ig-token \
   --schedule-expression 'rate(7 days)' --flexible-time-window Mode=FLEXIBLE,MaximumWindowInMinutes=60 \
   --target "{\"Arn\":\"$WORKER_ARN\",\"RoleArn\":\"$SCHED_ROLE\",\"Input\":\"{\\\"type\\\":\\\"refresh-ig-token\\\"}\",\"RetryPolicy\":{\"MaximumRetryAttempts\":3,\"MaximumEventAgeInSeconds\":3600}}"
 
-aws scheduler create-schedule --group-name $NOME --name run-due \
+aws scheduler create-schedule --group-name $NAME --name run-due \
   --schedule-expression 'rate(1 day)' --flexible-time-window Mode=OFF \
   --target "{\"Arn\":\"$WORKER_ARN\",\"RoleArn\":\"$SCHED_ROLE\",\"Input\":\"{\\\"type\\\":\\\"run-due\\\"}\",\"RetryPolicy\":{\"MaximumRetryAttempts\":2,\"MaximumEventAgeInSeconds\":3600}}"
 ```
-Os posts agendados (`post-<id>`) são criados e apagados pela própria API nesse grupo.
+Scheduled posts (`post-<id>`) are created and deleted by the API itself in this group.
 
-## Passo 9. Testar
+## Step 9. Test
 
 ```sh
 curl "${API_URL%/}/v1/health"                       # {"ok":true,...}
-backend/bin/katana-cli login --api-url "$API_URL" --domain "$DOMINIO" --client-id "$CLI_CLIENT"
-backend/bin/katana-cli whoami                        # seu usuário
-backend/bin/katana-cli presets list                  # [] no começo
-backend/bin/katana-cli idea "teste do backend"       # só se github/token estiver no SSM: cria uma issue de verdade
+backend/bin/katana-cli login --api-url "$API_URL" --domain "$DOMAIN" --client-id "$CLI_CLIENT"
+backend/bin/katana-cli whoami                        # your user
+backend/bin/katana-cli presets list                  # [] at first
+backend/bin/katana-cli idea "backend test"           # only if github/token is in SSM: creates a real issue
 ```
-Swagger (só em dev): abra `${API_URL%/}/docs/` no navegador. Para usar "Try it out" nas rotas protegidas, clique
-em **Authorize** e cole um access token (o `katana-cli` guarda o seu em `~/.config/katana/credentials`, campo `accessToken`, válido por 1 h).
-O `login` abre o navegador: no 1º acesso chega um código no e-mail e o Cognito oferece criar a passkey.
-No app (depois de recompilar o APK): Configurações → Nuvem → URL da API (`$API_URL`), domínio (`$DOMINIO`), client
-(`$APP_CLIENT`) → Entrar. Logs: `aws logs tail /aws/lambda/$NOME-api --follow`.
+Swagger UI: set `KATANA_DOCS=on` on the API Lambda and open `${API_URL%/}/docs/` in the browser (it is off by default
+in prod). To use "Try it out" on protected routes, click **Authorize** and paste an access token (`katana-cli` keeps
+yours in `~/.config/katana/credentials`, field `accessToken`, valid for 1 h).
+`login` opens the browser: on the first access a code arrives by email and Cognito offers to create a passkey.
+In the app: Settings → Cloud → API URL (`$API_URL`), domain (`$DOMAIN`), client (`$APP_CLIENT`) → Sign in.
+Logs: `aws logs tail /aws/lambda/$NAME-api --follow`.
 
-## Passo 10. Orçamento (alerta de gasto)
+## Step 10. Budget (spending alert)
 
-Console → Billing → Budgets → Criar orçamento → **Orçamento de custo** mensal de **US$ 1** → alertas por e-mail em
-**100 % previsto** e **100 % real**. (2 orçamentos por conta são grátis.)
+Console → Billing → Budgets → Create budget → monthly **cost budget** of **US$ 1** → email alerts at **100 %
+forecasted** and **100 % actual**. (2 budgets per account are free.)
 
-## Passo 11. GitHub Actions (deploy automático em prod)
-
-Depois que o `prod` existir (passos 2–8 com `ENV=prod`):
+## Step 11. GitHub Actions (automatic deploy to prod)
 
 ```sh
-# Provedor OIDC do GitHub (uma vez por conta; pule se já existir)
+# GitHub's OIDC provider (once per account; skip if it already exists)
 aws iam create-open-id-connect-provider --url https://token.actions.githubusercontent.com --client-id-list sts.amazonaws.com
 
-# Papel que o workflow assume: só o environment prod deste repo; só atualiza o código das 2 Lambdas de prod
-# Prefixo do "sub" do token do GitHub para este repo. Com use_immutable_subject (padrão em repos novos) ele traz
-# IDs fixos (repo:dono@id/repo@id); sem isso, é repo:dono/repo. A política precisa bater exatamente.
+# Role the workflow assumes: only this repo's prod environment; it can only update the code of the 2 prod Lambdas.
+# Prefix of the "sub" in GitHub's token for this repo. With use_immutable_subject (default on new repos) it carries
+# fixed IDs (repo:owner@id/repo@id); otherwise it is repo:owner/repo. The policy must match exactly.
 SUB_PREFIX=$(gh api repos/{owner}/{repo}/actions/oidc/customization/sub -q .sub_claim_prefix)
 [ -n "$SUB_PREFIX" ] || SUB_PREFIX="repo:$(gh repo view --json nameWithOwner -q .nameWithOwner)"
 echo "$SUB_PREFIX"
-sed "s/<CONTA>/${CONTA}/g; s#<SUB_PREFIX>#$SUB_PREFIX#" docs/aws/gha-trust.json > /tmp/katana-aws/gha-trust.json
-sed "s/<CONTA>/$CONTA/g" docs/aws/gha-deploy-policy.json > /tmp/katana-aws/gha-deploy-policy.json
+sed "s/<ACCOUNT>/${ACCOUNT}/g; s#<SUB_PREFIX>#$SUB_PREFIX#" docs/aws/gha-trust.json > /tmp/katana-aws/gha-trust.json
+sed "s/<ACCOUNT>/$ACCOUNT/g" docs/aws/gha-deploy-policy.json > /tmp/katana-aws/gha-deploy-policy.json
 aws iam create-role --role-name katana-gha-deploy --assume-role-policy-document file:///tmp/katana-aws/gha-trust.json
 aws iam put-role-policy --role-name katana-gha-deploy --policy-name deploy --policy-document file:///tmp/katana-aws/gha-deploy-policy.json
 
-gh variable set AWS_DEPLOY_ROLE_ARN --body arn:aws:iam::${CONTA}:role/katana-gha-deploy
-gh variable set API_URL --body "<Function URL de prod>"
+gh variable set AWS_DEPLOY_ROLE_ARN --body arn:aws:iam::${ACCOUNT}:role/katana-gha-deploy
+gh variable set API_URL --body "<prod Function URL>"
 ```
-No GitHub (web):
-1. Settings → Environments → **New environment** `prod` → **Required reviewers** (você) e **Deployment branches**:
-   só `master`.
-2. Settings → Pages → Source: **GitHub Actions** (publica a `landing/` e a documentação da API em `/api/`).
+On GitHub (web):
+1. Settings → Environments → **New environment** `prod` → **Required reviewers** (you) and **Deployment branches**:
+   `master` only.
+2. Settings → Pages → Source: **GitHub Actions** (publishes `landing/` and the API docs under `/api/`).
 
-Se o deploy falhar com "Not authorized to perform sts:AssumeRoleWithWebIdentity", o `sub` da política não bate com o
-do token: confira o `SUB_PREFIX` acima e o environment (`prod`).
+If the deploy fails with "Not authorized to perform sts:AssumeRoleWithWebIdentity", the policy's `sub` does not match
+the token's: check `SUB_PREFIX` above and the environment (`prod`).
 
-A partir daí, cada PR mesclado na master que mexa em `backend/` roda testes, compila, espera a sua aprovação e
-atualiza o código de `katana-prod-api` e `katana-prod-worker`, conferindo `/v1/health`. Configuração, variáveis e
-permissões continuam manuais (o papel do GitHub não consegue mudar nada além do código).
+From then on, every PR merged into master that touches `backend/` runs the tests, builds, waits for your approval and
+updates the code of `katana-prod-api` and `katana-prod-worker`, checking `/v1/health`. Configuration, variables and
+permissions stay manual (GitHub's role cannot change anything but the code).
 
-## Apagar tudo (dev)
+## Deleting everything
 
 ```sh
-for s in refresh-ig-token run-due; do aws scheduler delete-schedule --group-name $NOME --name $s; done
-aws scheduler delete-schedule-group --name $NOME
-aws lambda delete-function --function-name $NOME-api; aws lambda delete-function --function-name $NOME-worker
-for fn in api worker; do aws logs delete-log-group --log-group-name /aws/lambda/$NOME-$fn; done
+for s in refresh-ig-token run-due; do aws scheduler delete-schedule --group-name $NAME --name $s; done
+aws scheduler delete-schedule-group --name $NAME
+aws lambda delete-function --function-name $NAME-api; aws lambda delete-function --function-name $NAME-worker
+for fn in api worker; do aws logs delete-log-group --log-group-name /aws/lambda/$NAME-$fn; done
 aws s3 rm s3://$BUCKET --recursive && aws s3api delete-bucket --bucket $BUCKET
-aws dynamodb delete-table --table-name $NOME
+aws dynamodb update-table --table-name $NAME --no-deletion-protection-enabled
+aws dynamodb delete-table --table-name $NAME
 aws ssm delete-parameters --names $(aws ssm get-parameters-by-path --path /katana/$ENV --recursive --query 'Parameters[].Name' --output text)
-aws cognito-idp delete-user-pool-domain --user-pool-id $POOL --domain $NOME-$CONTA
+aws cognito-idp delete-user-pool-domain --user-pool-id $POOL --domain $NAME-$ACCOUNT
 aws cognito-idp delete-user-pool --user-pool-id $POOL
-aws iam delete-role-policy --role-name $NOME-scheduler --policy-name invoke-worker && aws iam delete-role --role-name $NOME-scheduler
-aws iam detach-role-policy --role-name $NOME-app --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
-aws iam delete-role-policy --role-name $NOME-app --policy-name app && aws iam delete-role --role-name $NOME-app
+aws iam delete-role-policy --role-name $NAME-scheduler --policy-name invoke-worker && aws iam delete-role --role-name $NAME-scheduler
+aws iam detach-role-policy --role-name $NAME-app --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+aws iam delete-role-policy --role-name $NAME-app --policy-name app && aws iam delete-role --role-name $NAME-app
 ```
 
-## Referência rápida
+## Quick reference
 
-**Variáveis de ambiente das Lambdas** (iguais nas duas):
+**Lambda environment variables** (the same on both):
 
-| Variável | Valor |
+| Variable | Value |
 |---|---|
-| `KATANA_ENV` | `dev` / `prod` |
+| `KATANA_ENV` | `prod` |
 | `KATANA_TABLE` | `katana-<ENV>` |
-| `KATANA_MEDIA_BUCKET` | `katana-<ENV>-media-<CONTA>` |
+| `KATANA_MEDIA_BUCKET` | `katana-<ENV>-media-<ACCOUNT>` (or the name the console gave) |
 | `KATANA_PARAM_PREFIX` | `/katana/<ENV>/` |
 | `KATANA_WORKER_FUNCTION` | `katana-<ENV>-worker` |
-| `KATANA_WORKER_ARN` | `arn:aws:lambda:us-east-1:<CONTA>:function:katana-<ENV>-worker` |
-| `KATANA_USER_POOL_ID` | id do user pool |
-| `KATANA_APP_CLIENT_IDS` | ids dos clients `app` e `cli`, separados por vírgula |
+| `KATANA_WORKER_ARN` | `arn:aws:lambda:us-east-1:<ACCOUNT>:function:katana-<ENV>-worker` |
+| `KATANA_USER_POOL_ID` | user pool id |
+| `KATANA_APP_CLIENT_IDS` | ids of the `app` and `cli` clients, comma-separated |
 | `KATANA_SCHEDULER_GROUP` | `katana-<ENV>` |
-| `KATANA_SCHEDULER_ROLE_ARN` | `arn:aws:iam::<CONTA>:role/katana-<ENV>-scheduler` |
-| `KATANA_DOCS` | opcional: Swagger UI em `/docs`. Vazio = ligado em dev, desligado em prod; `on`/`off` força |
+| `KATANA_SCHEDULER_ROLE_ARN` | `arn:aws:iam::<ACCOUNT>:role/katana-<ENV>-scheduler` |
+| `KATANA_DOCS` | optional: Swagger UI at `/docs`. Empty = off in prod (on in any other env); `on`/`off` forces it |
 
-**Parâmetros do SSM** (`/katana/<ENV>/…`): `takes/max_bytes`, `takes/allowed_kinds`, `takes/max_total_bytes`
-(opcional, padrão 2 GiB), `reports/daily_limit`, `github/repo`, `github/labels_bug`, `github/labels_idea`,
-`github/token` (SecureString), `github/issue_template` (opcional), `instagram/graph_version`, `instagram/api_host`,
+**SSM parameters** (`/katana/<ENV>/…`): `takes/max_bytes`, `takes/allowed_kinds`, `takes/max_total_bytes` (optional,
+default 2 GiB), `reports/daily_limit`, `github/repo`, `github/labels_bug`, `github/labels_idea`, `github/token`
+(SecureString), `github/issue_template` (optional), `instagram/graph_version`, `instagram/api_host`,
 `instagram/user_id`, `instagram/token` (SecureString), `instagram/caption_template`, `instagram/hashtags`,
-`instagram/app_id` + `instagram/app_secret` (só para renovar token no host graph.facebook.com).
+`instagram/app_id` + `instagram/app_secret` (only to refresh the token on the graph.facebook.com host).
 
-**Custos esperados**
+**Expected costs**
 
-| Item | Custo |
+| Item | Cost |
 |---|---|
-| GitHub Actions e Pages (repo público) | grátis |
-| OIDC/IAM/STS | grátis |
-| Lambda, DynamoDB on-demand, CloudWatch Logs (14 dias), SSM Standard, Cognito (1 usuário), EventBridge Scheduler | dentro do gratuito |
-| S3 de mídia | gratuito nos 12 primeiros meses; depois ~US$ 0,023/GB-mês |
-| Budgets | 2 orçamentos grátis por conta |
+| GitHub Actions and Pages (public repo) | free |
+| OIDC/IAM/STS | free |
+| Lambda, on-demand DynamoDB, CloudWatch Logs (14 days), SSM Standard, Cognito (1 user), EventBridge Scheduler | within the free tier |
+| S3 media | free for the first 12 months; then ~US$ 0.023/GB-month |
+| Budgets | 2 free budgets per account |

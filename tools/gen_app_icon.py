@@ -8,6 +8,8 @@ Gera os ícones do app a partir de assets/icones/logo.jpg (kanji branco sobre fu
                                          squircle etc. e pode cortar o que passar de ~66% do centro)
   app/assets/android-icon-background.png 1024, cor sólida
   app/assets/android-icon-monochrome.png 1024, igual ao foreground (ícone temático do Android 13+)
+  landing/favicon.ico                    16/32/48, kanji maior (FAVICON_SCALE) para ler em tamanho pequeno
+  landing/icon-192.png, apple-touch-icon.png  ícones da landing (192 e 180)
 
     python3 tools/gen_app_icon.py
 """
@@ -22,6 +24,8 @@ BG = (0x14, 0x15, 0x18)  # mesmo fundo do app (C.bg)
 N = 1024
 FG_SCALE = 0.48  # kanji no ícone adaptativo (fração do lado; a área segura vai até ~0,66)
 ICON_SCALE = 0.64  # kanji no icon.png
+FAVICON_SCALE = 0.82  # kanji no favicon da landing (pequeno: quase sem margem)
+LANDING = os.path.join(ROOT, "landing")
 
 
 def glyph_alpha():
@@ -58,7 +62,14 @@ def main():
     icon.paste(white, (0, 0), place(a, ICON_SCALE))
     icon.convert("RGB").save(os.path.join(OUT, "icon.png"))
     icon.resize((48, 48), Image.LANCZOS).convert("RGB").save(os.path.join(OUT, "favicon.png"))
-    print("ok:", OUT)
+
+    fav = Image.new("RGBA", (N, N), BG + (255,))
+    fav.paste(white, (0, 0), place(a, FAVICON_SCALE))
+    fav = fav.convert("RGB")
+    fav.save(os.path.join(LANDING, "favicon.ico"), sizes=[(16, 16), (32, 32), (48, 48)])
+    fav.resize((192, 192), Image.LANCZOS).save(os.path.join(LANDING, "icon-192.png"))
+    icon.convert("RGB").resize((180, 180), Image.LANCZOS).save(os.path.join(LANDING, "apple-touch-icon.png"))
+    print("ok:", OUT, LANDING)
 
 
 if __name__ == "__main__":
