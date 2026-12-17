@@ -17,6 +17,14 @@ export const recorderMounted = () => mounts > 0;
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+import { CAPTURE_BLOCKED_MSG, CAPTURE_DROPS_MAX, countDrop } from './captureGuard';
+
+export { CAPTURE_BLOCKED_MSG };
+
+let captureStartedAt: number | null = null;
+let captureDrops = 0;
+export const captureBlocked = () => captureDrops >= CAPTURE_DROPS_MAX;
+
 export function useRecorder() {
   const [available] = useState(() => !!KatanaUsb);
   const [capturing, setCapturing] = useState(false);
@@ -41,8 +49,13 @@ export function useRecorder() {
 
   const startCapture = useCallback(async () => {
     if (!KatanaUsb || !KatanaUsb.isOpen()) return;
+    if (captureBlocked()) {
+      setError(CAPTURE_BLOCKED_MSG);
+      return;
+    }
     try {
       await KatanaUsb.startCapture();
+      captureStartedAt = Date.now();
       setError('');
     } catch (e) {
       setError(msg(e));
@@ -76,7 +89,13 @@ export function useRecorder() {
       }),
       // USB reconectou (vigia do MIDI): religa a captura
       usb.addListener('onStatus', (s) => {
-        if (s.open) startCapture();
+        if (!s.open) {
+          captureDrops = countDrop(captureDrops, captureStartedAt, Date.now());
+          captureStartedAt = null;
+          if (captureBlocked()) setError(CAPTURE_BLOCKED_MSG);
+          return;
+        }
+        startCapture();
       }),
     ];
     const st = usb.audioState();
@@ -137,5 +156,12 @@ export function useRecorder() {
     refresh();
   }, [refresh]);
 
-  return { available, capturing, level, hold, recording, last, files, dir, error, busy, record, stop, remove, refresh, startCapture };
+  /** Depois do aviso de queda: zera a contagem e tenta ligar a captura de novo. */
+  const retryCapture = useCallback(() => {
+    captureDrops = 0;
+    setError('');
+    startCapture();
+  }, [startCapture]);
+
+  return { retryCapture, available, capturing, level, hold, recording, last, files, dir, error, busy, record, stop, remove, refresh, startCapture };
 }

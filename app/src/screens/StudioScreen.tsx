@@ -34,6 +34,7 @@ import { TakeVideo, useTakeVideo } from '../video/useTakeVideo';
 import { Looper, SessionInfo, useLooper } from '../looper/useLooper';
 import { sessionTitle } from '../looper/model';
 import { LooperView, sessionSub } from './LooperView';
+import { CaptureWarning } from '../ui/CaptureWarning';
 import { TakeCloudPanel } from './TakeCloudPanel';
 import { cloudIdOf, useCloudTakes } from '../cloud/cloudTakes';
 
@@ -144,7 +145,12 @@ export function StudioScreen({ amp, insetLeft, insetRight }: { amp: AmpAccess; i
     );
   }
 
-  const top = <TopRow r={r} mode={mode} setMode={setMode} />;
+  const top = (
+    <>
+      <TopRow r={r} mode={mode} setMode={setMode} />
+      <CaptureWarning r={r} />
+    </>
+  );
   const note = video.status ?? pa.note;
   return (
     <View style={[styles.root, { paddingLeft: 12 + insetLeft, paddingRight: 12 + insetRight }]}>
