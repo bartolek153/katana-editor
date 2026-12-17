@@ -12,9 +12,12 @@ import { syncPending, syncPresets, usePresetSyncUi } from '../cloud/presetSyncSe
 import { checkConnection, cloud, refreshStatus, signIn, signOut, useCloudStatus } from '../cloud/session';
 import { REDIRECT_URI } from '../cloud/auth';
 import type { Post } from '../cloud/types';
+import { DEFAULT_CLOUD, type CloudPrefs } from '../prefs/model';
 import { usePref } from '../prefs/store';
 import { C } from '../ui/theme';
 import { Block, Btn, CloudIcon, Field, cs } from './cloudUi';
+
+const sameCloud = (a: CloudPrefs, b: CloudPrefs) => a.apiUrl === b.apiUrl && a.domain === b.domain && a.clientId === b.clientId;
 
 export function CloudPage() {
   const [cfg, setCfg] = usePref('cloud');
@@ -97,6 +100,7 @@ export function CloudPage() {
           <Btn label="Salvar endereços" primary={dirty} onPress={saveCfg} disabled={!dirty} />
           {!dirty && !isConfigured(cfg) && <Text style={cs.small}>Nuvem desligada (campos vazios).</Text>}
           {dirty && <Btn label="Desfazer" onPress={() => setDraft(cfg)} />}
+          {isConfigured(DEFAULT_CLOUD) && !sameCloud(draft, DEFAULT_CLOUD) && <Btn label="Usar o padrão" onPress={() => setDraft(DEFAULT_CLOUD)} />}
         </View>
         {signedIn && dirty && <Text style={cs.warn}>Mudar o domínio ou o client id desconecta este aparelho (vai precisar entrar de novo).</Text>}
       </Block>

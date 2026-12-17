@@ -26,13 +26,26 @@ export type Prefs = {
 export type CloudPrefs = { apiUrl: string; domain: string; clientId: string };
 export const EMPTY_CLOUD: CloudPrefs = { apiUrl: '', domain: '', clientId: '' };
 
+/**
+ * Valores iniciais da nuvem, embutidos na compilação a partir de `app/.env.local` (fora do git):
+ * EXPO_PUBLIC_KATANA_API_URL, EXPO_PUBLIC_KATANA_AUTH_DOMAIN, EXPO_PUBLIC_KATANA_CLIENT_ID.
+ * Valem enquanto o usuário não salvar outros endereços (app novo ou dados apagados = voltam estes).
+ * O Expo só troca `process.env.EXPO_PUBLIC_*` escrito por extenso, por isso um por linha.
+ */
+export const DEFAULT_CLOUD: CloudPrefs = {
+  apiUrl: (process.env.EXPO_PUBLIC_KATANA_API_URL ?? '').trim(),
+  domain: (process.env.EXPO_PUBLIC_KATANA_AUTH_DOMAIN ?? '').trim(),
+  clientId: (process.env.EXPO_PUBLIC_KATANA_CLIENT_ID ?? '').trim(),
+};
+
 function parseCloud(v: unknown): CloudPrefs {
+  if (v === undefined) return DEFAULT_CLOUD; // nunca configurado: usa os valores da compilação
   const o = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
   const str = (x: unknown) => (typeof x === 'string' ? x.trim() : '');
   return { apiUrl: str(o.apiUrl), domain: str(o.domain), clientId: str(o.clientId) };
 }
 
-export const DEFAULT_PREFS: Prefs = { reduceMotion: 'system', realNames: false, syncDelays: {}, videoQuality: '720p', videoPreview: 'small', cloud: EMPTY_CLOUD };
+export const DEFAULT_PREFS: Prefs = { reduceMotion: 'system', realNames: false, syncDelays: {}, videoQuality: '720p', videoPreview: 'small', cloud: DEFAULT_CLOUD };
 
 function parseSyncDelays(v: unknown): Record<string, SyncDelay> {
   const out: Record<string, SyncDelay> = {};
