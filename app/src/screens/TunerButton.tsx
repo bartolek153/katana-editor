@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useRecorder } from '../audio/useRecorder';
+import { CaptureWarning } from '../ui/CaptureWarning';
 import { C } from '../ui/theme';
 import { TunerTab } from './TunerTab';
 
@@ -36,6 +37,7 @@ function TunerSheet({ onClose }: { onClose: () => void }) {
             <Text style={styles.closeText}>Fechar</Text>
           </Pressable>
         </View>
+        <CaptureWarning r={r} />
         <View style={{ height: 300 }}>
           <TunerTab capturing={r.capturing} />
         </View>
