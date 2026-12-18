@@ -5,7 +5,7 @@ import { CAPTURE_DROP_WINDOW_MS, CAPTURE_DROPS_MAX, countDrop } from './captureG
 test('queda logo depois de ligar a captura conta; queda tardia zera', () => {
   assert.equal(countDrop(0, 1000, 1350), 1);
   assert.equal(countDrop(1, 5000, 5200), 2);
-  assert.ok(countDrop(1, 5000, 5200) >= CAPTURE_DROPS_MAX);
+  assert.ok(countDrop(0, 5000, 5200) >= CAPTURE_DROPS_MAX);
   assert.equal(countDrop(1, 1000, 1000 + CAPTURE_DROP_WINDOW_MS + 1), 0);
   assert.equal(countDrop(1, null, 2000), 0);
 });
