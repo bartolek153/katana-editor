@@ -12,5 +12,7 @@ export const CAPTURE_BLOCKED_MSG =
 
 /** Puro (testado): nova contagem de quedas após o USB fechar `closedAt` ms, com a captura ligada em `startedAt`. */
 export function countDrop(drops: number, startedAt: number | null, closedAt: number): number {
-  return startedAt !== null && closedAt - startedAt <= CAPTURE_DROP_WINDOW_MS ? drops + 1 : 0;
+  // captura não estava ligada (ex.: 2º aviso de fechamento da mesma queda: leitura + DETACHED): mantém a conta
+  if (startedAt === null) return drops;
+  return closedAt - startedAt <= CAPTURE_DROP_WINDOW_MS ? drops + 1 : 0;
 }
